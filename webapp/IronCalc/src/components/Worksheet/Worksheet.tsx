@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { CollabCursor } from "../../collab/presence";
 import Editor from "../Editor/Editor";
 import type { Cell } from "../types";
 import { getEditorSize } from "../util";
@@ -54,6 +55,8 @@ const Worksheet = forwardRef(
       actions: WorkbookActions;
       onEditLink?: (row: number, column: number) => void;
       onDeleteLink?: (row: number, column: number) => void;
+      /** Other collaborators' cursors, painted on the canvas. */
+      getRemoteCursors?: () => CollabCursor[];
     },
     ref,
   ) => {
@@ -272,7 +275,8 @@ const Worksheet = forwardRef(
       }, 300);
     };
 
-    const { model, workbookState, refresh, canEdit, actions } = props;
+    const { model, workbookState, refresh, canEdit, actions, getRemoteCursors } =
+      props;
     const { t } = useTranslation();
     // Re-renders (and so re-creates the canvas, below) on window resizes
     useWindowSize();
@@ -375,6 +379,7 @@ const Worksheet = forwardRef(
           }
         },
         linkTooltipCell,
+        remoteCursors: getRemoteCursors,
         onRowHeightChanges(sheet, row, height) {
           if (height < 0) {
             return;
