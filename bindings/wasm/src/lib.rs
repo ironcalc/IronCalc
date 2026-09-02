@@ -181,6 +181,7 @@ impl Model {
                 .map_err(|e| to_js_error(e.to_string()))?;
         Ok(Model {
             model: BaseModel::from_model(calc_model),
+            peer: None,
         })
     }
 
