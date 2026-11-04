@@ -94,3 +94,24 @@ fn textjoin_arrays() {
     assert_eq!(model._get_text("B8"), *"a,,b");
     assert_eq!(model._get_text("B9"), *"101,108,108,111");
 }
+
+#[test]
+fn textjoin_limit_and_trailing_blanks() {
+    let mut model = new_empty_model();
+    model._set("A1", "x");
+    // Trailing empty cells beyond used area still contribute delimiters when ignore_empty is FALSE
+    model._set("B1", "=TEXTJOIN(\",\", FALSE, A1:A4)");
+    // Omitted argument contributes empty text when ignore_empty is FALSE
+    model._set("B2", "=TEXTJOIN(\",\", FALSE, \"a\", , \"b\")");
+    // Exact 32767-character limit is allowed; exceeding it returns #VALUE!
+    model._set("B3", "=LEN(TEXTJOIN(\"\", TRUE, REPT(\"a\", 32767)))");
+    model._set("B4", "=TEXTJOIN(\"\", TRUE, REPT(\"a\", 32767), \"b\")");
+    model._set("B5", "=TEXTJOIN(\",\", FALSE, REPT(\"a\", 32766), \"b\")");
+    model.evaluate();
+
+    assert_eq!(model._get_text("B1"), *"x,,,");
+    assert_eq!(model._get_text("B2"), *"a,,b");
+    assert_eq!(model._get_text("B3"), *"32767");
+    assert_eq!(model._get_text("B4"), *"#VALUE!");
+    assert_eq!(model._get_text("B5"), *"#VALUE!");
+}
