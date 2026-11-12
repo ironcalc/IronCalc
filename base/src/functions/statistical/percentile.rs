@@ -12,7 +12,7 @@ impl<'a> Model<'a> {
         // The array can be a union of references, `(A1:A3,C1:C3)`
         let raw = match self.evaluate_node_or_union(arg, cell) {
             CalcResult::Range { left, right } => {
-                let v = self.values_from_range(left, right)?;
+                let v = self.values_from_used_range(left, right, cell)?;
                 v.into_iter().flatten().collect::<Vec<_>>()
             }
             CalcResult::Union(areas) => {
