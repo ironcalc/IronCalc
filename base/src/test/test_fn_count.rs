@@ -158,3 +158,37 @@ fn test_fn_count_whole_column_sees_a_spill_beyond_the_used_area() {
     assert_eq!(model._get_text("C2"), *"4");
     assert_eq!(model._get_text("C3"), *"1048572");
 }
+
+// The skipped part is on record, so a spill into it restarts the pass, and the
+// cells the spill fills are no longer blank.
+#[test]
+fn test_fn_countblank_whole_column_sees_a_spill_beyond_the_used_area() {
+    let mut model = new_empty_model();
+    model._set("A1", "=SEQUENCE(1,1,COUNTBLANK(D:D))");
+    model._set("B1", "=SEQUENCE(1,1,COUNTA(D:D))");
+    model._set("C1", "=SEQUENCE(3,1,10)");
+    model._set("D1", "=SEQUENCE(5)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1048571");
+    assert_eq!(model._get_text("B1"), "5");
+    assert!(model.evaluation.restarts_in_last_evaluation >= 1);
+
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1048571");
+    assert_eq!(model.evaluation.restarts_in_last_evaluation, 0);
+}
+
+// The skipped part is one rectangle on record, not one entry per cell.
+#[test]
+fn test_fn_counta_whole_column_records_one_rectangle() {
+    let mut model = new_empty_model();
+    model._set("A1", "=COUNTA(D:D)");
+    model._set("F1", "=SEQUENCE(1)");
+    model._set("D1", "1");
+    model._set("D2", "2");
+    model._set("D3", "3");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "3");
+    assert!(model.evaluation.seen.len() <= 4);
+    assert_eq!(model.evaluation.seen_ranges.len(), 1);
+}
