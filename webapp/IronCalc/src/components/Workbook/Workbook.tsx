@@ -105,6 +105,10 @@ const Workbook = (
     setDrawerOpen(true);
   }, []);
 
+  // While the filter drawer is open the sheet outlines the range of its filter
+  const isAutoFilterOpen = isDrawerOpen && drawerType === "autoFilter";
+  workbookState.setAutoFilterHighlighted(isAutoFilterOpen);
+
   const worksheets = model.getWorksheetsProperties();
   const info = worksheets.map(
     ({ name, color, sheet_id, state }: WorksheetProperties) => {
@@ -1151,6 +1155,8 @@ const Workbook = (
           isConditionalFormattingOpen={
             isDrawerOpen && drawerType === "conditionalFormatting"
           }
+          onOpenAutoFilter={() => openDrawer("autoFilter")}
+          isAutoFilterOpen={isAutoFilterOpen}
           onOpenNamedStyles={actions.openNamedStyles}
           isNamedStylesOpen={isDrawerOpen && drawerType === "namedStyles"}
           onOpenNamedFunctions={actions.openNamedFunctions}

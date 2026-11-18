@@ -113,6 +113,7 @@ export class WorkbookState {
   private selecting: boolean;
   private zoom: number;
   private focusCell: boolean;
+  private autoFilterHighlighted: boolean;
 
   constructor() {
     // the extendTo area is the area we are covering
@@ -123,6 +124,7 @@ export class WorkbookState {
     this.selecting = false;
     this.zoom = 100;
     this.focusCell = false;
+    this.autoFilterHighlighted = false;
   }
 
   // Shade the active cell's row and column (visual only and not saved in the file)
@@ -132,6 +134,16 @@ export class WorkbookState {
 
   setFocusCell(value: boolean): void {
     this.focusCell = value;
+  }
+
+  // Whether the sheet outlines the range of its autofilter even if the
+  // selected cell is outside of it (the filter drawer is open)
+  isAutoFilterHighlighted(): boolean {
+    return this.autoFilterHighlighted;
+  }
+
+  setAutoFilterHighlighted(value: boolean): void {
+    this.autoFilterHighlighted = value;
   }
 
   // The zoom of the sheet, in percent

@@ -1,0 +1,303 @@
+import type {
+  AutoFilter,
+  FilterCondition,
+  FilterOperator,
+} from "@ironcalc/wasm";
+import { columnNameFromNumber } from "@ironcalc/wasm";
+
+const LAST_ROW = 1_048_576;
+const LAST_COLUMN = 16_384;
+
+// The guess of the range of a new filter does not look further than this
+const MAX_GUESS_ROWS = 10_000;
+const MAX_GUESS_COLUMNS = 200;
+
+// At most this many different values are listed in the values filter
+export const MAX_LISTED_VALUES = 1000;
+
+export interface FilterRange {
+  rowStart: number;
+  columnStart: number;
+  rowEnd: number;
+  columnEnd: number;
+}
+
+function columnNumberFromName(name: string): number {
+  let column = 0;
+  for (const char of name.toUpperCase()) {
+    column = column * 26 + (char.charCodeAt(0) - 64);
+  }
+  return column;
+}
+
+/** Parses a range like "B4:L28" (or a single cell like "B4") */
+export function parseFilterRange(range: string): FilterRange | null {
+  const match = range
+    .trim()
+    .match(
+      /^\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?$/,
+    );
+  if (!match) {
+    return null;
+  }
+  const columnStart = columnNumberFromName(match[1]);
+  const rowStart = Number(match[2]);
+  const columnEnd = match[3] ? columnNumberFromName(match[3]) : columnStart;
+  const rowEnd = match[4] ? Number(match[4]) : rowStart;
+  const isValid =
+    rowStart >= 1 &&
+    columnStart >= 1 &&
+    rowStart <= rowEnd &&
+    columnStart <= columnEnd &&
+    rowEnd <= LAST_ROW &&
+    columnEnd <= LAST_COLUMN;
+  return isValid ? { rowStart, columnStart, rowEnd, columnEnd } : null;
+}
+
+export function filterRangeToString(range: FilterRange): string {
+  const start = `${columnNameFromNumber(range.columnStart)}${range.rowStart}`;
+  const end = `${columnNameFromNumber(range.columnEnd)}${range.rowEnd}`;
+  return `${start}:${end}`;
+}
+
+/** The range of the autofilter of the sheet, if there is one */
+export function getAutoFilterRange(
+  autoFilter: AutoFilter | undefined | null,
+): FilterRange | null {
+  return autoFilter ? parseFilterRange(autoFilter.range) : null;
+}
+
+/**
+ * The block of data around a cell: the smallest range that contains the cell
+ * and is surrounded by empty cells (or the edges of the sheet).
+ * `isEmpty` tells whether a cell is empty.
+ */
+export function dataRegionAround(
+  row: number,
+  column: number,
+  isEmpty: (row: number, column: number) => boolean,
+): FilterRange {
+  const range = {
+    rowStart: row,
+    columnStart: column,
+    rowEnd: row,
+    columnEnd: column,
+  };
+  const rowHasData = (r: number): boolean => {
+    for (let c = range.columnStart; c <= range.columnEnd; c += 1) {
+      if (!isEmpty(r, c)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const columnHasData = (c: number): boolean => {
+    for (let r = range.rowStart; r <= range.rowEnd; r += 1) {
+      if (!isEmpty(r, c)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  let grown = true;
+  while (grown) {
+    grown = false;
+    const height = range.rowEnd - range.rowStart + 1;
+    const width = range.columnEnd - range.columnStart + 1;
+    if (height < MAX_GUESS_ROWS) {
+      if (range.rowEnd < LAST_ROW && rowHasData(range.rowEnd + 1)) {
+        range.rowEnd += 1;
+        grown = true;
+      }
+      if (range.rowStart > 1 && rowHasData(range.rowStart - 1)) {
+        range.rowStart -= 1;
+        grown = true;
+      }
+    }
+    if (width < MAX_GUESS_COLUMNS) {
+      if (range.columnEnd < LAST_COLUMN && columnHasData(range.columnEnd + 1)) {
+        range.columnEnd += 1;
+        grown = true;
+      }
+      if (range.columnStart > 1 && columnHasData(range.columnStart - 1)) {
+        range.columnStart -= 1;
+        grown = true;
+      }
+    }
+  }
+  return range;
+}
+
+// What the user picks in a condition. The model only has the six comparison
+// operators: the text ones are written as wildcards and the blank ones as a
+// comparison with the empty string.
+export const CONDITION_KINDS = [
+  "equal",
+  "not_equal",
+  "greater_than",
+  "greater_than_or_equal",
+  "less_than",
+  "less_than_or_equal",
+  "contains",
+  "does_not_contain",
+  "begins_with",
+  "ends_with",
+  "is_blank",
+  "is_not_blank",
+] as const;
+
+export type ConditionKind = (typeof CONDITION_KINDS)[number];
+
+export interface UiCondition {
+  kind: ConditionKind;
+  value: string;
+}
+
+export function conditionNeedsValue(kind: ConditionKind): boolean {
+  return kind !== "is_blank" && kind !== "is_not_blank";
+}
+
+// In a wildcard pattern `~` escapes the next character
+function escapeWildcards(text: string): string {
+  return text.replace(/[~*?]/g, "~$&");
+}
+
+/** Splits a pattern in literal text and wildcards. */
+function tokenize(pattern: string): { wildcard: boolean; char: string }[] {
+  const tokens = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i];
+    if (char === "~" && i + 1 < pattern.length) {
+      i += 1;
+      tokens.push({ wildcard: false, char: pattern[i] });
+    } else {
+      tokens.push({ wildcard: char === "*" || char === "?", char });
+    }
+  }
+  return tokens;
+}
+
+const COMPARISONS: Record<FilterOperator, ConditionKind> = {
+  Equal: "equal",
+  NotEqual: "not_equal",
+  GreaterThan: "greater_than",
+  GreaterThanOrEqual: "greater_than_or_equal",
+  LessThan: "less_than",
+  LessThanOrEqual: "less_than_or_equal",
+};
+
+/** How a condition of the model is shown to the user */
+export function toUiCondition(condition: FilterCondition): UiCondition {
+  const { operator, value } = condition;
+  const isEquality = operator === "Equal" || operator === "NotEqual";
+  if (!isEquality) {
+    return { kind: COMPARISONS[operator], value };
+  }
+  if (value.trim() === "") {
+    return {
+      kind: operator === "Equal" ? "is_blank" : "is_not_blank",
+      value: "",
+    };
+  }
+  const tokens = tokenize(value);
+  const isStar = (index: number) =>
+    tokens[index]?.wildcard === true && tokens[index].char === "*";
+  const startsWithStar = isStar(0);
+  const endsWithStar = tokens.length > 1 && isStar(tokens.length - 1);
+  const inner = tokens.slice(
+    startsWithStar ? 1 : 0,
+    endsWithStar ? tokens.length - 1 : tokens.length,
+  );
+  // `**` is "contains" with nothing typed yet
+  const innerIsLiteral = inner.every((token) => !token.wildcard);
+  if (innerIsLiteral && (startsWithStar || endsWithStar)) {
+    const text = inner.map((token) => token.char).join("");
+    if (startsWithStar && endsWithStar) {
+      return {
+        kind: operator === "Equal" ? "contains" : "does_not_contain",
+        value: text,
+      };
+    }
+    if (operator === "Equal") {
+      return {
+        kind: startsWithStar ? "ends_with" : "begins_with",
+        value: text,
+      };
+    }
+  }
+  return { kind: COMPARISONS[operator], value };
+}
+
+/** The condition of the model for what the user picked */
+export function fromUiCondition(condition: UiCondition): FilterCondition {
+  const { kind, value } = condition;
+  switch (kind) {
+    case "equal":
+      return { operator: "Equal", value };
+    case "not_equal":
+      return { operator: "NotEqual", value };
+    case "greater_than":
+      return { operator: "GreaterThan", value };
+    case "greater_than_or_equal":
+      return { operator: "GreaterThanOrEqual", value };
+    case "less_than":
+      return { operator: "LessThan", value };
+    case "less_than_or_equal":
+      return { operator: "LessThanOrEqual", value };
+    case "contains":
+      return { operator: "Equal", value: `*${escapeWildcards(value)}*` };
+    case "does_not_contain":
+      return { operator: "NotEqual", value: `*${escapeWildcards(value)}*` };
+    case "begins_with":
+      return { operator: "Equal", value: `${escapeWildcards(value)}*` };
+    case "ends_with":
+      return { operator: "Equal", value: `*${escapeWildcards(value)}` };
+    case "is_blank":
+      return { operator: "Equal", value: "" };
+    case "is_not_blank":
+      return { operator: "NotEqual", value: "" };
+  }
+}
+
+export interface ColumnValues {
+  /** The different texts in the column, sorted */
+  values: string[];
+  hasBlanks: boolean;
+  /** There are more values than the ones listed */
+  truncated: boolean;
+}
+
+/**
+ * The different values in a column of data, as the values filter sees them:
+ * by their text and ignoring the case.
+ * `getText` returns the formatted text of the cell in a row.
+ */
+export function collectColumnValues(
+  rowStart: number,
+  rowEnd: number,
+  getText: (row: number) => string,
+): ColumnValues {
+  const seen = new Map<string, string>();
+  let hasBlanks = false;
+  let truncated = false;
+  for (let row = rowStart; row <= rowEnd; row += 1) {
+    const text = getText(row);
+    if (text === "") {
+      hasBlanks = true;
+      continue;
+    }
+    const key = text.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    if (seen.size >= MAX_LISTED_VALUES) {
+      truncated = true;
+      continue;
+    }
+    seen.set(key, text);
+  }
+  const values = [...seen.values()].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+  );
+  return { values, hasBlanks, truncated };
+}

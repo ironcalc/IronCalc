@@ -9,6 +9,7 @@ import { columnNameFromNumber } from "@ironcalc/wasm";
 import { darkThemeVariables } from "../../theme/theme";
 import { isLightColor } from "../ColorPicker/util";
 import { getColor } from "../Editor/util";
+import { getAutoFilterRange } from "../RightDrawer/AutoFilter/autoFilterUtil";
 import type { Cell } from "../types";
 import type { WorkbookState } from "../workbookState";
 import { Axis } from "./axis";
@@ -2814,6 +2815,55 @@ export default class WorksheetCanvas {
     ctx.restore();
   }
 
+  // The outline of the range of the autofilter of the sheet. It is drawn when
+  // the selected cell is in the range or when the filter drawer is open.
+  private drawAutoFilterOutline(
+    topLeftCell: Cell,
+    bottomRightCell: Cell,
+  ): void {
+    const sheet = this.selectedSheet();
+    const range = getAutoFilterRange(this.model.getAutoFilter(sheet));
+    if (!range) {
+      return;
+    }
+    const { row, column } = this.model.getSelectedView();
+    const isSelected =
+      row >= range.rowStart &&
+      row <= range.rowEnd &&
+      column >= range.columnStart &&
+      column <= range.columnEnd;
+    if (!isSelected && !this.workbookState.isAutoFilterHighlighted()) {
+      return;
+    }
+    // Only the part in the viewport (and one cell around it, so the lines of
+    // the sides that are out of view are not drawn at the edge)
+    // Frozen rows and columns are always in view.
+    const frozenRows = this.model.getFrozenRowsCount(sheet);
+    const frozenColumns = this.model.getFrozenColumnsCount(sheet);
+    const rowStart =
+      range.rowStart <= frozenRows
+        ? range.rowStart
+        : Math.max(topLeftCell.row - 1, range.rowStart);
+    const rowEnd = Math.min(bottomRightCell.row + 1, range.rowEnd);
+    const columnStart =
+      range.columnStart <= frozenColumns
+        ? range.columnStart
+        : Math.max(topLeftCell.column - 1, range.columnStart);
+    const columnEnd = Math.min(bottomRightCell.column + 1, range.columnEnd);
+    if (rowStart > rowEnd || columnStart > columnEnd) {
+      return;
+    }
+    const ctx = this.ctx;
+    this.clipToCells();
+    const [xStart, yStart] = this.getCoordinatesByCell(rowStart, columnStart);
+    const [xEnd, yEnd] = this.getCoordinatesByCell(rowEnd + 1, columnEnd + 1);
+    ctx.strokeStyle = this.theme.primaryMain;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(xStart, yStart, xEnd - xStart, yEnd - yStart);
+    ctx.lineWidth = 1;
+    ctx.restore();
+  }
+
   private drawActiveRanges(topLeftCell: Cell, bottomRightCell: Cell): void {
     let activeRanges = this.workbookState.getActiveRanges();
     const ctx = this.ctx;
@@ -3121,6 +3171,7 @@ export default class WorksheetCanvas {
     this.drawExtendToArea();
     this.drawActiveRanges(topLeftCell, bottomRightCell);
     this.drawCutRange();
+    this.drawAutoFilterOutline(topLeftCell, bottomRightCell);
 
     this.frame = null;
   }

@@ -8,6 +8,7 @@ import type {
 } from "@ironcalc/wasm";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
+import AutoFilterPanel from "./AutoFilter/AutoFilterPanel";
 import ConditionalFormatting from "./ConditionalFormatting/ConditionalFormatting";
 import NamedRanges from "./NamedRanges/NamedRanges";
 import NamedStylesPanel from "./NamedStyles/NamedStylesPanel";
@@ -33,6 +34,7 @@ export type DrawerType =
   | "namedStyles"
   | "settings"
   | "conditionalFormatting"
+  | "autoFilter"
   | "themes";
 
 interface RightDrawerProps {
@@ -232,6 +234,14 @@ const RightDrawer = ({
             model={model}
             onUpdate={onUpdate}
             getSelectedArea={getSelectedArea}
+          />
+        );
+      case "autoFilter":
+        return (
+          <AutoFilterPanel
+            onClose={onClose}
+            model={model}
+            onUpdate={onUpdate}
           />
         );
       case "themes":
