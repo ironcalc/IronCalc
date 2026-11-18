@@ -6,6 +6,16 @@ import {
   increaseDecimalPlaces,
 } from "../src/components/FormatMenu/formatUtil";
 import { getFullRangeToString, isNavigationKey } from "../src/components/util";
+import { flipLightness } from "../src/components/WorksheetCanvas/util";
+
+test("flipLightness turns dark text light and keeps the hue", () => {
+  expect(flipLightness("#000000")).toBe("#FFFFFF");
+  expect(flipLightness("#002060")).toBe("#9FBFFF");
+  // mid-lightness colors stay as they are
+  expect(flipLightness("#FFFF00")).toBe("#FFFF00");
+  expect(flipLightness("#ff0000")).toBe("#FF0000");
+  expect(flipLightness("")).toBe("");
+});
 
 test("checks arrow left is a navigation key", () => {
   expect(isNavigationKey("ArrowLeft")).toBe(true);

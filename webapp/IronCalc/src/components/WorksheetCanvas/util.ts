@@ -1,5 +1,23 @@
 import { defaultThemeVariables } from "../../theme/theme";
 
+// Flips the HSL lightness of a "#RRGGBB" color and keeps its hue: black turns
+// white, dark blue turns light blue, mid-lightness colors (yellow, red) stay.
+// Used for text on unfilled cells in dark mode, where files from Excel store
+// an explicit black that would vanish against the dark background.
+export function flipLightness(color: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) {
+    return color;
+  }
+  const [r, g, b] = [1, 3, 5].map((i) =>
+    Number.parseInt(color.slice(i, i + 2), 16),
+  );
+  // In HSL, L' = 1 - L moves every channel by the same amount
+  const shift = 255 - Math.max(r, g, b) - Math.min(r, g, b);
+  return `#${[r, g, b]
+    .map((c) => (c + shift).toString(16).padStart(2, "0"))
+    .join("")}`.toUpperCase();
+}
+
 // Get a 10% transparency of an hex color
 export function hexToRGBA10Percent(colorHex: string): string {
   // Remove the leading hash (#) if present

@@ -6,6 +6,8 @@ import type {
   Model,
 } from "@ironcalc/wasm";
 import { columnNameFromNumber } from "@ironcalc/wasm";
+import { darkThemeVariables } from "../../theme/theme";
+import { isLightColor } from "../ColorPicker/util";
 import { getColor } from "../Editor/util";
 import type { Cell } from "../types";
 import type { WorkbookState } from "../workbookState";
@@ -33,6 +35,7 @@ import { FrameCells } from "./frameCells";
 import { attachOutlineHandle } from "./outlineHandle";
 import {
   computeWrappedLines,
+  flipLightness,
   hexToRGBA10Percent,
   readThemeFromCSS,
   type Theme,
@@ -654,8 +657,12 @@ export default class WorksheetCanvas {
   } {
     const fontSize = style.font?.sz || 13;
     let font = `${fontSize}px ${this.theme.cellFontFamily}`;
+    // Fills keep their colors in both themes, so text on a fill takes the
+    // light or dark theme's text color depending on the fill, not the theme
     let color = style.fill.color
-      ? this.theme.filledCellTextColor
+      ? isLightColor(this.resolveColor(style.fill.color))
+        ? this.theme.filledCellTextColor
+        : darkThemeVariables["--palette-sheet-default-text-color"]
       : this.theme.defaultTextColor;
 
     if (style.font) {
@@ -663,6 +670,10 @@ export default class WorksheetCanvas {
       // to the theme's default text color rather than leaving it undefined.
       if (style.font.color) {
         color = this.resolveColor(style.font.color);
+        // Fills keep their light-theme colors, so only unfilled text adapts
+        if (!style.fill.color && !isLightColor(this.theme.backgroundColor)) {
+          color = flipLightness(color);
+        }
       }
       font = style.font.b ? `bold ${font}` : `400 ${font}`;
       if (style.font.i) {
@@ -1307,6 +1318,20 @@ export default class WorksheetCanvas {
     return style.fill.color ? this.resolveColor(style.fill.color) : null;
   }
 
+  // The color of a border line: the theme's text color when it has none, and
+  // in dark mode its lightness is flipped like text (see getFontStyle) unless
+  // it touches a fill, whose light-theme colors it has to stand out against
+  private getBorderColor(color: Color, nextToFill: boolean): string {
+    const resolved = this.resolveColor(color);
+    if (!resolved) {
+      return this.theme.defaultTextColor;
+    }
+    if (nextToFill || isLightColor(this.theme.backgroundColor)) {
+      return resolved;
+    }
+    return flipLightness(resolved);
+  }
+
   // Draws the left border of cell (row, column) from (x, y) to (x, y + height)
   // Algorithm:
   //  * we use the border if present
@@ -1371,15 +1396,16 @@ export default class WorksheetCanvas {
     let borderLeftColor = this.getCellGridColor(selectedSheet, fillColor);
     let borderLeftStyle = "thin";
     let priority = BorderPriority.Grid;
+    const nextToFill = painted || !!fillColor || !!leftFillColor;
     if (border.left) {
-      borderLeftColor =
-        this.resolveColor(border.left.color) || this.theme.defaultTextColor;
+      borderLeftColor = this.getBorderColor(border.left.color, nextToFill);
       borderLeftStyle = border.left.style;
       priority = BorderPriority.Border;
     } else if (leftStyle.border.right) {
-      borderLeftColor =
-        this.resolveColor(leftStyle.border.right.color) ||
-        this.theme.defaultTextColor;
+      borderLeftColor = this.getBorderColor(
+        leftStyle.border.right.color,
+        nextToFill,
+      );
       borderLeftStyle = leftStyle.border.right.style;
       priority = BorderPriority.Border;
     } else if (painted) {
@@ -1460,15 +1486,16 @@ export default class WorksheetCanvas {
     let borderTopColor = this.getCellGridColor(selectedSheet, fillColor);
     let borderTopStyle = "thin";
     let priority = BorderPriority.Grid;
+    const nextToFill = painted || !!fillColor || !!topFillColor;
     if (border.top) {
-      borderTopColor =
-        this.resolveColor(border.top.color) || this.theme.defaultTextColor;
+      borderTopColor = this.getBorderColor(border.top.color, nextToFill);
       borderTopStyle = border.top.style;
       priority = BorderPriority.Border;
     } else if (topStyle.border.bottom) {
-      borderTopColor =
-        this.resolveColor(topStyle.border.bottom.color) ||
-        this.theme.defaultTextColor;
+      borderTopColor = this.getBorderColor(
+        topStyle.border.bottom.color,
+        nextToFill,
+      );
       borderTopStyle = topStyle.border.bottom.style;
       priority = BorderPriority.Border;
     } else if (painted) {
