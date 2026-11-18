@@ -35,6 +35,7 @@ pub struct FilterColumn {
 }
 
 #[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone)]
+#[serde(tag = "type")]
 pub enum Filter {
     /// A row is visible if the formatted text of the cell is one of `values`,
     /// or if the cell is blank and `blanks` is true.
