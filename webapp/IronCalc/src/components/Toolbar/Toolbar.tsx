@@ -24,6 +24,7 @@ import {
   DecimalsArrowRight,
   DollarSign,
   Euro,
+  Funnel,
   Grid2X2,
   Grid2x2Check,
   Grid2x2X,
@@ -136,6 +137,8 @@ type ToolbarProperties = {
   formatOptions: FmtSettings;
   onOpenConditionalFormatting: () => void;
   isConditionalFormattingOpen: boolean;
+  onOpenAutoFilter: () => void;
+  isAutoFilterOpen: boolean;
   onOpenNamedStyles: () => void;
   isNamedStylesOpen: boolean;
   onOpenNamedFunctions: () => void;
@@ -734,6 +737,21 @@ function Toolbar(properties: ToolbarProperties) {
               {t("toolbar.merge_menu.unmerge")}
             </MenuItem>
           </Menu>
+        </div>
+
+        <div className="ic-toolbar-divider" />
+
+        {/* Filter */}
+        <div className="ic-toolbar-button-group">
+          <Tooltip title={t("toolbar.auto_filter")}>
+            <IconButton
+              icon={<Funnel />}
+              aria-label={t("toolbar.auto_filter")}
+              pressed={properties.isAutoFilterOpen}
+              onClick={properties.onOpenAutoFilter}
+              disabled={!canEdit}
+            />
+          </Tooltip>
         </div>
 
         <div className="ic-toolbar-divider" />
