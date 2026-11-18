@@ -446,3 +446,222 @@ fn sort_fails_with_merged_cells_or_array_formulas() {
     assert!(model.apply_auto_filter(0).is_err());
     assert_eq!(column_a(&model)[0], "banana");
 }
+
+// Insert, delete and move rows and columns
+
+/// The sample model with a filter in B3:D9 (so there is room around it),
+/// filters in "Name" and "Double" and sorted by "Amount"
+fn displaced_model<'a>() -> Model<'a> {
+    let mut model = sample_model();
+    model.insert_rows(0, 1, 2).unwrap();
+    model.insert_columns(0, 1, 1).unwrap();
+    let auto_filter = AutoFilter {
+        range: "B3:D9".to_string(),
+        sort: Some(SortCondition {
+            column: 1,
+            descending: true,
+        }),
+        columns: vec![values(0, &["Apple"], false), values(2, &["20"], true)],
+    };
+    model.set_auto_filter(0, auto_filter).unwrap();
+    model
+}
+
+/// The range, the sort column and the filtered columns
+fn layout(model: &Model) -> Option<(String, Option<i32>, Vec<i32>)> {
+    model.get_auto_filter(0).unwrap().map(|f| {
+        (
+            f.range,
+            f.sort.map(|s| s.column),
+            f.columns.iter().map(|c| c.column).collect(),
+        )
+    })
+}
+
+fn expect(
+    range: &str,
+    sort: Option<i32>,
+    columns: &[i32],
+) -> Option<(String, Option<i32>, Vec<i32>)> {
+    Some((range.to_string(), sort, columns.to_vec()))
+}
+
+#[test]
+fn structural_changes_in_an_earlier_setup_displace_the_filter() {
+    // displaced_model inserts rows and columns before setting the filter,
+    // here we do it afterwards
+    let mut model = sample_model();
+    model
+        .set_auto_filter(0, filter(None, vec![values(0, &["Apple"], false)]))
+        .unwrap();
+    model.insert_rows(0, 1, 2).unwrap();
+    model.insert_columns(0, 1, 1).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", None, &[0]));
+    // and it still filters the right cells
+    model.evaluate();
+    model.apply_auto_filter(0).unwrap();
+    let worksheet = model.workbook.worksheet(0).unwrap();
+    let visible: Vec<i32> = (4..=9)
+        .filter(|row| !worksheet.is_row_hidden(*row).unwrap())
+        .collect();
+    assert_eq!(visible, vec![5]);
+}
+
+#[test]
+fn insert_rows_displaces_the_filter() {
+    // above: it moves down
+    let mut model = displaced_model();
+    model.insert_rows(0, 2, 3).unwrap();
+    assert_eq!(layout(&model), expect("B6:D12", Some(1), &[0, 2]));
+    // at the header: it moves down
+    let mut model = displaced_model();
+    model.insert_rows(0, 3, 1).unwrap();
+    assert_eq!(layout(&model), expect("B4:D10", Some(1), &[0, 2]));
+    // inside: it grows
+    let mut model = displaced_model();
+    model.insert_rows(0, 5, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D11", Some(1), &[0, 2]));
+    // below: nothing changes
+    let mut model = displaced_model();
+    model.insert_rows(0, 10, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+}
+
+#[test]
+fn delete_rows_displaces_the_filter() {
+    // above: it moves up
+    let mut model = displaced_model();
+    model.delete_rows(0, 1, 2).unwrap();
+    assert_eq!(layout(&model), expect("B1:D7", Some(1), &[0, 2]));
+    // inside: it shrinks
+    let mut model = displaced_model();
+    model.delete_rows(0, 5, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D7", Some(1), &[0, 2]));
+    // the last rows and some more
+    let mut model = displaced_model();
+    model.delete_rows(0, 8, 5).unwrap();
+    assert_eq!(layout(&model), expect("B3:D7", Some(1), &[0, 2]));
+    // all the data rows: only the header is left
+    let mut model = displaced_model();
+    model.delete_rows(0, 4, 6).unwrap();
+    assert_eq!(layout(&model), expect("B3:D3", Some(1), &[0, 2]));
+    // below: nothing changes
+    let mut model = displaced_model();
+    model.delete_rows(0, 10, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+    // the header: the filter is removed
+    let mut model = displaced_model();
+    model.delete_rows(0, 3, 1).unwrap();
+    assert_eq!(layout(&model), None);
+    let mut model = displaced_model();
+    model.delete_rows(0, 1, 20).unwrap();
+    assert_eq!(layout(&model), None);
+}
+
+#[test]
+fn insert_columns_displaces_the_filter() {
+    // to the left: it moves right
+    let mut model = displaced_model();
+    model.insert_columns(0, 1, 2).unwrap();
+    assert_eq!(layout(&model), expect("D3:F9", Some(1), &[0, 2]));
+    // at the first column: it moves right
+    let mut model = displaced_model();
+    model.insert_columns(0, 2, 1).unwrap();
+    assert_eq!(layout(&model), expect("C3:E9", Some(1), &[0, 2]));
+    // inside: it grows, filters and sort follow their columns
+    let mut model = displaced_model();
+    model.insert_columns(0, 3, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:F9", Some(3), &[0, 4]));
+    let mut model = displaced_model();
+    model.insert_columns(0, 4, 1).unwrap();
+    assert_eq!(layout(&model), expect("B3:E9", Some(1), &[0, 3]));
+    // to the right: nothing changes
+    let mut model = displaced_model();
+    model.insert_columns(0, 5, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+}
+
+#[test]
+fn delete_columns_displaces_the_filter() {
+    // to the left: it moves left
+    let mut model = displaced_model();
+    model.delete_columns(0, 1, 1).unwrap();
+    assert_eq!(layout(&model), expect("A3:C9", Some(1), &[0, 2]));
+    // the first column: its filter goes away
+    let mut model = displaced_model();
+    model.delete_columns(0, 2, 1).unwrap();
+    assert_eq!(layout(&model), expect("B3:C9", Some(0), &[1]));
+    // the sort column
+    let mut model = displaced_model();
+    model.delete_columns(0, 3, 1).unwrap();
+    assert_eq!(layout(&model), expect("B3:C9", None, &[0, 1]));
+    // the last column and some more
+    let mut model = displaced_model();
+    model.delete_columns(0, 4, 3).unwrap();
+    assert_eq!(layout(&model), expect("B3:C9", Some(1), &[0]));
+    // to the right: nothing changes
+    let mut model = displaced_model();
+    model.delete_columns(0, 5, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+    // all the columns: the filter is removed
+    let mut model = displaced_model();
+    model.delete_columns(0, 2, 3).unwrap();
+    assert_eq!(layout(&model), None);
+}
+
+#[test]
+fn move_rows_displaces_the_filter() {
+    // rows above the filter move below it: it moves up
+    let mut model = displaced_model();
+    model.move_rows_action(0, 1, 2, 9).unwrap();
+    assert_eq!(layout(&model), expect("B1:D7", Some(1), &[0, 2]));
+    // a row below moves above it: it moves down
+    let mut model = displaced_model();
+    model.move_rows_action(0, 12, 1, -11).unwrap();
+    assert_eq!(layout(&model), expect("B4:D10", Some(1), &[0, 2]));
+    // the whole filter moves
+    let mut model = displaced_model();
+    model.move_rows_action(0, 3, 7, 5).unwrap();
+    assert_eq!(layout(&model), expect("B8:D14", Some(1), &[0, 2]));
+    // rows moving inside the filter do not change it, but the data moves
+    let mut model = displaced_model();
+    assert_eq!(model._get_text("B4"), "banana");
+    model.move_rows_action(0, 4, 1, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+    assert_eq!(model._get_text("B6"), "banana");
+    // rows moving outside of the filter do not change it
+    let mut model = displaced_model();
+    model.move_rows_action(0, 11, 1, 3).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+}
+
+#[test]
+fn move_columns_displaces_the_filter() {
+    // a column to the left moves to the right of the filter: it moves left
+    let mut model = displaced_model();
+    model.move_columns_action(0, 1, 1, 5).unwrap();
+    assert_eq!(layout(&model), expect("A3:C9", Some(1), &[0, 2]));
+    // the whole filter moves
+    let mut model = displaced_model();
+    model.move_columns_action(0, 2, 3, 4).unwrap();
+    assert_eq!(layout(&model), expect("F3:H9", Some(1), &[0, 2]));
+    // a column moves inside the filter: filters and sort follow their columns
+    // Name, Amount, Double => Amount, Double, Name
+    let mut model = displaced_model();
+    model.move_columns_action(0, 2, 1, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(0), &[1, 2]));
+    assert_eq!(model._get_text("D3"), "Name");
+    // and they still filter the same data
+    model.evaluate();
+    model.apply_auto_filter(0).unwrap();
+    let worksheet = model.workbook.worksheet(0).unwrap();
+    let visible: Vec<String> = (4..=9)
+        .filter(|row| !worksheet.is_row_hidden(*row).unwrap())
+        .map(|row| model._get_text_at(0, row, 4))
+        .collect();
+    assert_eq!(visible, ["Apple"]);
+    // a column moves outside of the filter
+    let mut model = displaced_model();
+    model.move_columns_action(0, 6, 1, 2).unwrap();
+    assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+}

@@ -116,7 +116,7 @@ where
 // Returns whether the interval [start, end] survives the move without being
 // split: it must be fully inside the moved group, fully inside the displaced
 // zone or fully outside both.
-fn interval_survives_move(
+pub(crate) fn interval_survives_move(
     start: i32,
     end: i32,
     group_start: i32,
@@ -137,7 +137,7 @@ fn interval_survives_move(
 // Returns the new position of the interval [start, end] after moving the group
 // [group_start, group_end] by `delta` (`count` is the size of the group).
 // Assumes `interval_survives_move` holds.
-fn displace_interval_for_move(
+pub(crate) fn displace_interval_for_move(
     start: i32,
     end: i32,
     group_start: i32,
@@ -774,6 +774,8 @@ impl<'a> Model<'a> {
             }
         });
 
+        self.displace_auto_filter_insert_columns(sheet, column, column_count)?;
+
         // Merged ranges shift right or grow when columns are inserted inside them
         displace_merged_cells(
             self.workbook.worksheet_mut(sheet)?,
@@ -902,6 +904,8 @@ impl<'a> Model<'a> {
                 Some((r, c - column_count))
             }
         });
+
+        self.displace_auto_filter_delete_columns(sheet, column_start, column_count)?;
 
         // Merged ranges shrink or shift left; fully deleted ones are removed
         displace_merged_cells(
@@ -1159,6 +1163,8 @@ impl<'a> Model<'a> {
             }
         });
 
+        self.displace_auto_filter_insert_rows(sheet, row, row_count)?;
+
         // Merged ranges shift down or grow when rows are inserted inside them
         displace_merged_cells(
             self.workbook.worksheet_mut(sheet)?,
@@ -1264,6 +1270,8 @@ impl<'a> Model<'a> {
                 Some((r - row_count, c))
             }
         });
+
+        self.displace_auto_filter_delete_rows(sheet, row, row_count)?;
 
         // Merged ranges shrink or shift up; fully deleted ones are removed
         displace_merged_cells(
@@ -1832,6 +1840,8 @@ impl<'a> Model<'a> {
             }
         }
 
+        self.displace_auto_filter_move_columns(sheet, column, column_count, delta)?;
+
         self.workbook.worksheet_mut(sheet)?.merged_cells = merged_cells
             .into_iter()
             .map(|mut m| {
@@ -1906,6 +1916,8 @@ impl<'a> Model<'a> {
                 self.move_row_unchecked(sheet, r, delta)?;
             }
         }
+
+        self.displace_auto_filter_move_rows(sheet, row, row_count, delta)?;
 
         self.workbook.worksheet_mut(sheet)?.merged_cells = merged_cells
             .into_iter()

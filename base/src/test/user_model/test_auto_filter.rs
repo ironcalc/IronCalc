@@ -259,3 +259,133 @@ fn diffs_are_sent_to_other_clients() {
     assert_eq!(model2.get_auto_filter(0), Ok(None));
     assert_eq!(state(&model2), "a b c d e = 150");
 }
+
+// Insert, delete and move rows and columns
+
+/// Runs the action in a model with a filter in A1:B6, sorted by the first
+/// column and filtered by the second. Checks the filter after the action,
+/// that undo restores the original and that redo and other clients get the
+/// same result.
+fn check_structural_change<F>(action: F, expected: Option<(&str, Option<i32>, Vec<i32>)>)
+where
+    F: Fn(&mut UserModel),
+{
+    let layout = |model: &UserModel| {
+        model.get_auto_filter(0).unwrap().map(|f| {
+            (
+                f.range,
+                f.sort.map(|s| s.column),
+                f.columns.iter().map(|c| c.column).collect::<Vec<i32>>(),
+            )
+        })
+    };
+    let expected = expected.map(|(range, sort, columns)| (range.to_string(), sort, columns));
+    let original = auto_filter(true, Some("20"));
+    // The names in the first column. We do not look at the subtotal: a formula
+    // that points to a deleted column is not restored by undo.
+    let names = |model: &UserModel| state(model).split(" = ").next().map(str::to_string);
+    let initial_names = INITIAL.split(" = ").next().map(str::to_string);
+
+    let mut model = sample_model();
+    model.set_auto_filter(0, original.clone()).unwrap();
+    let mut other = UserModel::from_model(new_empty_model());
+    other
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    action(&mut model);
+    assert_eq!(layout(&model), expected);
+
+    other
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(layout(&other), expected);
+
+    model.undo().unwrap();
+    assert_eq!(model.get_auto_filter(0), Ok(Some(original.clone())));
+    assert_eq!(names(&model), initial_names);
+    other
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(other.get_auto_filter(0), Ok(Some(original)));
+    assert_eq!(names(&other), initial_names);
+
+    model.redo().unwrap();
+    assert_eq!(layout(&model), expected);
+    other
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(layout(&other), expected);
+}
+
+#[test]
+fn insert_rows_undo_redo() {
+    check_structural_change(
+        |m| m.insert_rows(0, 1, 2).unwrap(),
+        Some(("A3:B8", Some(0), vec![1])),
+    );
+    check_structural_change(
+        |m| m.insert_rows(0, 3, 1).unwrap(),
+        Some(("A1:B7", Some(0), vec![1])),
+    );
+    check_structural_change(
+        |m| m.insert_rows(0, 7, 1).unwrap(),
+        Some(("A1:B6", Some(0), vec![1])),
+    );
+}
+
+#[test]
+fn delete_rows_undo_redo() {
+    check_structural_change(
+        |m| m.delete_rows(0, 3, 2).unwrap(),
+        Some(("A1:B4", Some(0), vec![1])),
+    );
+    // the header
+    check_structural_change(|m| m.delete_rows(0, 1, 1).unwrap(), None);
+}
+
+#[test]
+fn insert_columns_undo_redo() {
+    check_structural_change(
+        |m| m.insert_columns(0, 1, 1).unwrap(),
+        Some(("B1:C6", Some(0), vec![1])),
+    );
+    check_structural_change(
+        |m| m.insert_columns(0, 2, 2).unwrap(),
+        Some(("A1:D6", Some(0), vec![3])),
+    );
+}
+
+#[test]
+fn delete_columns_undo_redo() {
+    // the sort column
+    check_structural_change(
+        |m| m.delete_columns(0, 1, 1).unwrap(),
+        Some(("A1:A6", None, vec![0])),
+    );
+    // the filtered column
+    check_structural_change(
+        |m| m.delete_columns(0, 2, 1).unwrap(),
+        Some(("A1:A6", Some(0), vec![])),
+    );
+    check_structural_change(|m| m.delete_columns(0, 1, 2).unwrap(), None);
+}
+
+#[test]
+fn move_rows_and_columns_undo_redo() {
+    // The whole filter moves down
+    check_structural_change(
+        |m| m.move_rows_action(0, 1, 6, 3).unwrap(),
+        Some(("A4:B9", Some(0), vec![1])),
+    );
+    // The columns are swapped
+    check_structural_change(
+        |m| m.move_columns_action(0, 1, 1, 1).unwrap(),
+        Some(("A1:B6", Some(1), vec![0])),
+    );
+    // The whole filter moves right
+    check_structural_change(
+        |m| m.move_columns_action(0, 1, 2, 2).unwrap(),
+        Some(("C1:D6", Some(0), vec![1])),
+    );
+}
