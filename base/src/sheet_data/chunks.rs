@@ -235,6 +235,22 @@ impl SheetData {
         }
     }
 
+    /// Reorders the rows from `first_row` on, as sorting them does: the row that
+    /// was at `first_row + order[i]` becomes row `first_row + i`, cells and all.
+    /// `order` must be a permutation of `0..order.len()`. A row moves in one
+    /// piece.
+    pub fn permute_rows(&mut self, first_row: i32, order: &[i32]) {
+        let taken: Vec<Option<Row>> = order
+            .iter()
+            .map(|offset| self.take_row(first_row + offset))
+            .collect();
+        for (index, data) in taken.into_iter().enumerate() {
+            if let Some(data) = data {
+                self.put_row(first_row + index as i32, data);
+            }
+        }
+    }
+
     /// Moves every row from `first_row` on by `delta` rows: row `r` becomes
     /// row `r + delta`, cells and all. This is what inserting rows above
     /// `first_row` does, and deleting them: with a negative `delta` the rows

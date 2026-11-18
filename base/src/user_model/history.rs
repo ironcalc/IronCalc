@@ -5,6 +5,7 @@ use bitcode::{Decode, Encode};
 use crate::{
     actions::DisplacedFormula,
     cf_types::CfRule,
+    filter_types::AutoFilter,
     model::NamedFunctionEntry,
     types::{
         Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
@@ -350,6 +351,20 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<MergedCell>,
         new_value: Vec<MergedCell>,
+    },
+    /// Sets (`new_value` is `Some`) or removes (`new_value` is `None`) the
+    /// autofilter of a sheet. It does not hide, show or move any row.
+    SetAutoFilter {
+        sheet: u32,
+        old_value: Box<Option<AutoFilter>>,
+        new_value: Box<Option<AutoFilter>>,
+    },
+    /// Reorders the full rows from `row` on, as sorting does: the row that was
+    /// at `row + order[i]` becomes row `row + i`.
+    SortRows {
+        sheet: u32,
+        row: i32,
+        order: Vec<i32>,
     },
 }
 

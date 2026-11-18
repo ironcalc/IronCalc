@@ -33,10 +33,27 @@ use std::collections::HashMap;
 
 use ironcalc_base::expressions::parser::{new_parser_english, stringify::to_excel_string};
 use ironcalc_base::expressions::types::CellReferenceRC;
+use ironcalc_base::expressions::utils::{number_to_column, parse_reference_a1, quote_name};
 use ironcalc_base::types::{DateSystem, SheetState, Workbook};
 
 use super::escape::escape_xml;
 use super::xml_constants::XML_DECLARATION;
+
+const FILTER_DATABASE: &str = "_xlnm._FilterDatabase";
+
+/// Turns a range like "B4:L28" into "$B$4:$L$28"
+fn absolute_range(range: &str) -> Option<String> {
+    let (left, right) = range.split_once(':').unwrap_or((range, range));
+    let left = parse_reference_a1(left)?;
+    let right = parse_reference_a1(right)?;
+    Some(format!(
+        "${}${}:${}${}",
+        number_to_column(left.column)?,
+        left.row,
+        number_to_column(right.column)?,
+        right.row
+    ))
+}
 
 pub(crate) fn get_workbook_xml(workbook: &Workbook, selected_sheet: u32) -> String {
     // sheets
@@ -84,8 +101,26 @@ pub(crate) fn get_workbook_xml(workbook: &Workbook, selected_sheet: u32) -> Stri
         column: 1,
     };
     let mut defined_names_str: Vec<String> = vec![];
+    // Excel keeps the range of the autofilter of a sheet in a hidden defined name
+    // <definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Sheet1!$A$1:$K$25</definedName>
+    for (sheet_index, worksheet) in workbook.worksheets.iter().enumerate() {
+        let range = worksheet
+            .auto_filter
+            .as_ref()
+            .and_then(|auto_filter| absolute_range(&auto_filter.range));
+        if let Some(range) = range {
+            let formula =
+                escape_xml(&format!("{}!{range}", quote_name(&worksheet.name))).to_string();
+            defined_names_str.push(format!(
+                "<definedName name=\"{FILTER_DATABASE}\" localSheetId=\"{sheet_index}\" hidden=\"1\">{formula}</definedName>"
+            ));
+        }
+    }
     for defined_name in &workbook.defined_names {
         let name = &defined_name.name;
+        if name == FILTER_DATABASE {
+            continue;
+        }
         let name = escape_xml(name);
         let local_sheet_id = if let Some(sheet_id) = defined_name.sheet_id {
             // In Excel the localSheetId is actually the index of the sheet.

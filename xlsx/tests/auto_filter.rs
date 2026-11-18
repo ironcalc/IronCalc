@@ -5,7 +5,7 @@ use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx, import::load
 use ironcalc_base::filter_types::{
     AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
 };
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 
 fn values(values: &[&str]) -> Filter {
     Filter::Values {
@@ -119,7 +119,7 @@ fn test_auto_filter_roundtrip() {
         .collect();
     assert_eq!(auto_filters, expected());
 
-    // The hidden rows and the hidden defined names survive
+    // The hidden rows survive
     let hidden_rows = |sheet: usize| {
         workbook.worksheets[sheet]
             .rows
@@ -136,12 +136,32 @@ fn test_auto_filter_roundtrip() {
         ],
         [4, 11, 0, 20]
     );
-    let filter_databases = workbook
+    // The hidden defined names with the ranges are not in the model, but they are exported
+    assert!(workbook
         .defined_names
         .iter()
-        .filter(|d| d.name == "_xlnm._FilterDatabase" && d.hidden)
-        .count();
-    assert_eq!(filter_databases, 4);
+        .all(|d| d.name != "_xlnm._FilterDatabase"));
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut workbook_xml = String::new();
+    archive
+        .by_name("xl/workbook.xml")
+        .unwrap()
+        .read_to_string(&mut workbook_xml)
+        .unwrap();
+    for (index, range) in [
+        "Sheet1!$A$1:$K$25",
+        "Sheet2!$B$4:$L$28",
+        "Sheet3!$A$5:$L$29",
+        "Sheet4!$A$1:$K$25",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(workbook_xml.contains(&format!(
+            "<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"{index}\" hidden=\"1\">{range}</definedName>"
+        )));
+    }
+    assert_eq!(workbook_xml.matches("_xlnm._FilterDatabase").count(), 4);
 }
 
 #[test]
