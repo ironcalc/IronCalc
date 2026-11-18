@@ -1,6 +1,7 @@
 #![deny(missing_docs)]
 
 use crate::{
+    auto_filter::inverse_row_order,
     cf_types::ConditionalFormatting,
     constants::COLUMN_WIDTH_FACTOR,
     expressions::types::Area,
@@ -138,6 +139,8 @@ impl<'a> UserModel<'a> {
                     new_value: _,
                     old_value,
                 } => {
+                    // Functions like SUBTOTAL depend on the hidden rows
+                    needs_evaluation = true;
                     self.model.set_row_hidden(*sheet, *row, *old_value)?;
                 }
                 Diff::SetRowHeight {
@@ -696,6 +699,19 @@ impl<'a> UserModel<'a> {
                     needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.merged_cells = old_value.clone();
                 }
+                Diff::SetAutoFilter {
+                    sheet,
+                    old_value,
+                    new_value: _,
+                } => {
+                    self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
+                        old_value.as_ref().clone();
+                }
+                Diff::SortRows { sheet, row, order } => {
+                    needs_evaluation = true;
+                    self.model
+                        .permute_rows(*sheet, *row, &inverse_row_order(order))?;
+                }
             }
         }
         if needs_evaluation {
@@ -756,6 +772,8 @@ impl<'a> UserModel<'a> {
                     new_value,
                     old_value: _,
                 } => {
+                    // Functions like SUBTOTAL depend on the hidden rows
+                    needs_evaluation = true;
                     self.model.set_row_hidden(*sheet, *row, *new_value)?;
                 }
                 Diff::SetRowHeight {
@@ -1190,6 +1208,18 @@ impl<'a> UserModel<'a> {
                     // Merged cells block spilling, so a change can affect results
                     needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.merged_cells = new_value.clone();
+                }
+                Diff::SetAutoFilter {
+                    sheet,
+                    old_value: _,
+                    new_value,
+                } => {
+                    self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
+                        new_value.as_ref().clone();
+                }
+                Diff::SortRows { sheet, row, order } => {
+                    needs_evaluation = true;
+                    self.model.permute_rows(*sheet, *row, order)?;
                 }
             }
         }

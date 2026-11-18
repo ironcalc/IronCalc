@@ -51,6 +51,7 @@ pub use crate::constants::ROW_HEIGHT_FACTOR;
 
 mod actions;
 mod arithmetic;
+mod auto_filter;
 mod cast;
 mod conditional_formatting;
 mod constants;

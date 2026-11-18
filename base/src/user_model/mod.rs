@@ -1,5 +1,6 @@
 #![deny(missing_docs)]
 
+mod auto_filter;
 mod autofill;
 mod border;
 mod border_utils;
