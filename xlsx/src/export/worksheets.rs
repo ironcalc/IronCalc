@@ -37,6 +37,7 @@ use ironcalc_base::{
     types::{ArrayKind, Cell, FormulaValue, Link, SpillValue, Worksheet},
 };
 
+use crate::export::auto_filter::get_auto_filter_xml;
 use crate::export::conditional_formatting::get_conditional_formatting_xml;
 use crate::export::styles_util::get_color_xml;
 
@@ -798,6 +799,8 @@ pub(crate) fn get_worksheet_xml(
         tab_color => format!("<sheetPr>{tab_color}</sheetPr>"),
     };
 
+    let auto_filter_section = get_auto_filter_xml(&worksheet.auto_filter);
+
     format!(
         "{XML_DECLARATION}\
 <worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
@@ -812,6 +815,7 @@ pub(crate) fn get_worksheet_xml(
   <sheetData>\
   {sheet_data}\
   </sheetData>\
+  {auto_filter_section}\
   {merge_cells_section}\
   {cf_sections}\
   {hyperlinks_section}\

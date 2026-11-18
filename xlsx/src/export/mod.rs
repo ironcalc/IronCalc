@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod _rels;
+mod auto_filter;
 mod conditional_formatting;
 pub(crate) mod doc_props;
 mod dxfs_styles;
