@@ -13,6 +13,7 @@ use crate::{
         types::Area,
         utils::{is_valid_column_number, is_valid_row},
     },
+    filter_types::AutoFilter,
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
         Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, FontScheme,
@@ -1087,9 +1088,11 @@ impl<'a> UserModel<'a> {
     /// See also [`Model::insert_rows`].
     pub fn insert_rows(&mut self, sheet: u32, row: i32, row_count: i32) -> Result<(), String> {
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         self.model.insert_rows(sheet, row, row_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.push(Diff::InsertRows {
             sheet,
             row,
@@ -1119,9 +1122,11 @@ impl<'a> UserModel<'a> {
         column_count: i32,
     ) -> Result<(), String> {
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         self.model.insert_columns(sheet, column, column_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.push(Diff::InsertColumns {
             sheet,
             column,
@@ -1184,9 +1189,11 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         let old_formulas = self.model.delete_rows_displacing(sheet, row, row_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteRows {
             sheet,
@@ -1265,11 +1272,13 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         let old_formulas = self
             .model
             .delete_columns_displacing(sheet, column, column_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteColumns {
             sheet,
@@ -1312,10 +1321,12 @@ impl<'a> UserModel<'a> {
         }
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         self.model
             .move_columns_action(sheet, column, column_count, new_delta)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.push(Diff::MoveColumns {
             sheet,
             column,
@@ -1355,10 +1366,12 @@ impl<'a> UserModel<'a> {
         }
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_auto_filter = self.model.get_auto_filter(sheet)?;
         self.model
             .move_rows_action(sheet, row, row_count, new_delta)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.auto_filter_snapshot_diffs(sheet, old_auto_filter)?);
         diff_list.push(Diff::MoveRows {
             sheet,
             row,
@@ -2468,6 +2481,29 @@ impl<'a> UserModel<'a> {
                 sheet,
                 old_value: old_merged_cells.clone(),
                 new_value: old_merged_cells,
+            }])
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    /// Returns a snapshot diff of the autofilter of the sheet when it differs
+    /// from `old_auto_filter`, and nothing otherwise.
+    ///
+    /// It works like [`UserModel::merged_cells_snapshot_diffs`]: structural
+    /// actions displace the autofilter on their own when they are (re)played,
+    /// the snapshot goes *before* the structural diff so that undo restores
+    /// the exact original autofilter.
+    pub(super) fn auto_filter_snapshot_diffs(
+        &self,
+        sheet: u32,
+        old_auto_filter: Option<AutoFilter>,
+    ) -> Result<Vec<Diff>, String> {
+        if self.model.get_auto_filter(sheet)? != old_auto_filter {
+            Ok(vec![Diff::SetAutoFilter {
+                sheet,
+                old_value: Box::new(old_auto_filter.clone()),
+                new_value: Box::new(old_auto_filter),
             }])
         } else {
             Ok(vec![])
