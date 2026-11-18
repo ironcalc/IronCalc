@@ -486,6 +486,50 @@ export interface ConditionalFormattingView {
   priority: number;
 }
 
+/** A condition of a custom filter.
+ *  If `value` is a number the comparison is numeric, otherwise it is a text
+ *  comparison where `*` and `?` are wildcards. */
+export interface FilterCondition {
+  operator: FilterOperator;
+  value: string;
+}
+
+export type FilterOperator =
+  | "Equal"
+  | "NotEqual"
+  | "GreaterThan"
+  | "GreaterThanOrEqual"
+  | "LessThan"
+  | "LessThanOrEqual";
+
+/** The filter of a column of an autofilter:
+ *  * `Values`: the formatted text of the cell is one of `values` (or the cell is blank and `blanks` is true)
+ *  * `Custom`: the cell satisfies all the conditions (`and` is true) or at least one of them */
+export type Filter =
+  | { type: "Values"; values: string[]; blanks: boolean }
+  | { type: "Custom"; and: boolean; conditions: FilterCondition[] };
+
+export interface FilterColumn {
+  /** 0-based offset of the column from the left of the autofilter range */
+  column: number;
+  filter: Filter;
+}
+
+export interface SortCondition {
+  /** 0-based offset of the column from the left of the autofilter range */
+  column: number;
+  descending: boolean;
+}
+
+/** The autofilter of a sheet. See setAutoFilter / applyAutoFilter / deleteAutoFilter. */
+export interface AutoFilter {
+  /** The range including the header row, like "B4:L28" */
+  range: string;
+  sort?: SortCondition | null;
+  /** At most one per column. A row is visible if it satisfies the filters of all the columns */
+  columns: FilterColumn[];
+}
+
 export type IconSetType =
   | "Arrows3"
   | "ArrowsGray3"

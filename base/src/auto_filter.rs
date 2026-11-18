@@ -1,3 +1,6 @@
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use regex_lite as regex;
+
 use std::cmp::Ordering;
 use std::collections::HashSet;
 

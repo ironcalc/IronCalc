@@ -12,6 +12,7 @@ use ironcalc_base::{
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
+    filter_types::AutoFilter,
     types::{CellType, Color, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
@@ -1549,6 +1550,48 @@ impl Model {
         self.model
             .lower_conditional_formatting_priority(sheet, index)
             .map_err(|e| to_js_error(e.to_string()))
+    }
+
+    // -----------------------------------------------------------------------
+    // Autofilter
+    // -----------------------------------------------------------------------
+
+    /// Returns the autofilter of the sheet, or `undefined` if there is none
+    #[wasm_bindgen(
+        js_name = "getAutoFilter",
+        unchecked_return_type = "AutoFilter | undefined"
+    )]
+    pub fn get_auto_filter(&self, sheet: u32) -> Result<JsValue, JsError> {
+        let auto_filter = self.model.get_auto_filter(sheet).map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&auto_filter).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Sets the autofilter of the sheet, replacing the existing one.
+    /// It only stores the criteria, it does not hide or sort rows.
+    #[wasm_bindgen(js_name = "setAutoFilter")]
+    pub fn set_auto_filter(
+        &mut self,
+        sheet: u32,
+        #[wasm_bindgen(unchecked_param_type = "AutoFilter")] auto_filter: JsValue,
+    ) -> Result<(), JsError> {
+        let auto_filter: AutoFilter =
+            serde_wasm_bindgen::from_value(auto_filter).map_err(|e| to_js_error(e.to_string()))?;
+        self.model
+            .set_auto_filter(sheet, auto_filter)
+            .map_err(to_js_error)
+    }
+
+    /// Removes the autofilter of the sheet and shows all the rows in its range
+    #[wasm_bindgen(js_name = "deleteAutoFilter")]
+    pub fn delete_auto_filter(&mut self, sheet: u32) -> Result<(), JsError> {
+        self.model.delete_auto_filter(sheet).map_err(to_js_error)
+    }
+
+    /// Applies the autofilter of the sheet: sorts the rows if there is a sort
+    /// condition and then hides the rows that do not satisfy the filters
+    #[wasm_bindgen(js_name = "applyAutoFilter")]
+    pub fn apply_auto_filter(&mut self, sheet: u32) -> Result<(), JsError> {
+        self.model.apply_auto_filter(sheet).map_err(to_js_error)
     }
 
     // Named styles
