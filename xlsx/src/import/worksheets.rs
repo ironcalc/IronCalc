@@ -27,6 +27,7 @@ use thiserror::Error;
 use crate::error::XlsxError;
 
 use super::{
+    auto_filter::load_auto_filter,
     conditional_formatting::load_conditional_formatting,
     shared_strings::{decode_xlsx_escapes, SharedStringTable},
     sheet_data::{read_sheet_data, SheetDataXml},
@@ -970,6 +971,8 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
     let links = load_hyperlinks(ws, &settings.hyperlink_rels)?;
 
     let conditional_formatting = load_conditional_formatting(ws, theme, dxfs)?;
+
+    let auto_filter = load_auto_filter(ws)?;
     // pageSetup
     // <pageSetup orientation="portrait" r:id="rId1"/>
 
@@ -990,7 +993,7 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
         show_grid_lines: sheet_view.show_grid_lines,
         conditional_formatting,
         links,
-        autofilter: None,
+        auto_filter,
     })
 }
 
