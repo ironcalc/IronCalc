@@ -33,6 +33,7 @@ pub mod cell;
 pub mod cf_types;
 pub mod colors;
 pub mod expressions;
+pub mod filter_types;
 pub mod formatter;
 pub mod language;
 pub mod locale;

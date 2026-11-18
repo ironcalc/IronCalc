@@ -2,7 +2,7 @@ use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fmt::Display, str::FromStr};
 
-use crate::{cf_types::ConditionalFormatting, expressions::token::Error};
+use crate::{cf_types::ConditionalFormatting, expressions::token::Error, filter_types::AutoFilter};
 
 fn default_as_false() -> bool {
     false
@@ -401,6 +401,8 @@ pub struct Worksheet {
     pub conditional_formatting: Vec<ConditionalFormatting>,
     /// Hyperlinks in the worksheet, keyed by (row, column) of the cell they are attached to
     pub links: HashMap<(i32, i32), Link>,
+    /// The autofilter of the worksheet, if any
+    pub auto_filter: Option<AutoFilter>,
 }
 
 /// Internal representation of Excel's sheet_data

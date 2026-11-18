@@ -58,6 +58,7 @@ impl<'a> Model<'a> {
             show_grid_lines: true,
             conditional_formatting: vec![],
             links: HashMap::new(),
+            auto_filter: None,
         }
     }
 
