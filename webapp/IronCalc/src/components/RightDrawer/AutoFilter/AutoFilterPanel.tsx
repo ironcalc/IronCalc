@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../Button/Button";
 import { IconButton } from "../../Button/IconButton";
@@ -42,6 +42,10 @@ interface AutoFilterPanelProps {
   onClose: () => void;
   model: Model;
   onUpdate: () => void;
+  // The column of the autofilter (the first one is 0) whose header button
+  // was clicked: its filter, if it has one, is scrolled into view and
+  // highlighted. The id changes with every click.
+  focus?: { column: number; id: number } | null;
 }
 
 /** A text input that reports its value when the user is done with it:
@@ -92,6 +96,7 @@ const AutoFilterPanel = ({
   onClose,
   model,
   onUpdate,
+  focus = null,
 }: AutoFilterPanelProps) => {
   const { t } = useTranslation();
   const sheet = model.getSelectedSheet();
@@ -104,6 +109,26 @@ const AutoFilterPanel = ({
   const [rangeError, setRangeError] = useState("");
   // The range typed for a new filter. `null` follows the selection
   const [newRange, setNewRange] = useState<string | null>(null);
+
+  // The cards of the filters by column, and the column that is highlighted
+  const cards = useRef(new Map<number, HTMLDivElement>());
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const focusId = focus?.id;
+  const focusColumn = focus?.column;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a click on the same button (a new id) runs it again
+  useEffect(() => {
+    if (focusColumn === undefined) {
+      return;
+    }
+    const card = cards.current.get(focusColumn);
+    if (!card) {
+      return;
+    }
+    card.scrollIntoView?.({ block: "nearest" });
+    setHighlighted(focusColumn);
+    const timer = setTimeout(() => setHighlighted(null), 1500);
+    return () => clearTimeout(timer);
+  }, [focusId, focusColumn]);
 
   const isPending = pendingSheet === sheet;
 
@@ -511,7 +536,21 @@ const AutoFilterPanel = ({
       });
     }
     return (
-      <div className="ic-auto-filter-card" key={column.column}>
+      <div
+        className={
+          highlighted === column.column
+            ? "ic-auto-filter-card ic-auto-filter-card--highlighted"
+            : "ic-auto-filter-card"
+        }
+        key={column.column}
+        ref={(element) => {
+          if (element) {
+            cards.current.set(column.column, element);
+          } else {
+            cards.current.delete(column.column);
+          }
+        }}
+      >
         <div className="ic-auto-filter-card-header">
           <Select
             size="sm"

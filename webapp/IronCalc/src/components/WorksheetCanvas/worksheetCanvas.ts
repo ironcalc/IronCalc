@@ -12,6 +12,15 @@ import { getColor } from "../Editor/util";
 import { getAutoFilterRange } from "../RightDrawer/AutoFilter/autoFilterUtil";
 import type { Cell } from "../types";
 import type { WorkbookState } from "../workbookState";
+import {
+  type AutoFilterButton,
+  type AutoFilterButtonKind,
+  autoFilterButtonAt,
+  autoFilterButtonKind,
+  autoFilterButtonRect,
+  autoFilterButtonReservedWidth,
+  drawAutoFilterButton,
+} from "./autoFilterButtons";
 import { Axis } from "./axis";
 import { CellLinks, type LinkHoverCell } from "./cellLinks";
 import {
@@ -192,6 +201,16 @@ export default class WorksheetCanvas {
 
   private cellLinks: CellLinks;
 
+  // The header row of the autofilter of the selected sheet and what the
+  // button of each of its columns shows. Rebuilt on every renderSheet.
+  private autoFilterHeader: {
+    row: number;
+    columnStart: number;
+    kinds: AutoFilterButtonKind[];
+  } | null;
+  // The buttons painted in the last render, for hit-testing
+  private autoFilterButtons: AutoFilterButton[];
+
   // The borders of the pane being painted, grouped by line style and colour
   // ("style|color"), stroked together once the pane's fills are painted
   // (see queueBorder and strokeBorders). A border always paints over the
@@ -278,6 +297,8 @@ export default class WorksheetCanvas {
     this.renderedMergedTexts = new Set();
     this.paneIndex = 0;
     this.paneClip = [0, 0, 0, 0];
+    this.autoFilterHeader = null;
+    this.autoFilterButtons = [];
 
     this.cellLinks = new CellLinks(this, {
       onLinkHover: options.onLinkHover,
@@ -980,6 +1001,22 @@ export default class WorksheetCanvas {
       );
       return;
     }
+    // The text of a header cell of the autofilter leaves room for its button
+    // and does not spill to other cells
+    const buttonKind = this.getAutoFilterButtonKind(row, column);
+    if (buttonKind) {
+      const reserved = autoFilterButtonReservedWidth(buttonKind);
+      this.computeCellTextImpl(
+        row,
+        column,
+        x,
+        y,
+        width - reserved,
+        height,
+        true,
+      );
+      return;
+    }
     this.computeCellTextImpl(row, column, x, y, width, height, false);
   }
 
@@ -990,7 +1027,9 @@ export default class WorksheetCanvas {
     y: number,
     width: number,
     height: number,
-    isMergedCell: boolean,
+    // The text stays in the rectangle (a merged cell, a header cell of the
+    // autofilter): it does not spill to the cells at its sides
+    noSpill: boolean,
   ) {
     if (width <= 0 || height <= 0) {
       return;
@@ -1115,7 +1154,7 @@ export default class WorksheetCanvas {
     let leftColumnX = x;
     let rightColumnX = x + width;
     if (
-      !isMergedCell &&
+      !noSpill &&
       maxX > rightColumnX &&
       column < LAST_COLUMN &&
       (this.getFormattedCellValue(row, column + 1) === "" ||
@@ -1145,7 +1184,7 @@ export default class WorksheetCanvas {
     // Same thing in the other direction, to the left of the cell
     const frozenColumnsCount = this.model.getFrozenColumnsCount(selectedSheet);
     if (
-      !isMergedCell &&
+      !noSpill &&
       minX < leftColumnX &&
       column > 1 &&
       (this.getFormattedCellValue(row, column - 1) === "" ||
@@ -2815,6 +2854,108 @@ export default class WorksheetCanvas {
     ctx.restore();
   }
 
+  // The header row of the autofilter of the selected sheet, if there is one
+  private computeAutoFilterHeader(): void {
+    this.autoFilterHeader = null;
+    const autoFilter = this.model.getAutoFilter(this.selectedSheet());
+    const range = getAutoFilterRange(autoFilter);
+    if (!autoFilter || !range) {
+      return;
+    }
+    const kinds: AutoFilterButtonKind[] = [];
+    for (let c = range.columnStart; c <= range.columnEnd; c += 1) {
+      kinds.push(autoFilterButtonKind(autoFilter, c - range.columnStart));
+    }
+    this.autoFilterHeader = {
+      row: range.rowStart,
+      columnStart: range.columnStart,
+      kinds,
+    };
+  }
+
+  // What the autofilter button of a cell shows, null if it has no button
+  private getAutoFilterButtonKind(
+    row: number,
+    column: number,
+  ): AutoFilterButtonKind | null {
+    const header = this.autoFilterHeader;
+    if (!header || header.row !== row) {
+      return null;
+    }
+    return header.kinds[column - header.columnStart] ?? null;
+  }
+
+  // The buttons in the header cells of the autofilter, painted over the text
+  // of the cells. Each one is clipped to the pane of its cell.
+  private drawAutoFilterButtons(
+    topLeftCell: Cell,
+    bottomRightCell: Cell,
+  ): void {
+    this.autoFilterButtons = [];
+    const header = this.autoFilterHeader;
+    if (!header) {
+      return;
+    }
+    const sheet = this.selectedSheet();
+    const frozenRows = this.model.getFrozenRowsCount(sheet);
+    const frozenColumns = this.model.getFrozenColumnsCount(sheet);
+    const { row } = header;
+    const isRowFrozen = row <= frozenRows;
+    if (!isRowFrozen && (row < topLeftCell.row || row > bottomRightCell.row)) {
+      return;
+    }
+    const rowHeight = this.getRowHeight(sheet, row);
+    const panes = this.getPanes();
+    const columnEnd = header.columnStart + header.kinds.length - 1;
+    // The frozen columns and the ones in view
+    const stretches = [
+      [header.columnStart, Math.min(columnEnd, frozenColumns)],
+      [
+        Math.max(header.columnStart, topLeftCell.column, frozenColumns + 1),
+        Math.min(columnEnd, bottomRightCell.column),
+      ],
+    ];
+    const ctx = this.ctx;
+    for (const [first, last] of stretches) {
+      for (let column = first; column <= last; column += 1) {
+        const kind = header.kinds[column - header.columnStart];
+        const [x, y] = this.getCoordinatesByCell(row, column);
+        const rect = autoFilterButtonRect(
+          kind,
+          x + 0.5,
+          y + 0.5,
+          this.getColumnWidth(sheet, column),
+          rowHeight,
+        );
+        if (!rect) {
+          continue;
+        }
+        const paneIndex =
+          (isRowFrozen ? 0 : 2) + (column <= frozenColumns ? 0 : 1);
+        const clip = panes[paneIndex];
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clip[0], clip[1], clip[2], clip[3]);
+        ctx.clip();
+        drawAutoFilterButton(ctx, { ...rect, kind }, this.theme);
+        ctx.restore();
+        this.autoFilterButtons.push({
+          ...rect,
+          row,
+          column,
+          offset: column - header.columnStart,
+          kind,
+          clip,
+        });
+      }
+    }
+  }
+
+  // The autofilter button at canvas coordinates (x, y), if any
+  getAutoFilterButtonAt(x: number, y: number): AutoFilterButton | null {
+    return autoFilterButtonAt(this.autoFilterButtons, x, y);
+  }
+
   // The outline of the range of the autofilter of the sheet. It is drawn when
   // the selected cell is in the range or when the filter drawer is open.
   private drawAutoFilterOutline(
@@ -2968,6 +3109,8 @@ export default class WorksheetCanvas {
     const { topLeftCell, bottomRightCell } = this.getVisibleCells();
 
     this.frame = this.fetchFrameCells(topLeftCell, bottomRightCell);
+
+    this.computeAutoFilterHeader();
 
     // Pass 1
     this.computeCellsText();
@@ -3134,6 +3277,8 @@ export default class WorksheetCanvas {
     for (const cell of this.cells) {
       this.renderCellText(cell);
     }
+
+    this.drawAutoFilterButtons(topLeftCell, bottomRightCell);
 
     // Before the headers, which paint over the bands' ends
     this.drawFocusCell();

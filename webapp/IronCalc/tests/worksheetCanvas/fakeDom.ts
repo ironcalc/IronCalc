@@ -5,6 +5,8 @@
 // The canvas itself is real (@napi-rs/canvas, a Skia rasterizer): only the
 // DOM around it is faked.
 
+import { Path2D } from "@napi-rs/canvas";
+
 export class FakeElement {
   tagName: string;
   parentElement: FakeElement | null = null;
@@ -179,13 +181,15 @@ export const testDarkThemeVars: Record<string, string> = {
 };
 
 // Installs the globals worksheetCanvas.ts reads (`window.devicePixelRatio`,
-// `document`, `getComputedStyle`). The harness imports that module
+// `document`, `getComputedStyle`, `Path2D`). The harness imports that module
 // dynamically afterwards.
 export function installDomGlobals(
   devicePixelRatio: number,
   themeVars = testThemeVars,
 ): void {
   Object.assign(globalThis, {
+    // The icons are drawn from SVG paths
+    Path2D,
     window: { devicePixelRatio },
     document: {
       createElement: (tagName: string) => new FakeElement(tagName),

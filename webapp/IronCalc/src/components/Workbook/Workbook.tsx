@@ -100,6 +100,13 @@ const Workbook = (
     column: number;
   } | null>(null);
 
+  // The column of the autofilter whose header button was clicked: the filter
+  // drawer shows it. The id tells apart two clicks on the same button.
+  const [autoFilterFocus, setAutoFilterFocus] = useState<{
+    column: number;
+    id: number;
+  } | null>(null);
+
   const openDrawer = useCallback((type: DrawerType) => {
     setDrawerType(type);
     setDrawerOpen(true);
@@ -1198,6 +1205,13 @@ const Workbook = (
           ref={worksheetRef}
           canEdit={canEdit && canEditFormula}
           actions={actions}
+          onAutoFilterButton={(column: number): void => {
+            setAutoFilterFocus((focus) => ({
+              column,
+              id: (focus?.id ?? 0) + 1,
+            }));
+            openDrawer("autoFilter");
+          }}
           onEditLink={
             canEdit
               ? (row: number, column: number): void => {
@@ -1296,6 +1310,7 @@ const Workbook = (
           return getFullRangeToString(selectedView, worksheetNames);
         }}
         drawerType={drawerType}
+        autoFilterFocus={autoFilterFocus}
         themes={themes}
         currentTheme={model.getTheme()}
         onThemePicked={handleThemePicked}

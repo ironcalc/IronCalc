@@ -46,6 +46,8 @@ interface RightDrawerProps {
   onUpdate: () => void;
   getSelectedArea: () => string;
   drawerType: DrawerType;
+  // The column of the autofilter the filter drawer should show
+  autoFilterFocus: { column: number; id: number } | null;
   // Themes props
   themes: IronCalcTheme[];
   currentTheme: IronCalcTheme;
@@ -83,6 +85,7 @@ const RightDrawer = ({
   model,
   onUpdate,
   drawerType,
+  autoFilterFocus,
   themes,
   currentTheme,
   onThemePicked,
@@ -242,6 +245,7 @@ const RightDrawer = ({
             onClose={onClose}
             model={model}
             onUpdate={onUpdate}
+            focus={autoFilterFocus}
           />
         );
       case "themes":
