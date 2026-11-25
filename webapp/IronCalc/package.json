@@ -43,6 +43,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.1",
     "i18next": "^26.3.1",
+    "jsdom": "^31.0.1",
     "lucide-react": "^1.75.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

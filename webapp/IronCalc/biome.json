@@ -1,4 +1,7 @@
 {
+  "files": {
+    "includes": ["**", "!tests/richClipboard/fixtures"]
+  },
   "linter": {
     "enabled": true,
     "domains": { "react": "recommended" },
