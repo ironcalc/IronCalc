@@ -231,7 +231,7 @@ export function renderDataBar(
 // Icon-set renderer (Lucide SVG paths drawn via Path2D)
 // ---------------------------------------------------------------------------
 
-function drawLucideIcon(
+export function drawLucideIcon(
   context: CanvasRenderingContext2D,
   iconName: string,
   color: string,

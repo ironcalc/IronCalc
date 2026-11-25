@@ -32,6 +32,9 @@ interface PointerSettings {
   onAllSheetSelected: () => void;
   onAreaSelecting: (cell: Cell) => void;
   onAreaSelected: () => void;
+  // A click on the button of a header cell of the autofilter. `column` is
+  // the column in the autofilter, the first one is 0
+  onAutoFilterButton: (column: number) => void;
   model: Model;
   workbookState: WorkbookState;
   refresh: () => void;
@@ -79,6 +82,9 @@ const usePointer = (options: PointerSettings): PointerEvents => {
   const initialColumnRef = useRef<number | null>(null);
   const touchGesture = useRef<TouchGesture | null>(null);
   const touchDown = useRef(false);
+  // The cursor of the sheet before the pointer went over an autofilter
+  // button, `null` if the pointer is not over one
+  const cursorBeforeButton = useRef<string | null>(null);
 
   const isDragging = useCallback(
     (): boolean =>
@@ -145,9 +151,6 @@ const usePointer = (options: PointerSettings): PointerEvents => {
         return;
       }
 
-      if (!isDragging()) {
-        return;
-      }
       const { canvasElement, model, worksheetCanvas, refresh } = options;
       const canvas = canvasElement.current;
       const worksheet = worksheetCanvas.current;
@@ -156,6 +159,25 @@ const usePointer = (options: PointerSettings): PointerEvents => {
         return;
       }
       const { x, y } = worksheet.eventCoordinates(event);
+
+      // The buttons of the autofilter are painted in the canvas: the cursor
+      // tells they can be clicked
+      const wrapper = options.worksheetElement.current;
+      if (wrapper) {
+        const isOverButton =
+          !isDragging() && worksheet.getAutoFilterButtonAt(x, y) !== null;
+        if (isOverButton && cursorBeforeButton.current === null) {
+          cursorBeforeButton.current = wrapper.style.cursor;
+          wrapper.style.cursor = "pointer";
+        } else if (!isOverButton && cursorBeforeButton.current !== null) {
+          wrapper.style.cursor = cursorBeforeButton.current;
+          cursorBeforeButton.current = null;
+        }
+      }
+
+      if (!isDragging()) {
+        return;
+      }
 
       if (isSelectingRows.current) {
         // Prevent text selection during row dragging
@@ -341,6 +363,14 @@ const usePointer = (options: PointerSettings): PointerEvents => {
         return;
       }
       const { x, y } = worksheet.eventCoordinates(event);
+      // A click on a button of the autofilter does not select its cell
+      const autoFilterButton = worksheet.getAutoFilterButtonAt(x, y);
+      if (autoFilterButton && event.button === 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        options.onAutoFilterButton(autoFilterButton.offset);
+        return;
+      }
       // Makes sure is in the sheet area
       if (
         x > worksheet.width ||

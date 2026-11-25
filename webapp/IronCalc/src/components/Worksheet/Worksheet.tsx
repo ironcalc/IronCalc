@@ -53,6 +53,9 @@ const Worksheet = forwardRef(
       // Shared with the toolbar, the keyboard and the host application
       actions: WorkbookActions;
       onEditLink?: (row: number, column: number) => void;
+      // A click on the button of a header cell of the autofilter. `column`
+      // is the column in the autofilter, the first one is 0
+      onAutoFilterButton?: (column: number) => void;
       onDeleteLink?: (row: number, column: number) => void;
     },
     ref,
@@ -601,6 +604,9 @@ const Worksheet = forwardRef(
         }
         refresh();
       },
+      onAutoFilterButton: (column: number) => {
+        props.onAutoFilterButton?.(column);
+      },
       canvasElement,
       worksheetElement,
       worksheetCanvas,
@@ -783,6 +789,14 @@ const Worksheet = forwardRef(
             // Starts editing cell
             if (!canEdit) {
               return;
+            }
+            // A double click on a button of the autofilter is two clicks on it
+            const canvas = worksheetCanvas.current;
+            if (canvas) {
+              const { x, y } = canvas.eventCoordinates(event);
+              if (canvas.getAutoFilterButtonAt(x, y)) {
+                return;
+              }
             }
             const { sheet, row, column } = model.getSelectedView();
             const text = model.getCellContent(sheet, row, column);

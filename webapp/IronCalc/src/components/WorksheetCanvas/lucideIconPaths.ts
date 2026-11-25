@@ -10,6 +10,21 @@ export interface IconPathSpec {
 // stroke=true → ctx.stroke(path), fill=true (default) → ctx.fill(path)
 // Most Lucide icons are stroke-based with strokeWidth=2.
 export const ICON_PATH_SPECS: Record<string, IconPathSpec> = {
+  // The buttons of the autofilter headers
+  ChevronDown: {
+    paths: ["m6 9 6 6 6-6"],
+    stroke: true,
+  },
+  Funnel: {
+    paths: [
+      "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z",
+    ],
+    stroke: true,
+  },
+  ArrowDownUp: {
+    paths: ["m3 16 4 4 4-4", "M7 20V4", "m21 8-4-4-4 4", "M17 4v16"],
+    stroke: true,
+  },
   ArrowUp: {
     paths: ["m5 12 7-7 7 7", "M12 19V5"],
     stroke: true,

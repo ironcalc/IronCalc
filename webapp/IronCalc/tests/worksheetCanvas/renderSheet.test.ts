@@ -346,3 +346,44 @@ test.each([
     );
   },
 );
+
+test("autofilter header buttons", async () => {
+  const model = await newModel();
+  labelTopLeftCell(model);
+  // B2:E5 with one header of each kind: no criteria (chevron), a filter
+  // (funnel), the sort column (arrows) and both
+  const headers = ["Name", "A long header that is clipped", "Amount", "Total"];
+  headers.forEach((text, index) => {
+    model.setUserInput(0, 2, 2 + index, text);
+  });
+  // A right-aligned header: its text ends before the button
+  model.updateRangeStyle(cell(2, 4), "alignment.horizontal", "right");
+  for (let row = 3; row <= 5; row += 1) {
+    model.setUserInput(0, row, 2, `item ${row}`);
+    model.setUserInput(0, row, 4, `${row * 10}`);
+  }
+  // Sorted by "Amount"; "Total" has a filter and "A long header" too
+  model.setAutoFilter(0, {
+    range: "B2:E5",
+    sort: { column: 2, descending: false },
+    columns: [
+      { column: 1, filter: { type: "Values", values: [], blanks: true } },
+    ],
+  });
+  await expectScreenshot(await renderToCanvas(model), "auto-filter-buttons");
+
+  model.setAutoFilter(0, {
+    range: "B2:E5",
+    sort: { column: 3, descending: false },
+    columns: [
+      { column: 3, filter: { type: "Values", values: [], blanks: true } },
+    ],
+  });
+  // The header row is frozen and the sheet scrolled: the buttons stay
+  model.setFrozenRowsCount(0, 2);
+  model.setTopLeftVisibleCell(4, 3);
+  await expectScreenshot(
+    await renderToCanvas(model),
+    "auto-filter-buttons-frozen",
+  );
+});

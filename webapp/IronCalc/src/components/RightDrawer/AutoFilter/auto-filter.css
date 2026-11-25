@@ -105,6 +105,18 @@
   border-radius: 6px;
 }
 
+/* The filter of the column whose header button was clicked */
+.ic-auto-filter-card {
+  transition:
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
+
+.ic-auto-filter-card--highlighted {
+  border-color: var(--palette-primary-main);
+  box-shadow: 0 0 0 2px var(--palette-primary-light);
+}
+
 .ic-auto-filter-card-header {
   display: flex;
   align-items: center;
