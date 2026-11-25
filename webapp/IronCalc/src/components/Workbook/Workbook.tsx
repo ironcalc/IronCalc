@@ -1,5 +1,6 @@
 import type {
   BorderOptions,
+  Clipboard,
   ClipboardCell,
   IronCalcTheme,
   Link,
@@ -29,6 +30,7 @@ import RightDrawer, {
   DEFAULT_DRAWER_WIDTH,
   type DrawerType,
 } from "../RightDrawer/RightDrawer";
+import { clipboardToHtml } from "../richClipboard/copyHtml";
 import { externalClipboardFromHtml } from "../richClipboard/externalClipboard";
 import SheetTabBar from "../SheetTabBar";
 import Toolbar, { type MergeCellsOperation } from "../Toolbar/Toolbar";
@@ -321,6 +323,23 @@ const Workbook = (
 
   const onSetFontSize = (size: number) => {
     updateRangeStyle("font.size", `${size}`);
+  };
+
+  // Adds to a copy or a cut the HTML other spreadsheets paste with its
+  // formatting. It is an extra: a failure must not break the copy.
+  const setClipboardHtml = (
+    event: React.ClipboardEvent,
+    sheet: number,
+    data: Clipboard,
+  ) => {
+    try {
+      event.clipboardData.setData(
+        "text/html",
+        clipboardToHtml(model, sheet, data),
+      );
+    } catch (error) {
+      console.error("Could not write the clipboard HTML", error);
+    }
   };
 
   const handlePaste = useCallback(async (): Promise<void> => {
@@ -1023,6 +1042,7 @@ const Workbook = (
         lastClipboardText.current = data.csv.trim();
         event.clipboardData.setData("text/plain", data.csv.trim());
         event.clipboardData.setData("application/json", clipboardJsonStr);
+        setClipboardHtml(event, sheet, data);
         event.preventDefault();
         event.stopPropagation();
       }}
@@ -1068,6 +1088,7 @@ const Workbook = (
         lastClipboardText.current = data.csv;
         event.clipboardData.setData("text/plain", data.csv);
         event.clipboardData.setData("application/json", clipboardJsonStr);
+        setClipboardHtml(event, sheet, data);
         workbookState.setCutRange({
           sheet: model.getSelectedSheet(),
           rowStart: data.range[0],
