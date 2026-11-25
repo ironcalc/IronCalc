@@ -62,7 +62,7 @@ impl<'a> UserModel<'a> {
     // * a single-cell paste into the anchor of a merged cell keeps the
     //   merge (only the anchor is written);
     // * any other overlap rejects the paste, before anything changed.
-    fn remove_merges_replaced_by_paste(
+    pub(super) fn remove_merges_replaced_by_paste(
         &mut self,
         target_area: &Area,
         pasted_merges: &[MergedCell],

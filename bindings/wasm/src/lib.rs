@@ -14,8 +14,9 @@ use ironcalc_base::{
     },
     types::{CellType, Color, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
-    BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
-    COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
+    BorderArea, ClipboardData, DefinedNameEntry, ExternalClipboard, NamedFunctionEntry,
+    UserModel as BaseModel, COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT,
+    ROW_HEIGHT_FACTOR,
 };
 
 fn to_js_error(error: String) -> JsError {
@@ -1139,6 +1140,20 @@ impl Model {
             serde_wasm_bindgen::from_value(clipboard).map_err(|e| to_js_error(e.to_string()))?;
         self.model
             .paste_from_clipboard(source_sheet, source_range, &clipboard, is_cut)
+            .map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Pastes cells copied in another application (parsed from the HTML in
+    /// the clipboard) at the selected cell
+    #[wasm_bindgen(js_name = "pasteExternalClipboard")]
+    pub fn paste_external_clipboard(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "ExternalClipboard")] clipboard: JsValue,
+    ) -> Result<(), JsError> {
+        let clipboard: ExternalClipboard =
+            serde_wasm_bindgen::from_value(clipboard).map_err(|e| to_js_error(e.to_string()))?;
+        self.model
+            .paste_external_clipboard(&clipboard)
             .map_err(|e| to_js_error(e.to_string()))
     }
 

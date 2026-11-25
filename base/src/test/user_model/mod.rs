@@ -36,6 +36,7 @@ mod test_on_area_selection;
 mod test_on_expand_selected_range;
 mod test_on_paste_styles;
 mod test_paste_csv;
+mod test_paste_external_clipboard;
 mod test_paste_merged_cells;
 mod test_recursive;
 mod test_rename_sheet;

@@ -578,6 +578,69 @@ export interface Clipboard {
   range: [number, number, number, number];
 }
 
+/** The formatting of a cell copied in another application, as far as it
+ * differs from a cell without formatting. Colors are `#RRGGBB`. */
+export interface ExternalCellStyle {
+  font?: {
+    b?: boolean;
+    i?: boolean;
+    u?: boolean;
+    strike?: boolean;
+    /** Size in points */
+    sz?: number;
+    color?: string;
+    name?: string;
+  };
+  fill?: { color: string };
+  border?: {
+    top?: ExternalBorderItem;
+    right?: ExternalBorderItem;
+    bottom?: ExternalBorderItem;
+    left?: ExternalBorderItem;
+  };
+  alignment?: {
+    /** Case insensitive, "general" if missing or unknown */
+    horizontal?: string;
+    /** Case insensitive, "bottom" if missing or unknown */
+    vertical?: string;
+    wrap_text?: boolean;
+  };
+  /** Number format code, like `#,##0.00` */
+  num_fmt?: string;
+}
+
+export interface ExternalBorderItem {
+  style: `${BorderStyle}`;
+  /** Black if missing */
+  color?: string;
+}
+
+export interface ExternalClipboardCell {
+  /** 0-based offset from the top left cell of the copied area */
+  row: number;
+  column: number;
+  /** The text of the cell as displayed in the other application. It is
+   * entered in the cell like text typed by the user. */
+  text: string;
+  style?: ExternalCellStyle;
+  /** Target of the hyperlink of the cell */
+  link?: string;
+}
+
+/** A rectangle of cells copied in another application, see
+ * `Model.pasteExternalClipboard` */
+export interface ExternalClipboard {
+  /** Number of columns of the copied area */
+  width: number;
+  /** Number of rows of the copied area */
+  height: number;
+  /** The cells with content or formatting. The other cells of the area are
+   * pasted empty and without formatting. */
+  cells: ExternalClipboardCell[];
+  /** Merged cells, as 0-based offsets from the top left cell of the area */
+  merges: MergedCell[];
+}
+
 export interface DefinedName {
   name: string;
   scope?: number;
