@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use crate::expressions::types::Area;
 use crate::filter_types::{
     AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
 };
@@ -210,8 +211,15 @@ fn delete_undo_redo() {
 #[test]
 fn failed_sort_leaves_no_history() {
     let mut model = sample_model();
+    // A merged cell that is half in the range
     model
-        .set_user_array_formula(0, 3, 6, 1, 2, "=B3:B4")
+        .merge_cells(&Area {
+            sheet: 0,
+            row: 3,
+            column: 2,
+            width: 2,
+            height: 1,
+        })
         .unwrap();
     model
         .set_auto_filter(0, auto_filter(true, Some("20")))
@@ -221,6 +229,35 @@ fn failed_sort_leaves_no_history() {
     // The last action is still setting the filter
     model.undo().unwrap();
     assert_eq!(model.get_auto_filter(0), Ok(None));
+}
+
+#[test]
+fn sort_undo_redo_leaves_cells_outside_of_the_range() {
+    let mut model = sample_model();
+    // In the row of "a" (row 3), outside of the range
+    model.set_user_input(0, 3, 6, "outside").unwrap();
+    model.set_rows_height(0, 3, 3, 42.0).unwrap();
+    let check = |model: &UserModel| {
+        assert_eq!(
+            model.get_formatted_cell_value(0, 3, 6),
+            Ok("outside".to_string())
+        );
+        assert_eq!(model.get_row_height(0, 3), Ok(42.0));
+        assert_ne!(model.get_row_height(0, 2), Ok(42.0));
+    };
+
+    model.set_auto_filter(0, auto_filter(true, None)).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(state(&model), "a b c d e = 150");
+    check(&model);
+
+    model.undo().unwrap();
+    assert_eq!(state(&model), INITIAL);
+    check(&model);
+
+    model.redo().unwrap();
+    assert_eq!(state(&model), "a b c d e = 150");
+    check(&model);
 }
 
 #[test]

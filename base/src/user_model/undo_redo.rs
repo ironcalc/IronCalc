@@ -707,10 +707,21 @@ impl<'a> UserModel<'a> {
                     self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
                         old_value.as_ref().clone();
                 }
-                Diff::SortRows { sheet, row, order } => {
+                Diff::SortRows {
+                    sheet,
+                    row,
+                    first_column,
+                    last_column,
+                    order,
+                } => {
                     needs_evaluation = true;
-                    self.model
-                        .permute_rows(*sheet, *row, &inverse_row_order(order))?;
+                    self.model.permute_rows(
+                        *sheet,
+                        *row,
+                        *first_column,
+                        *last_column,
+                        &inverse_row_order(order),
+                    )?;
                 }
             }
         }
@@ -1217,9 +1228,16 @@ impl<'a> UserModel<'a> {
                     self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
                         new_value.as_ref().clone();
                 }
-                Diff::SortRows { sheet, row, order } => {
+                Diff::SortRows {
+                    sheet,
+                    row,
+                    first_column,
+                    last_column,
+                    order,
+                } => {
                     needs_evaluation = true;
-                    self.model.permute_rows(*sheet, *row, order)?;
+                    self.model
+                        .permute_rows(*sheet, *row, *first_column, *last_column, order)?;
                 }
             }
         }

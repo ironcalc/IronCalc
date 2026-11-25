@@ -359,11 +359,14 @@ pub(crate) enum Diff {
         old_value: Box<Option<AutoFilter>>,
         new_value: Box<Option<AutoFilter>>,
     },
-    /// Reorders the full rows from `row` on, as sorting does: the row that was
-    /// at `row + order[i]` becomes row `row + i`.
+    /// Reorders the rows from `row` on, as sorting does, but only the cells in
+    /// columns `first_column` to `last_column`: the cells that were in row
+    /// `row + order[i]` end up in row `row + i`.
     SortRows {
         sheet: u32,
         row: i32,
+        first_column: i32,
+        last_column: i32,
         order: Vec<i32>,
     },
 }

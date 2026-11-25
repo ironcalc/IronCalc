@@ -60,16 +60,29 @@ impl<'a> UserModel<'a> {
 
     /// Applies the autofilter of the sheet:
     ///  * If there is a sort condition the rows of the range (all but the header)
-    ///    are sorted. Note that the _full_ rows are moved, not only the cells in the range.
+    ///    are sorted. Only the cells in the range are moved, like Excel does: cells
+    ///    outside of it, row heights and row styles stay where they are.
     ///  * The rows that satisfy the filters of all the columns are shown, the rest are hidden.
     ///
     /// See also:
     /// * [crate::Model::apply_auto_filter]
     pub fn apply_auto_filter(&mut self, sheet: u32) -> Result<(), String> {
         let mut diff_list = Vec::new();
-        if let Some((row, order)) = self.model.auto_filter_sort_order(sheet)? {
-            self.model.permute_rows(sheet, row, &order)?;
-            diff_list.push(Diff::SortRows { sheet, row, order });
+        if let Some(sort) = self.model.auto_filter_sort_order(sheet)? {
+            self.model.permute_rows(
+                sheet,
+                sort.first_row,
+                sort.first_column,
+                sort.last_column,
+                &sort.order,
+            )?;
+            diff_list.push(Diff::SortRows {
+                sheet,
+                row: sort.first_row,
+                first_column: sort.first_column,
+                last_column: sort.last_column,
+                order: sort.order,
+            });
             // The filters are tested against the values after the sort
             self.evaluate_if_not_paused();
         }
