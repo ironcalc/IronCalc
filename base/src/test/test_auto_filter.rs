@@ -315,7 +315,7 @@ fn sort_ascending_and_descending() {
 }
 
 #[test]
-fn sort_moves_full_rows() {
+fn sort_moves_only_the_cells_in_the_range() {
     let mut model = sample_model();
     // Things outside of the range, in the row of "Apple" (row 3)
     model._set("F3", "outside");
@@ -324,11 +324,16 @@ fn sort_moves_full_rows() {
         target: "https://www.ironcalc.com/".to_string(),
         tooltip: None,
     };
+    // A link in the range and another one outside
     model.set_cell_link(0, 3, 1, link.clone()).unwrap();
-    // A formula outside of the rows that points to them
+    model.set_cell_link(0, 3, 6, link.clone()).unwrap();
+    // A formula outside of the range that points to it
     model._set("E1", "=B2");
+    // and one in the row of "Apple" that points to its row
+    model._set("E3", "=B3");
     model.evaluate();
     assert_eq!(model._get_text("E1"), "30");
+    assert_eq!(model._get_text("E3"), "10");
 
     let sort = Some(SortCondition {
         column: 0,
@@ -338,17 +343,21 @@ fn sort_moves_full_rows() {
     model.apply_auto_filter(0).unwrap();
     model.evaluate();
 
-    // Apple is now in row 2 with everything in its row
+    // Apple is now in row 2, banana in row 3
     assert_eq!(model._get_text("A2"), "Apple");
-    assert_eq!(model._get_text("F2"), "outside");
-    assert_eq!(model._get_text("F3"), "");
+    assert_eq!(model._get_text("A3"), "banana");
+    // What was outside of the range did not move
+    assert_eq!(model._get_text("F3"), "outside");
+    assert_eq!(model._get_text("F2"), "");
     let worksheet = model.workbook.worksheet(0).unwrap();
-    assert_eq!(worksheet.row_height(2), Ok(42.0));
-    assert_ne!(worksheet.row_height(3), Ok(42.0));
+    assert_eq!(worksheet.row_height(3), Ok(42.0));
+    assert_ne!(worksheet.row_height(2), Ok(42.0));
+    // The link in the range moved with its cell, the other one did not
     assert_eq!(worksheet.links.get(&(2, 1)), Some(&link));
-    assert_eq!(worksheet.links.len(), 1);
+    assert_eq!(worksheet.links.get(&(3, 6)), Some(&link));
+    assert_eq!(worksheet.links.len(), 2);
 
-    // Formulas in the rows point to their new row
+    // Formulas in the range point to their new row
     assert_eq!(model._get_formula("C2"), "=B2*2");
     assert_eq!(model._get_text("C2"), "20");
     assert_eq!(model._get_formula("C3"), "=B3*2");
@@ -356,6 +365,84 @@ fn sort_moves_full_rows() {
     // Formulas outside keep pointing to the same cell
     assert_eq!(model._get_formula("E1"), "=B2");
     assert_eq!(model._get_text("E1"), "10");
+    assert_eq!(model._get_formula("E3"), "=B3");
+    assert_eq!(model._get_text("E3"), "30");
+}
+
+#[test]
+fn sort_formula_in_the_range_pointing_outside() {
+    let mut model = sample_model();
+    // Column C points to column E, that is outside of the range
+    for row in 2..=7 {
+        model._set(&format!("E{row}"), &format!("{}", row * 100));
+        model._set(&format!("C{row}"), &format!("=E{row}"));
+    }
+    model.evaluate();
+    let sort = Some(SortCondition {
+        column: 0,
+        descending: false,
+    });
+    model.set_auto_filter(0, filter(sort, vec![])).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    model.evaluate();
+
+    // Column E did not move and the formulas point to their own row
+    assert_eq!(model._get_text("A2"), "Apple");
+    for row in 2..=7 {
+        assert_eq!(model._get_formula(&format!("C{row}")), format!("=E{row}"));
+        assert_eq!(
+            model._get_text(&format!("C{row}")),
+            format!("{}", row * 100)
+        );
+    }
+}
+
+#[test]
+fn sort_ignores_merged_cells_outside_of_the_range() {
+    let sort = Some(SortCondition {
+        column: 0,
+        descending: false,
+    });
+
+    // In the rows but outside of the columns
+    let mut model = sample_model();
+    model
+        .merge_cells(&Area {
+            sheet: 0,
+            row: 3,
+            column: 5,
+            width: 2,
+            height: 2,
+        })
+        .unwrap();
+    // A CSE array formula too
+    model
+        .set_user_array_formula(0, 4, 8, 1, 2, "=B4:B5")
+        .unwrap();
+    model.evaluate();
+    model.set_auto_filter(0, filter(sort, vec![])).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(model._get_text("A2"), "Apple");
+}
+
+#[test]
+fn sort_keeps_hidden_rows_in_place() {
+    let mut model = sample_model();
+    let sort = Some(SortCondition {
+        column: 0,
+        descending: false,
+    });
+    // Only "Apple" passes the filter. It starts in row 3 and is sorted to row 2
+    let auto_filter = filter(sort, vec![values(0, &["Apple"], false)]);
+    model.set_auto_filter(0, auto_filter).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(model._get_text("A2"), "Apple");
+    assert_eq!(visible_rows(&model), vec![2]);
+
+    // Applying it again changes nothing
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(model._get_text("A2"), "Apple");
+    assert_eq!(visible_rows(&model), vec![2]);
 }
 
 #[test]
@@ -425,7 +512,7 @@ fn sort_fails_with_merged_cells_or_array_formulas() {
         .merge_cells(&Area {
             sheet: 0,
             row: 3,
-            column: 5,
+            column: 3,
             width: 2,
             height: 1,
         })
@@ -439,7 +526,7 @@ fn sort_fails_with_merged_cells_or_array_formulas() {
 
     let mut model = sample_model();
     model
-        .set_user_array_formula(0, 4, 6, 1, 2, "=B4:B5")
+        .set_user_array_formula(0, 4, 3, 1, 2, "=B4:B5")
         .unwrap();
     model.evaluate();
     model.set_auto_filter(0, filter(sort, vec![])).unwrap();

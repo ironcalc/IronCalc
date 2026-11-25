@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// The criteria stored here are _not_ live: they are applied on user demand
 /// (like Excel does). Applying them hides or unhides the rows of the range and,
-/// if there is a sort condition, physically moves the full rows.
+/// if there is a sort condition, physically moves the cells of the range.
 // ECMA-376-1:2016 section 18.3.1.2
 #[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone)]
 pub struct AutoFilter {

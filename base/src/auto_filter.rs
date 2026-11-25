@@ -90,6 +90,16 @@ fn validate(auto_filter: AutoFilter) -> Result<AutoFilter, String> {
     })
 }
 
+/// How the sort condition of an autofilter wants its data rows, see
+/// [Model::permute_rows].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RowSort {
+    pub(crate) first_row: i32,
+    pub(crate) first_column: i32,
+    pub(crate) last_column: i32,
+    pub(crate) order: Vec<i32>,
+}
+
 /// What a cell holds, in the order Excel sorts it: numbers, then text, then
 /// booleans and then errors. Blanks always go last.
 enum SortKey {
@@ -280,14 +290,21 @@ impl<'a> Model<'a> {
 
     /// Applies the autofilter of the sheet:
     ///  * If there is a sort condition the rows of the range (all but the header)
-    ///    are sorted. Note that the _full_ rows are moved, not only the cells in the range.
+    ///    are sorted. Only the cells in the range are moved, like Excel does: cells
+    ///    outside of it, row heights and row styles stay where they are.
     ///  * The rows that satisfy the filters of all the columns are shown, the rest are hidden.
     ///
     /// If rows are moved the model is evaluated before the filters are tested.
     /// The model needs to be evaluated afterwards.
     pub fn apply_auto_filter(&mut self, sheet: u32) -> Result<(), String> {
-        if let Some((first_row, order)) = self.auto_filter_sort_order(sheet)? {
-            self.permute_rows(sheet, first_row, &order)?;
+        if let Some(sort) = self.auto_filter_sort_order(sheet)? {
+            self.permute_rows(
+                sheet,
+                sort.first_row,
+                sort.first_column,
+                sort.last_column,
+                &sort.order,
+            )?;
             self.evaluate();
         }
         for (row, hidden) in self.auto_filter_hidden_changes(sheet)? {
@@ -314,12 +331,9 @@ impl<'a> Model<'a> {
     }
 
     /// The order in which the sort condition of the autofilter wants the data rows.
-    /// It is `(first_row, order)` as needed by [Model::permute_rows].
+    /// It is what [Model::permute_rows] needs.
     /// Returns `None` if there is nothing to move.
-    pub(crate) fn auto_filter_sort_order(
-        &self,
-        sheet: u32,
-    ) -> Result<Option<(i32, Vec<i32>)>, String> {
+    pub(crate) fn auto_filter_sort_order(&self, sheet: u32) -> Result<Option<RowSort>, String> {
         let worksheet = self.workbook.worksheet(sheet)?;
         let auto_filter = match &worksheet.auto_filter {
             Some(auto_filter) => auto_filter,
@@ -354,7 +368,12 @@ impl<'a> Model<'a> {
         if order.iter().enumerate().all(|(i, o)| i as i32 == *o) {
             return Ok(None);
         }
-        Ok(Some((first_row, order)))
+        Ok(Some(RowSort {
+            first_row,
+            first_column: range.first_column,
+            last_column: range.last_column,
+            order,
+        }))
     }
 
     /// The data rows of the autofilter that need to be hidden or shown to satisfy
@@ -401,19 +420,23 @@ impl<'a> Model<'a> {
         Ok(result)
     }
 
-    /// Reorders full rows, as sorting does: the row that was at `first_row + order[i]`
-    /// becomes row `first_row + i`. `order` must be a permutation of `0..order.len()`.
+    /// Reorders the rows of a range, as sorting does: the cells in columns
+    /// `first_column` to `last_column` that were in row `first_row + order[i]` end
+    /// up in row `first_row + i`. `order` must be a permutation of `0..order.len()`.
     ///
-    /// The cells move with their styles and formulas, and so do the height, style and
-    /// hidden state of the row and the links. Formulas behave like in a copy: relative
-    /// references keep pointing to the same relative position and formulas in other
-    /// cells keep pointing to the same position, not to the same content.
+    /// Only the cells in those columns move, with their styles, formulas and links.
+    /// Cells in other columns and the height, style and hidden state of the rows
+    /// stay where they are. Formulas behave like in a copy: relative references keep
+    /// pointing to the same relative position and formulas in other cells keep
+    /// pointing to the same position, not to the same content.
     ///
-    /// Fails if a merged cell or a CSE array formula has cells in the rows.
+    /// Fails if a merged cell or a CSE array formula has cells in the range.
     pub(crate) fn permute_rows(
         &mut self,
         sheet: u32,
         first_row: i32,
+        first_column: i32,
+        last_column: i32,
         order: &[i32],
     ) -> Result<(), String> {
         let count = order.len() as i32;
@@ -423,6 +446,9 @@ impl<'a> Model<'a> {
         let last_row = first_row + count - 1;
         if first_row < 1 || last_row > LAST_ROW {
             return Err("Rows out of boundaries".to_string());
+        }
+        if first_column < 1 || last_column > LAST_COLUMN || first_column > last_column {
+            return Err("Columns out of boundaries".to_string());
         }
         // `position[j]` is where the row at `first_row + j` goes
         let mut position = vec![-1; order.len()];
@@ -434,15 +460,20 @@ impl<'a> Model<'a> {
         }
 
         let worksheet = self.workbook.worksheet(sheet)?;
-        if worksheet
-            .merged_cells
-            .iter()
-            .any(|m| m.row <= last_row && m.last_row() >= first_row)
-        {
+        if worksheet.merged_cells.iter().any(|m| {
+            m.row <= last_row
+                && m.last_row() >= first_row
+                && m.column <= last_column
+                && m.last_column() >= first_column
+        }) {
             return Err("Cannot sort rows with merged cells".to_string());
         }
         for row in first_row..=last_row {
-            for (_, cell) in worksheet.sheet_data.cells_in_row(row) {
+            for (_, cell) in
+                worksheet
+                    .sheet_data
+                    .cells_in_row_between(row, first_column, last_column)
+            {
                 let anchor = match &*cell {
                     Cell::ArrayFormula { kind, .. } => Some(kind.clone()),
                     Cell::SpillCell { a, .. } => match worksheet.cell(a.0, a.1).as_deref() {
@@ -468,14 +499,19 @@ impl<'a> Model<'a> {
             }
         };
         let worksheet = self.workbook.worksheet_mut(sheet)?;
-        worksheet.sheet_data.permute_rows(first_row, order);
-        for row in worksheet.rows.iter_mut() {
-            row.r = new_row(row.r);
-        }
+        worksheet
+            .sheet_data
+            .permute_rows(first_row, first_column, last_column, order);
         let links = std::mem::take(&mut worksheet.links);
         worksheet.links = links
             .into_iter()
-            .map(|((row, column), link)| ((new_row(row), column), link))
+            .map(|((row, column), link)| {
+                if column >= first_column && column <= last_column {
+                    ((new_row(row), column), link)
+                } else {
+                    ((row, column), link)
+                }
+            })
             .collect();
         Ok(())
     }
