@@ -20,6 +20,8 @@ import { useTranslation } from "react-i18next";
 import {
   CLIPBOARD_ID_SESSION_STORAGE_KEY,
   getNewClipboardId,
+  normalizeClipboardText,
+  readClipboardItems,
 } from "../clipboard";
 import FormulaBar from "../FormulaBar/FormulaBar";
 import type { SaveError } from "../RightDrawer/NamedStyles/EditNamedStyle";
@@ -27,6 +29,7 @@ import RightDrawer, {
   DEFAULT_DRAWER_WIDTH,
   type DrawerType,
 } from "../RightDrawer/RightDrawer";
+import { externalClipboardFromHtml } from "../richClipboard/externalClipboard";
 import SheetTabBar from "../SheetTabBar";
 import Toolbar, { type MergeCellsOperation } from "../Toolbar/Toolbar";
 import {
@@ -79,7 +82,12 @@ const Workbook = (
   const worksheetRef = useRef<{
     getCanvas: () => WorksheetCanvas | null;
   }>(null);
+  // What the last copy or cut in this workbook put in the clipboard. The
+  // async clipboard API (used by the paste menu) does not give back our
+  // "application/json", so we keep it here. The text tells us whether the
+  // clipboard still holds that copy or something copied elsewhere since.
   const lastClipboardJson = useRef<string | null>(null);
+  const lastClipboardText = useRef<string | null>(null);
 
   // Calling `setRedrawId((id) => id + 1);` forces a redraw
   // This is needed because `model` or `workbookState` can change without React being aware of it
@@ -317,15 +325,26 @@ const Workbook = (
 
   const handlePaste = useCallback(async (): Promise<void> => {
     focusWorkbook();
+    const isLastCopy = (text: string) =>
+      lastClipboardText.current !== null &&
+      normalizeClipboardText(text) ===
+        normalizeClipboardText(lastClipboardText.current);
     try {
-      const items = await navigator.clipboard.read();
+      const items = await readClipboardItems();
       const dt = new DataTransfer();
       for (const item of items) {
         for (const type of item.types) {
+          if (type.startsWith("image/")) {
+            continue;
+          }
           dt.setData(type, await (await item.getType(type)).text());
         }
       }
-      if (!dt.getData("application/json") && lastClipboardJson.current) {
+      if (
+        !dt.getData("application/json") &&
+        lastClipboardJson.current &&
+        isLastCopy(dt.getData("text/plain"))
+      ) {
         dt.setData("application/json", lastClipboardJson.current);
       }
       rootRef.current?.dispatchEvent(
@@ -341,7 +360,7 @@ const Workbook = (
         const text = await navigator.clipboard.readText();
         const dt = new DataTransfer();
         dt.setData("text/plain", text);
-        if (lastClipboardJson.current) {
+        if (lastClipboardJson.current && isLastCopy(text)) {
           dt.setData("application/json", lastClipboardJson.current);
         }
         rootRef.current?.dispatchEvent(
@@ -898,28 +917,20 @@ const Workbook = (
         if (!items) {
           return;
         }
-        const mimeTypes = [
-          "application/json",
-          "text/plain",
-          "text/csv",
-          "text/html",
-        ];
-        let mimeType = null;
-        let value = null;
-        for (let index = 0; index < mimeTypes.length; index += 1) {
-          mimeType = mimeTypes[index];
-          value = event.clipboardData.getData(mimeType);
-          if (value) {
-            break;
-          }
-        }
-        if (!mimeType || !value) {
+        // In order of preference: our own format (a copy from IronCalc),
+        // an HTML table (a copy from another spreadsheet, with formatting)
+        // and plain text.
+        const json = event.clipboardData.getData("application/json");
+        const html = json ? "" : event.clipboardData.getData("text/html");
+        const externalClipboard = html ? externalClipboardFromHtml(html) : null;
+        const text = event.clipboardData.getData("text/plain");
+        if (!json && !externalClipboard && !text) {
           // No clipboard data to paste
           return;
         }
-        if (mimeType === "application/json") {
+        if (json) {
           // We are copying from within the application
-          const source = JSON.parse(value);
+          const source = JSON.parse(json);
           // const clipboardId = sessionStorage.getItem(
           //   CLIPBOARD_ID_SESSION_STORAGE_KEY
           // );
@@ -944,7 +955,14 @@ const Workbook = (
           } catch (e) {
             showPasteError(e);
           }
-        } else if (mimeType === "text/plain") {
+        } else if (externalClipboard) {
+          try {
+            model.pasteExternalClipboard(externalClipboard);
+            setRedrawId((id) => id + 1);
+          } catch (e) {
+            showPasteError(e);
+          }
+        } else {
           const {
             sheet,
             range: [rowStart, columnStart, rowEnd, columnEnd],
@@ -959,13 +977,11 @@ const Workbook = (
             height: Math.abs(rowEnd - rowStart) + 1,
           };
           try {
-            model.pasteCsvText(range, value);
+            model.pasteCsvText(range, text);
             setRedrawId((id) => id + 1);
           } catch (e) {
             showPasteError(e);
           }
-        } else {
-          // NOT IMPLEMENTED
         }
         event.preventDefault();
         event.stopPropagation();
@@ -1004,6 +1020,7 @@ const Workbook = (
           clipboardId,
         });
         lastClipboardJson.current = clipboardJsonStr;
+        lastClipboardText.current = data.csv.trim();
         event.clipboardData.setData("text/plain", data.csv.trim());
         event.clipboardData.setData("application/json", clipboardJsonStr);
         event.preventDefault();
@@ -1048,6 +1065,7 @@ const Workbook = (
           clipboardId,
         });
         lastClipboardJson.current = clipboardJsonStr;
+        lastClipboardText.current = data.csv;
         event.clipboardData.setData("text/plain", data.csv);
         event.clipboardData.setData("application/json", clipboardJsonStr);
         workbookState.setCutRange({
