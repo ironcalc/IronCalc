@@ -1,4 +1,5 @@
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::statistical::running_stats::RunningPairStats;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
@@ -11,26 +12,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_x2 = 0.0;
-        let mut sum_y2 = 0.0;
-        let mut sum_xy = 0.0;
+        let mut stats = RunningPairStats::default();
 
         for (x_opt, y_opt) in values_left.into_iter().zip(values_right) {
             if let (Some(x), Some(y)) = (x_opt, y_opt) {
-                n += 1.0;
-                sum_x += x;
-                sum_y += y;
-                sum_x2 += x * x;
-                sum_y2 += y * y;
-                sum_xy += x * y;
+                stats.add(x, y);
             }
         }
 
         // Need at least 2 valid pairs
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -38,10 +29,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let num = n * sum_xy - sum_x * sum_y;
-        let denom_x = n * sum_x2 - sum_x * sum_x;
-        let denom_y = n * sum_y2 - sum_y * sum_y;
-        let denom = (denom_x * denom_y).sqrt();
+        let denom = (stats.sum_xx() * stats.sum_yy()).sqrt();
 
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(
@@ -51,7 +39,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let r = num / denom;
+        let r = stats.sum_xy() / denom;
         CalcResult::Number(r)
     }
 
@@ -62,24 +50,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_x2 = 0.0;
-        let mut sum_xy = 0.0;
+        let mut stats = RunningPairStats::default();
 
         let len = values_y.len().min(values_x.len());
         for i in 0..len {
             if let (Some(y), Some(x)) = (values_y[i], values_x[i]) {
-                n += 1.0;
-                sum_x += x;
-                sum_y += y;
-                sum_x2 += x * x;
-                sum_xy += x * y;
+                stats.add(x, y);
             }
         }
 
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -87,7 +67,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let denom = n * sum_x2 - sum_x * sum_x;
+        let denom = stats.sum_xx();
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(
                 Error::DIV,
@@ -96,8 +76,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let num = n * sum_xy - sum_x * sum_y;
-        let slope = num / denom;
+        let slope = stats.sum_xy() / denom;
 
         CalcResult::Number(slope)
     }
@@ -109,24 +88,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_x2 = 0.0;
-        let mut sum_xy = 0.0;
+        let mut stats = RunningPairStats::default();
 
         let len = values_y.len().min(values_x.len());
         for i in 0..len {
             if let (Some(y), Some(x)) = (values_y[i], values_x[i]) {
-                n += 1.0;
-                sum_x += x;
-                sum_y += y;
-                sum_x2 += x * x;
-                sum_xy += x * y;
+                stats.add(x, y);
             }
         }
 
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -134,7 +105,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let denom = n * sum_x2 - sum_x * sum_x;
+        let denom = stats.sum_xx();
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(
                 Error::DIV,
@@ -143,9 +114,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let num = n * sum_xy - sum_x * sum_y;
-        let slope = num / denom;
-        let intercept = (sum_y - slope * sum_x) / n;
+        let slope = stats.sum_xy() / denom;
+        let intercept = stats.mean_y() - slope * stats.mean_x();
 
         CalcResult::Number(intercept)
     }
@@ -157,11 +127,7 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_x2 = 0.0;
-        let mut sum_xy = 0.0;
+        let mut stats = RunningPairStats::default();
 
         // We need the actual pairs again later for residuals
         let mut pairs: Vec<(f64, f64)> = Vec::new();
@@ -169,17 +135,13 @@ impl<'a> Model<'a> {
         let len = values_y.len().min(values_x.len());
         for i in 0..len {
             if let (Some(y), Some(x)) = (values_y[i], values_x[i]) {
-                n += 1.0;
-                sum_x += x;
-                sum_y += y;
-                sum_x2 += x * x;
-                sum_xy += x * y;
+                stats.add(x, y);
                 pairs.push((x, y));
             }
         }
 
         // Need at least 3 points for STEYX (n - 2 in denominator)
-        if n < 3.0 {
+        if stats.count() < 3 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -187,7 +149,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let denom = n * sum_x2 - sum_x * sum_x;
+        let denom = stats.sum_xx();
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(
                 Error::DIV,
@@ -196,19 +158,16 @@ impl<'a> Model<'a> {
             );
         }
 
-        let num = n * sum_xy - sum_x * sum_y;
-        let slope = num / denom;
-        let intercept = (sum_y - slope * sum_x) / n;
+        let slope = stats.sum_xy() / denom;
 
-        // Sum of squared residuals: Σ (y - ŷ)^2, ŷ = intercept + slope * x
+        // Sum of squared residuals: Σ (y - ŷ)^2, ŷ = mean_y + slope * (x - mean_x)
         let mut sse = 0.0;
         for (x, y) in pairs {
-            let y_hat = intercept + slope * x;
-            let diff = y - y_hat;
+            let diff = (y - stats.mean_y()) - slope * (x - stats.mean_x());
             sse += diff * diff;
         }
 
-        let dof = n - 2.0;
+        let dof = stats.count() as f64 - 2.0;
         if dof <= 0.0 {
             return CalcResult::new_error(
                 Error::DIV,
