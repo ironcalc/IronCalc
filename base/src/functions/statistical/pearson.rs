@@ -1,4 +1,5 @@
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::statistical::running_stats::RunningPairStats;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
@@ -12,23 +13,13 @@ impl<'a> Model<'a> {
         };
 
         // Flatten into (x, y) pairs, skipping non-numeric entries (None)
-        let mut n: f64 = 0.0;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_x2 = 0.0;
-        let mut sum_y2 = 0.0;
-        let mut sum_xy = 0.0;
+        let mut stats = RunningPairStats::default();
 
         let len = values_left.len().min(values_right.len());
         for i in 0..len {
             match (values_left[i], values_right[i]) {
                 (Some(x), Some(y)) => {
-                    n += 1.0;
-                    sum_x += x;
-                    sum_y += y;
-                    sum_x2 += x * x;
-                    sum_y2 += y * y;
-                    sum_xy += x * y;
+                    stats.add(x, y);
                 }
                 _ => {
                     // Ignore pairs where at least one side is non-numeric
@@ -36,7 +27,7 @@ impl<'a> Model<'a> {
             }
         }
 
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -45,10 +36,10 @@ impl<'a> Model<'a> {
         }
 
         // Pearson correlation:
-        // r = [ n*Σxy - (Σx)(Σy) ] / sqrt( [n*Σx² - (Σx)²] [n*Σy² - (Σy)²] )
-        let num = n * sum_xy - sum_x * sum_y;
-        let denom_x = n * sum_x2 - sum_x * sum_x;
-        let denom_y = n * sum_y2 - sum_y * sum_y;
+        // r = Σ(x - x̄)(y - ȳ) / sqrt( Σ(x - x̄)² Σ(y - ȳ)² )
+        let num = stats.sum_xy();
+        let denom_x = stats.sum_xx();
+        let denom_y = stats.sum_yy();
 
         if denom_x.abs() < 1e-15 || denom_y.abs() < 1e-15 {
             // Zero variance in at least one series
@@ -71,26 +62,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0_f64;
-        let mut sum_x = 0.0_f64;
-        let mut sum_y = 0.0_f64;
-        let mut sum_x2 = 0.0_f64;
-        let mut sum_y2 = 0.0_f64;
-        let mut sum_xy = 0.0_f64;
+        let mut stats = RunningPairStats::default();
 
         let len = values1.len().min(values2.len());
         for i in 0..len {
             if let (Some(x), Some(y)) = (values1[i], values2[i]) {
-                n += 1.0;
-                sum_x += x;
-                sum_y += y;
-                sum_x2 += x * x;
-                sum_y2 += y * y;
-                sum_xy += x * y;
+                stats.add(x, y);
             }
         }
 
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -98,16 +79,13 @@ impl<'a> Model<'a> {
             );
         }
 
-        let num = n * sum_xy - sum_x * sum_y;
-        let denom_x = n * sum_x2 - sum_x * sum_x;
-        let denom_y = n * sum_y2 - sum_y * sum_y;
-        let denom = (denom_x * denom_y).sqrt();
+        let denom = (stats.sum_xx() * stats.sum_yy()).sqrt();
 
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(Error::DIV, cell, "Division by zero in RSQ".to_string());
         }
 
-        let r = num / denom;
+        let r = stats.sum_xy() / denom;
         CalcResult::Number(r * r)
     }
 }

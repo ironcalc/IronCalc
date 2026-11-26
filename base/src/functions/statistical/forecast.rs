@@ -1,4 +1,5 @@
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::statistical::running_stats::RunningPairStats;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
@@ -21,24 +22,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut n = 0.0_f64;
-        let mut sum_x = 0.0_f64;
-        let mut sum_y = 0.0_f64;
-        let mut sum_x2 = 0.0_f64;
-        let mut sum_xy = 0.0_f64;
+        let mut stats = RunningPairStats::default();
 
         let len = values_y.len().min(values_x.len());
         for i in 0..len {
             if let (Some(y), Some(xi)) = (values_y[i], values_x[i]) {
-                n += 1.0;
-                sum_x += xi;
-                sum_y += y;
-                sum_x2 += xi * xi;
-                sum_xy += xi * y;
+                stats.add(xi, y);
             }
         }
 
-        if n < 2.0 {
+        if stats.count() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
@@ -46,7 +39,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let denom = n * sum_x2 - sum_x * sum_x;
+        let denom = stats.sum_xx();
         if denom == 0.0 || !denom.is_finite() {
             return CalcResult::new_error(
                 Error::DIV,
@@ -55,9 +48,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let slope = (n * sum_xy - sum_x * sum_y) / denom;
-        let intercept = (sum_y - slope * sum_x) / n;
-        let result = intercept + slope * x;
+        let slope = stats.sum_xy() / denom;
+        let result = stats.mean_y() + slope * (x - stats.mean_x());
 
         if !result.is_finite() {
             return CalcResult::new_error(
