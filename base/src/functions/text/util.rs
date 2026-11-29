@@ -3,6 +3,34 @@ pub(crate) enum Case {
     Insensitive,
 }
 
+/// The uppercase of `c` as Excel computes it, one character for one character.
+/// A letter whose uppercase is several characters is left as it is: Excel
+/// keeps ß, while `char::to_uppercase` gives SS (and FI for the ligature ﬁ).
+pub(crate) fn uppercase_char(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(u), None) => u,
+        _ => c,
+    }
+}
+
+/// The lowercase of `c` as Excel computes it, one character for one character.
+/// İ (U+0130) is the only letter whose lowercase is several characters, an i
+/// and a combining dot above. Excel gives the i alone.
+pub(crate) fn lowercase_char(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+/// LOWER: `str::to_lowercase` (which also writes a final sigma as ς, as Excel
+/// does) except that İ becomes i, keeping one character for one character.
+pub(crate) fn lowercase(s: &str) -> String {
+    if s.contains('\u{130}') {
+        s.replace('\u{130}', "i").to_lowercase()
+    } else {
+        s.to_lowercase()
+    }
+}
+
 /// Finds the text after the occurrence instance of 'search_for' in text
 pub(crate) fn text_after(
     text: &str,

@@ -12,6 +12,7 @@ use crate::{
 };
 
 use super::common::broadcast_text;
+use super::util::{lowercase_char, uppercase_char};
 use crate::number_format::parse_finite_number;
 
 fn format_thousands(n: u64) -> String {
@@ -322,10 +323,10 @@ fn proper_case(s: &str) -> String {
     for c in s.chars() {
         if c.is_alphabetic() {
             if capitalize_next {
-                result.extend(c.to_uppercase());
+                result.push(uppercase_char(c));
                 capitalize_next = false;
             } else {
-                result.extend(c.to_lowercase());
+                result.push(lowercase_char(c));
             }
         } else {
             result.push(c);
