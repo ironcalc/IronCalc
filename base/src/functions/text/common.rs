@@ -9,7 +9,7 @@ use crate::{
     },
     formatter::format::{format_number, parse_formatted_number},
     functions::{
-        text::util::{substitute, text_after, text_before, Case},
+        text::util::{lowercase, substitute, text_after, text_before, uppercase_char, Case},
         util::from_wildcard_to_regex,
     },
     model::Model,
@@ -611,7 +611,7 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_lower(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
-        self.apply_text_unary(args, cell, |s| s.to_lowercase())
+        self.apply_text_unary(args, cell, lowercase)
     }
 
     /// Applies a single-argument string transform element-wise.
@@ -674,7 +674,7 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_upper(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
-        self.apply_text_unary(args, cell, |s| s.to_uppercase())
+        self.apply_text_unary(args, cell, |s| s.chars().map(uppercase_char).collect())
     }
 
     /// Evaluates an argument of a text function into a scalar value or a 2-D array of

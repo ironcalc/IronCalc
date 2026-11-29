@@ -198,6 +198,46 @@ fn test_proper_basic() {
     assert_eq!(model._get_text("A3"), "It'S A Test");
 }
 
+// ── UPPER / LOWER / PROPER ───────────────────────────────────────────────────
+
+#[test]
+fn test_case_functions_map_one_character_to_one() {
+    let mut model = new_empty_model();
+    // A letter whose uppercase is several letters is kept as it is, as in Excel:
+    // ß is not SS, the ligature ﬁ is not FI, ŉ is not ʼN.
+    model._set("A1", "=UPPER(\"stra\u{DF}e\")");
+    model._set("A2", "=UPPER(\"\u{FB01}x\")");
+    model._set("A3", "=UPPER(\"\u{149}\")");
+    model._set("A4", "=LEN(UPPER(\"\u{DF}\"))");
+    model._set("A5", "=PROPER(\"\u{DF}a\")");
+    model._set("A6", "=PROPER(\"\u{FB01}sh\")");
+    model._set("A7", "=PROPER(\"a\u{DF} \u{DF}a\")");
+    // İ lowercases to i, not to i and a combining dot above
+    model._set("A8", "=LOWER(\"A\u{130}B\")");
+    model._set("A9", "=LEN(LOWER(\"\u{130}\"))");
+    model._set("A10", "=PROPER(\"x\u{130}\")");
+    // One-letter mappings are unchanged
+    model._set("A11", "=UPPER(\"\u{1C6}\")");
+    model._set("A12", "=PROPER(\"\u{1C6}x\")");
+    model._set("A13", "=LOWER(\"\u{391}\u{3A3}\")");
+    model._set("A14", "=PROPER(\"stra\u{DF}e\")");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "STRA\u{DF}E");
+    assert_eq!(model._get_text("A2"), "\u{FB01}X");
+    assert_eq!(model._get_text("A3"), "\u{149}");
+    assert_eq!(model._get_text("A4"), "1");
+    assert_eq!(model._get_text("A5"), "\u{DF}a");
+    assert_eq!(model._get_text("A6"), "\u{FB01}sh");
+    assert_eq!(model._get_text("A7"), "A\u{DF} \u{DF}a");
+    assert_eq!(model._get_text("A8"), "aib");
+    assert_eq!(model._get_text("A9"), "1");
+    assert_eq!(model._get_text("A10"), "Xi");
+    assert_eq!(model._get_text("A11"), "\u{1C4}");
+    assert_eq!(model._get_text("A12"), "\u{1C4}x");
+    assert_eq!(model._get_text("A13"), "\u{3B1}\u{3C2}");
+    assert_eq!(model._get_text("A14"), "Stra\u{DF}e");
+}
+
 // ── TRIM ──────────────────────────────────────────────────────────────────────
 
 #[test]
