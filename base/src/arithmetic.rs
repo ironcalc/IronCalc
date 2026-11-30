@@ -56,7 +56,8 @@ pub(crate) fn power(x: f64, y: f64) -> Result<f64, Error> {
         x.powf(y)
     };
     if result.is_infinite() {
-        return Err(Error::DIV);
+        // Like Excel: 0^-1 and 0.5^-2000 divide by zero, 10^400 is too big
+        return Err(if y < 0.0 { Error::DIV } else { Error::NUM });
     }
     if result.is_nan() {
         // A negative number to a power that is not an integer nor an odd root
