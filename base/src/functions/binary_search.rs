@@ -175,10 +175,24 @@ impl<'a> Model<'a> {
 /// Old style binary search over an already materialized vector of values.
 /// Returns the index of the matching element or the largest element smaller
 /// than `target`. Returns `-2` if `target` is smaller than every element.
+/// The length of `array` up to and including its last cell that is not empty.
+/// Excel's sorted lookups (MATCH with 1 or -1, VLOOKUP, HLOOKUP and LOOKUP
+/// when sorted) ignore the empty cells after the data: `MATCH(35, A:A)` over
+/// 10, 20, 30, 40, 50 in A1:A5 is 3, and `LOOKUP(9.99E+307, A:A)` finds the
+/// last number. Searched as values, they sent the search to the last row.
+/// An empty string returned by a formula is a value, not an empty cell.
+pub(crate) fn filled_len(array: &[CalcResult]) -> usize {
+    array
+        .iter()
+        .rposition(|value| !matches!(value, CalcResult::EmptyCell))
+        .map_or(0, |last| last + 1)
+}
+
 pub(crate) fn binary_search_on_array(target: &CalcResult, array: &[CalcResult]) -> i32 {
-    // We apply binary search leftmost for value in the array
+    // We apply binary search leftmost for value in the array, up to the last
+    // cell that holds something (see `filled_len`).
     let mut l = 0;
-    let mut r = array.len();
+    let mut r = filled_len(array);
     while l < r {
         let m = (l + r) / 2;
         match compare_values(&array[m], target) {

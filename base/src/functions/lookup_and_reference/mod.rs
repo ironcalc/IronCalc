@@ -7,7 +7,7 @@ use crate::{
     utils::ParsedReference,
 };
 
-use super::binary_search::binary_search_on_array;
+use super::binary_search::{binary_search_on_array, filled_len};
 use super::util::{compare_values, from_wildcard_to_regex, result_matches_regex, values_are_equal};
 
 mod address_areas;
@@ -420,9 +420,10 @@ impl<'a> Model<'a> {
 
         match match_type {
             -1 => {
-                // We apply binary search leftmost for value in the vector
+                // We apply binary search leftmost for value in the vector, up
+                // to the last cell that holds something (see `filled_len`).
                 let mut l = 0;
-                let mut r = values.len();
+                let mut r = filled_len(&values);
                 while l < r {
                     let m = (l + r) / 2;
                     if compare_values(&values[m], &target) >= 0 {
