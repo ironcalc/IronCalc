@@ -733,3 +733,98 @@ fn undo_cut_paste_removes_style_from_target() {
         "H3 should have no style after undo (it was empty before the paste)"
     );
 }
+
+#[test]
+fn cut_n_paste_with_unrelated_cse_formula() {
+    let mut model = new_empty_user_model();
+    // A1:C1 is a CSE formula
+    model
+        .set_user_array_formula(0, 1, 1, 3, 1, "={1,2,3}")
+        .unwrap();
+    // C3
+    model.set_user_input(0, 3, 3, "123").unwrap();
+
+    model.set_selected_cell(3, 3).unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+
+    // D5
+    model.set_selected_cell(5, 4).unwrap();
+    model
+        .paste_from_clipboard(0, (3, 3, 3, 3), &cp.data, true)
+        .unwrap();
+
+    assert_eq!(model.get_formatted_cell_value(0, 5, 4).unwrap(), "123");
+    assert_eq!(model.get_formatted_cell_value(0, 3, 3).unwrap(), "");
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "={1,2,3}");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "3");
+}
+
+#[test]
+fn cut_n_paste_keeps_array_literals_in_other_formulas() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "=SUM({1,2;3,4})").unwrap();
+    model.set_user_input(0, 3, 3, "123").unwrap();
+
+    model.set_selected_cell(3, 3).unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(5, 4).unwrap();
+    model
+        .paste_from_clipboard(0, (3, 3, 3, 3), &cp.data, true)
+        .unwrap();
+
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "=SUM({1,2;3,4})");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 1).unwrap(), "10");
+}
+
+#[test]
+fn cut_n_paste_updates_cse_formula_referencing_cut_area() {
+    let mut model = new_empty_user_model();
+    // C3:C4 with data, A1:A2 is a CSE formula referencing it
+    model.set_user_input(0, 3, 3, "10").unwrap();
+    model.set_user_input(0, 4, 3, "20").unwrap();
+    model
+        .set_user_array_formula(0, 1, 1, 1, 2, "=C3:C4*2")
+        .unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1).unwrap(), "40");
+
+    // Cut C3:C4 and paste it in E5
+    model.set_selected_cell(3, 3).unwrap();
+    model.set_selected_range(3, 3, 4, 3).unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(5, 5).unwrap();
+    model
+        .paste_from_clipboard(0, (3, 3, 4, 3), &cp.data, true)
+        .unwrap();
+
+    // The CSE formula follows the moved cells and is still an array formula
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "=E5:E6*2");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 1).unwrap(), "20");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1).unwrap(), "40");
+    assert!(model.set_user_input(0, 2, 1, "1").is_err());
+
+    model.undo().unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "=C3:C4*2");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1).unwrap(), "40");
+    assert_eq!(model.get_formatted_cell_value(0, 3, 3).unwrap(), "10");
+    assert!(model.set_user_input(0, 2, 1, "1").is_err());
+
+    model.redo().unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "=E5:E6*2");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1).unwrap(), "40");
+    assert_eq!(model.get_formatted_cell_value(0, 6, 5).unwrap(), "20");
+}
+
+#[test]
+fn reenter_array_formula_over_its_own_range() {
+    let mut model = new_empty_user_model();
+    model
+        .set_user_array_formula(0, 1, 1, 3, 1, "={1,2,3}")
+        .unwrap();
+    model
+        .set_user_array_formula(0, 1, 1, 3, 1, "={4,5,6}")
+        .unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "6");
+    model.undo().unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "={1,2,3}");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "3");
+}

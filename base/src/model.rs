@@ -2656,6 +2656,20 @@ impl<'a> Model<'a> {
         {
             return Err("Cannot set an array formula over merged cells".to_string());
         }
+        // Re-entering an array formula over exactly its own range replaces it:
+        // the old formula and its spill are cleared first (styles are kept).
+        if let CellStructure::ArrayFormula { range } =
+            self.get_cell_structure(sheet, row, column)?
+        {
+            if range == (width, height) {
+                let ws = self.workbook.worksheet_mut(sheet)?;
+                for r in row..row + height {
+                    for c in column..column + width {
+                        ws.cell_clear_contents(r, c)?;
+                    }
+                }
+            }
+        }
         // Every cell of the area is about to be overwritten, so each one gets the
         // same treatment as a cell the user types into: refuse if it belongs to
         // another array formula, clear the dynamic spill it is part of. The check
