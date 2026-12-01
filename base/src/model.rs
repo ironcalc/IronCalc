@@ -872,6 +872,7 @@ impl<'a> Model<'a> {
                 OpUnary::Percentage => self.apply_number_unary(right, cell, |f| Ok(f / 100.0)),
             },
             ErrorKind(kind) => CalcResult::new_error(kind.clone(), cell, "".to_string()),
+            SheetRefErrorKind { .. } => CalcResult::new_error(Error::REF, cell, "".to_string()),
             ParseErrorKind {
                 formula, message, ..
             } => CalcResult::new_error(

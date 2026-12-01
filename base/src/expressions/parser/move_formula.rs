@@ -1,5 +1,7 @@
 use super::{
-    stringify::{defined_name_to_string, stringify_reference, DisplaceData},
+    stringify::{
+        defined_name_to_string, sheet_ref_error_to_string, stringify_reference, DisplaceData,
+    },
     ArrayNode, Node, Reference,
 };
 use crate::{
@@ -503,6 +505,7 @@ fn to_string_moved(
             ),
         },
         ErrorKind(kind) => format!("{kind}"),
+        SheetRefErrorKind { sheet_name, .. } => sheet_ref_error_to_string(sheet_name),
         ParseErrorKind { formula, .. } => formula.to_string(),
         EmptyArgKind => "".to_string(),
         ImplicitIntersection {

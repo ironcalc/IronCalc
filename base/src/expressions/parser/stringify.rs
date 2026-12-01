@@ -276,6 +276,7 @@ fn visit_names(
         | Node::DefinedNameKind { sheet: None, .. }
         | Node::TableNameKind(_)
         | Node::ErrorKind(_)
+        | Node::SheetRefErrorKind { .. }
         | Node::ParseErrorKind { .. }
         | Node::EmptyArgKind => {}
     }
@@ -297,6 +298,11 @@ pub(crate) fn defined_name_to_string(name: &str, sheet: &Option<(u32, String)>) 
         Some((_, sheet_name)) => format!("{}!{}", quote_name(sheet_name), name),
         None => name.to_string(),
     }
+}
+
+/// `Sheet1!#REF!`, quoting the sheet name as for any reference
+pub(crate) fn sheet_ref_error_to_string(sheet_name: &str) -> String {
+    format!("{}!#REF!", quote_name(sheet_name))
 }
 
 /// Where a reference to `(row, column)` on the sheet `sheet_index` points
@@ -1068,6 +1074,7 @@ fn stringify(
                 | DefinedNameKind { .. }
                 | TableNameKind(_)
                 | NamedVariableKind { .. }
+                | SheetRefErrorKind { .. }
                 | WrongRangeKind { .. } => stringify(
                     left,
                     context,
@@ -1113,6 +1120,7 @@ fn stringify(
                 | DefinedNameKind { .. }
                 | TableNameKind(_)
                 | NamedVariableKind { .. }
+                | SheetRefErrorKind { .. }
                 | WrongRangeKind { .. } => stringify(
                     right,
                     context,
@@ -1249,6 +1257,7 @@ fn stringify(
                     | ImplicitIntersection { .. }
                     | SpillRangeOperator { .. }
                     | ErrorKind(_)
+                    | SheetRefErrorKind { .. }
                     | ParseErrorKind { .. }
                     | EmptyArgKind => false,
 
@@ -1306,6 +1315,7 @@ fn stringify(
             }
         },
         ErrorKind(kind) => format!("{kind}"),
+        SheetRefErrorKind { sheet_name, .. } => sheet_ref_error_to_string(sheet_name),
         ParseErrorKind { formula, .. } => formula.to_string(),
         EmptyArgKind => "".to_string(),
         SpillRangeOperator { child } => {
@@ -1444,6 +1454,7 @@ fn stringify(
                 | LambdaCallKind { .. }
                 | ArrayKind(_)
                 | ErrorKind(_)
+                | SheetRefErrorKind { .. }
                 | ParseErrorKind { .. }
                 | EmptyArgKind => true,
                 // A negative number prints with a leading minus.
@@ -1498,6 +1509,14 @@ pub(crate) fn rename_sheet_in_node(node: &mut Node, sheet_index: u32, new_name: 
         Node::WrongRangeKind { sheet_name, .. } => {
             if sheet_name.is_some() {
                 *sheet_name = Some(new_name.to_owned());
+            }
+        }
+        Node::SheetRefErrorKind {
+            sheet_name,
+            sheet_index: index,
+        } => {
+            if *index == Some(sheet_index) {
+                *sheet_name = new_name.to_owned();
             }
         }
 
@@ -1680,6 +1699,7 @@ pub(crate) fn rename_defined_name_in_node(
         Node::NumberKind(_) => {}
         Node::StringKind(_) => {}
         Node::ErrorKind(_) => {}
+        Node::SheetRefErrorKind { .. } => {}
         Node::ParseErrorKind { .. } => {}
         Node::ArrayKind(_) => {}
         Node::EmptyArgKind => {}
