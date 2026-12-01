@@ -33,6 +33,21 @@ impl LookupVector {
         self.values.get(index).unwrap_or(&EMPTY_CELL)
     }
 
+    /// The length of the vector up to and including its last cell that is not
+    /// empty. Excel's sorted lookups (MATCH with 1 or -1, VLOOKUP, HLOOKUP and
+    /// LOOKUP when sorted) ignore the empty cells after the data:
+    /// `MATCH(35, A:A)` over 10, 20, 30, 40, 50 in A1:A5 is 3, and
+    /// `LOOKUP(9.99E+307, A:A)` finds the last number. Searched as values,
+    /// they sent the search to the last row. An empty string returned by a
+    /// formula is a value, not an empty cell. The cells that were not read are
+    /// all empty, so only the ones read are looked at.
+    pub(crate) fn filled_len(&self) -> usize {
+        self.values
+            .iter()
+            .rposition(|value| !matches!(value, CalcResult::EmptyCell))
+            .map_or(0, |last| last + 1)
+    }
+
     /// The first position whose value satisfies `predicate`. The cells that
     /// were not read are all empty: the first of them is the answer if no
     /// cell read is and an empty cell is.
@@ -246,9 +261,10 @@ impl<'a> Model<'a> {
 /// Returns the index of the matching element or the largest element smaller
 /// than `target`. Returns `-2` if `target` is smaller than every element.
 pub(crate) fn binary_search_on_array(target: &CalcResult, array: &LookupVector) -> i32 {
-    // We apply binary search leftmost for value in the array
+    // We apply binary search leftmost for value in the array, up to the last
+    // cell that holds something (see `LookupVector::filled_len`).
     let mut l = 0;
-    let mut r = array.len();
+    let mut r = array.filled_len();
     while l < r {
         let m = (l + r) / 2;
         match compare_values(array.get(m), target) {
