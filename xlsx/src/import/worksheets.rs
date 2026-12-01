@@ -880,7 +880,7 @@ fn get_sheet_view(ws: &XmlNode) -> SheetView {
     // 18.18.53 ST_PaneState (Pane State)
     // frozen, frozenSplit, split
     if pane.len() == 1 {
-        if let Some("frozen") = pane[0].attribute("state") {
+        if let Some("frozen" | "frozenSplit") = pane[0].attribute("state") {
             // TODO: Should we assert that topLeft is consistent?
             // let top_left_cell = pane[0].attribute("topLeftCell").unwrap_or("A1").to_string();
 
@@ -1102,7 +1102,8 @@ mod tests {
     use crate::import::xml::XmlNode;
 
     use crate::import::worksheets::{
-        get_default_column_width, load_columns, load_hyperlinks, parse_cell_number, parse_reference,
+        get_default_column_width, get_sheet_view, load_columns, load_hyperlinks, parse_cell_number,
+        parse_reference,
     };
 
     #[test]
@@ -1205,5 +1206,53 @@ mod tests {
         assert_eq!(links.get(&(3, 2)), None);
         assert_eq!(links.get(&(4, 2)), None);
         assert_eq!(links.get(&(1, 6)), None);
+    }
+
+    #[test]
+    fn get_sheet_view_imports_frozen_and_frozen_split_panes() {
+        let parse_view = |pane_xml: &str| {
+            let xml = format!(
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                    <sheetViews>
+                        <sheetView tabSelected="1" workbookViewId="0">
+                            {pane_xml}
+                        </sheetView>
+                    </sheetViews>
+                </worksheet>"#
+            );
+            let doc = XmlNode::parse_str(&xml).unwrap();
+            get_sheet_view(&doc)
+        };
+
+        // Regression for #1826: Excel writes state="frozenSplit" when panes were
+        // split before being frozen.
+        let frozen_split_rows = parse_view(
+            r#"<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozenSplit"/>"#,
+        );
+        assert_eq!(frozen_split_rows.frozen_rows, 2);
+        assert_eq!(frozen_split_rows.frozen_columns, 0);
+
+        let frozen_split_both = parse_view(
+            r#"<pane xSplit="3.0" ySplit="2.0" topLeftCell="D3" activePane="bottomRight" state="frozenSplit"/>"#,
+        );
+        assert_eq!(frozen_split_both.frozen_rows, 2);
+        assert_eq!(frozen_split_both.frozen_columns, 3);
+
+        let frozen_both = parse_view(
+            r#"<pane xSplit="3" ySplit="2" topLeftCell="D3" activePane="bottomRight" state="frozen"/>"#,
+        );
+        assert_eq!(frozen_both.frozen_rows, 2);
+        assert_eq!(frozen_both.frozen_columns, 3);
+
+        let split_only = parse_view(
+            r#"<pane xSplit="3" ySplit="2" topLeftCell="D3" activePane="bottomRight" state="split"/>"#,
+        );
+        assert_eq!(split_only.frozen_rows, 0);
+        assert_eq!(split_only.frozen_columns, 0);
+
+        // ECMA-376 default for pane state when omitted is "split".
+        let default_state = parse_view(r#"<pane xSplit="3" ySplit="2"/>"#);
+        assert_eq!(default_state.frozen_rows, 0);
+        assert_eq!(default_state.frozen_columns, 0);
     }
 }
