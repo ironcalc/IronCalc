@@ -882,6 +882,10 @@ impl<'a> Model<'a> {
                 }
             };
         }
+        // Every discount factor is 1/(1+rate)^i
+        if rate == -1.0 {
+            return CalcResult::new_error(Error::DIV, cell, "Divide by zero".to_string());
+        }
         match compute_npv(rate, &values) {
             Ok(f) => CalcResult::Number(f),
             Err(error) => CalcResult::new_error(error.0, cell, error.1),
