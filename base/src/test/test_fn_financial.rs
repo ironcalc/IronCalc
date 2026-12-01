@@ -130,6 +130,47 @@ fn fn_irr_npv_arguments() {
 }
 
 #[test]
+fn fn_npv_rate_minus_one() {
+    // Every discount factor is 1/(1+rate)^i, so a rate of -1 divides by zero.
+    // Excel returns #DIV/0! whatever the values are, but an error in the
+    // values still comes first.
+    let mut model = new_empty_model();
+    model._set("B1", "1");
+    model._set("B2", "2");
+    model._set("B3", "3");
+    model._set("B4", "text");
+    model._set("B6", "=NA()");
+
+    model._set("A1", "=NPV(-1,1)");
+    model._set("A2", "=NPV(-1,0)");
+    model._set("A3", "=NPV(-1,1,2)");
+    model._set("A4", "=NPV(-1,B1:B3)");
+    model._set("A5", "=NPV(-1,B4)");
+    model._set("A6", "=NPV(-1,B5)");
+    model._set("A7", "=ISERROR(NPV(-1,1))");
+    model._set("A8", "=ERROR.TYPE(NPV(-1,1))");
+    model._set("A9", "=NPV(-1,B6)");
+    model._set("A10", "=NPV(-1,B1:B3,NA())");
+    model._set("A11", "=NPV(-2,1,2)");
+    model._set("A12", "=NPV(-1.5,1,2)");
+
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#DIV/0!");
+    assert_eq!(model._get_text("A2"), *"#DIV/0!");
+    assert_eq!(model._get_text("A3"), *"#DIV/0!");
+    assert_eq!(model._get_text("A4"), *"#DIV/0!");
+    assert_eq!(model._get_text("A5"), *"#DIV/0!");
+    assert_eq!(model._get_text("A6"), *"#DIV/0!");
+    assert_eq!(model._get_text("A7"), *"TRUE");
+    assert_eq!(model._get_text("A8"), *"2");
+    assert_eq!(model._get_text("A9"), *"#N/A");
+    assert_eq!(model._get_text("A10"), *"#N/A");
+    assert_eq!(model._get_text("A11"), *"$1.00");
+    assert_eq!(model._get_text("A12"), *"$6.00");
+}
+
+#[test]
 fn fn_mirr() {
     let mut model = new_empty_model();
     model._set("A2", "-120000");
