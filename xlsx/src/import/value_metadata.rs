@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::io::{BufReader, Read};
 
+use super::util::resolve_target;
 use super::worksheets::Relationship;
 use super::xml::XmlNode;
 
@@ -54,11 +55,7 @@ fn part_path(rels: &HashMap<String, Relationship>, rel_type_suffix: &str) -> Opt
         .values()
         .find(|r| r.rel_type.ends_with(rel_type_suffix))?
         .target;
-    Some(if let Some(absolute) = target.strip_prefix('/') {
-        absolute.to_string()
-    } else {
-        format!("xl/{target}")
-    })
+    Some(resolve_target("xl", target))
 }
 
 fn load_part<R: Read + std::io::Seek>(
