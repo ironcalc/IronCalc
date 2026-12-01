@@ -35,7 +35,7 @@ use shared_strings::{read_shared_strings, SharedStringTable};
 
 use metadata::{load_date_system_property, load_metadata};
 use styles::load_styles;
-use util::get_attribute;
+use util::{get_attribute, resolve_target};
 use value_metadata::load_value_metadata;
 use workbook::load_workbook;
 use worksheets::{load_sheets, Relationship};
@@ -63,16 +63,8 @@ fn load_relationships<R: Read + std::io::Seek>(
 }
 
 fn resolve_theme_path(rels: &HashMap<String, Relationship>) -> Option<String> {
-    let target = rels
-        .values()
-        .find(|r| r.rel_type.ends_with("/theme"))?
-        .target
-        .clone();
-    Some(if let Some(absolute) = target.strip_prefix('/') {
-        absolute.to_string()
-    } else {
-        format!("xl/{target}")
-    })
+    let theme = rels.values().find(|r| r.rel_type.ends_with("/theme"))?;
+    Some(resolve_target("xl", &theme.target))
 }
 
 // FIXME: This is a bit of a HACK. We basically re-parse all the defined names assuming the context is `A1`
