@@ -149,6 +149,34 @@ fn test_split() {
     assert_eq!(model.worksheets[0].frozen_columns, 0);
 }
 
+#[test]
+fn test_frozen_split() {
+    // Excel writes state="frozenSplit" when the panes were split before being
+    // frozen. Those are frozen panes just like state="frozen" (#1826, #1839)
+    let model = load_from_xlsx("tests/FROZEN_SPLIT_issue_1839.xlsx", "en", "UTC", "en")
+        .unwrap()
+        .workbook;
+    // (sheet name, frozen rows, frozen columns)
+    let expected = [
+        // <pane ySplit="2" state="frozenSplit"/>
+        ("rows", 2, 0),
+        // <pane xSplit="1" state="frozenSplit"/>
+        ("columns", 0, 1),
+        // <pane xSplit="3" ySplit="2" state="frozenSplit"/>
+        ("both", 2, 3),
+        // <pane xSplit="1" ySplit="1" state="frozen"/>
+        ("plain frozen", 1, 1),
+        // <pane xSplit="3000" ySplit="1500" state="split"/> is not frozen
+        ("split", 0, 0),
+    ];
+    assert_eq!(model.worksheets.len(), expected.len());
+    for (worksheet, (name, frozen_rows, frozen_columns)) in model.worksheets.iter().zip(expected) {
+        assert_eq!(worksheet.name, name);
+        assert_eq!(worksheet.frozen_rows, frozen_rows, "sheet '{name}'");
+        assert_eq!(worksheet.frozen_columns, frozen_columns, "sheet '{name}'");
+    }
+}
+
 fn test_model_has_correct_styles(model: &Model) {
     // A1 is bold
     let style_a1 = model.get_style_for_cell(0, 1, 1).unwrap();
