@@ -496,9 +496,10 @@ impl<'a> Model<'a> {
 
         match match_type {
             -1 => {
-                // We apply binary search leftmost for value in the vector
+                // We apply binary search leftmost for value in the vector, up
+                // to the last cell that holds something (see `LookupVector::filled_len`).
                 let mut l = 0;
-                let mut r = values.len();
+                let mut r = values.filled_len();
                 while l < r {
                     let m = (l + r) / 2;
                     if compare_values(values.get(m), &target) >= 0 {

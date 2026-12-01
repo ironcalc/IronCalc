@@ -143,9 +143,9 @@ fn test_lookup_blank_and_omitted_lookup_value() {
     assert_eq!(model._get_text("C4"), "#N/A");
 }
 
-// Whole columns are read only as far as the sheet's used area. The cells past
-// it are still searched, as empty cells: A4's search runs to the last row, and
-// the result column gives the empty cell there, as when every cell was read.
+// Whole columns are read only as far as the sheet's used area. The sorted
+// search stops at the last cell that holds something: A4 finds 20, the largest
+// value not above 25, and gives the "b" next to it.
 #[test]
 fn test_lookup_vector_form_whole_columns() {
     let mut model = new_empty_model();
@@ -163,5 +163,5 @@ fn test_lookup_vector_form_whole_columns() {
     assert_eq!(model._get_text("A1"), "#N/A");
     assert_eq!(model._get_text("A2"), "b");
     assert_eq!(model._get_text("A3"), "c");
-    assert_eq!(model._get_text("A4"), "0");
+    assert_eq!(model._get_text("A4"), "b");
 }
