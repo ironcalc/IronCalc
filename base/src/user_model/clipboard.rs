@@ -536,6 +536,51 @@ impl<'a> UserModel<'a> {
                     .worksheet(ext_sheet)?
                     .cell(ext_row, ext_col)
                     .map(Cow::into_owned);
+                // A CSE array formula must stay an array formula over the same
+                // range: it cannot be rewritten as a plain cell input.
+                if let Some(Cell::ArrayFormula {
+                    kind: ArrayKind::Cse,
+                    r: (width, height),
+                    ..
+                }) = old_cell
+                {
+                    let mut old_values = Vec::new();
+                    for r in ext_row..ext_row + height {
+                        let mut row_values = Vec::new();
+                        for c in ext_col..ext_col + width {
+                            let cell = self
+                                .model
+                                .workbook
+                                .worksheet(ext_sheet)?
+                                .cell(r, c)
+                                .map(Cow::into_owned);
+                            // Spill cells are restored by re-evaluation
+                            row_values.push(match cell {
+                                Some(Cell::SpillCell { .. }) => None,
+                                cell => cell,
+                            });
+                        }
+                        old_values.push(row_values);
+                    }
+                    self.model.set_user_array_formula(
+                        ext_sheet,
+                        ext_row,
+                        ext_col,
+                        width,
+                        height,
+                        &new_formula,
+                    )?;
+                    diff_list.push(Diff::SetArrayValue {
+                        sheet: ext_sheet,
+                        row: ext_row,
+                        column: ext_col,
+                        width,
+                        height,
+                        new_value: new_formula,
+                        old_values,
+                    });
+                    continue;
+                }
                 self.model
                     .set_user_input(ext_sheet, ext_row, ext_col, new_formula.clone())?;
                 diff_list.push(Diff::SetCellValue {
