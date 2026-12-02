@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { I18nextProvider } from "react-i18next";
+import type { CollabProvider } from "./collab/CollabProvider.ts";
 import Workbook from "./components/Workbook/Workbook.tsx";
 import type { WorkbookActions } from "./components/Workbook/workbookActions";
 import { WorkbookState } from "./components/workbookState.ts";
@@ -25,6 +26,8 @@ interface IronCalcProperties {
   rootContainer?: HTMLElement | null;
   /** When false, renders without the toolbar, the formula bar is read-only and all edits are blocked. */
   canEdit?: boolean;
+  /** When set, remote collaboration updates repaint the workbook. */
+  collabProvider?: CollabProvider;
 }
 
 export interface IronCalcHandle {
@@ -33,7 +36,10 @@ export interface IronCalcHandle {
 }
 
 const IronCalc = forwardRef<IronCalcHandle, IronCalcProperties>(
-  ({ themeVariables, model, rootContainer, canEdit = true }, ref) => {
+  (
+    { themeVariables, model, rootContainer, canEdit = true, collabProvider },
+    ref,
+  ) => {
     const root = rootContainer ?? document.body;
     const workbookRef = useRef<WorkbookActions>(null);
     useEffect(() => {
@@ -73,6 +79,7 @@ const IronCalc = forwardRef<IronCalcHandle, IronCalcProperties>(
             model={model}
             workbookState={new WorkbookState()}
             canEdit={canEdit}
+            collabProvider={collabProvider}
           />
         </I18nextProvider>
       </div>

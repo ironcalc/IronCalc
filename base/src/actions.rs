@@ -12,7 +12,7 @@ use crate::expressions::utils;
 use crate::language::get_default_language;
 use crate::locale::get_default_locale;
 use crate::model::{CellStructure, Model};
-use crate::types::{ArrayKind, Cell, FormulaValue, Link, MergedCell, Worksheet};
+use crate::types::{ArrayKind, Cell, FormulaValue, MergedCell, Worksheet};
 
 /// A formula that was rewritten when rows or columns were deleted: where its
 /// cell was before the delete and the shared formula it had there. Undoing
@@ -1312,28 +1312,11 @@ impl<'a> Model<'a> {
     fn move_column_unchecked(&mut self, sheet: u32, column: i32, delta: i32) -> Result<(), String> {
         let target_column = column + delta;
 
-        // Links move with their cells: take the moved column's links out and
-        // shift the links of the columns in between. The moved links are
-        // re-attached at the end, after the cells have been rebuilt (rebuilding
-        // goes through `set_user_input`, which could auto-link URL-like values).
-        let worksheet = self.workbook.worksheet_mut(sheet)?;
-        let moved_links: Vec<(i32, Link)> = worksheet
-            .links
-            .iter()
-            .filter(|(&(_, c), _)| c == column)
-            .map(|(&(r, _), link)| (r, link.clone()))
-            .collect();
-        displace_links(worksheet, |r, c| {
-            if c == column {
-                None
-            } else if delta > 0 && c > column && c <= target_column {
-                Some((r, c - 1))
-            } else if delta < 0 && c >= target_column && c < column {
-                Some((r, c + 1))
-            } else {
-                Some((r, c))
-            }
-        });
+        // Links are remapped at the end, after the cells have been rebuilt:
+        // the rebuild goes through `set_user_input`, which auto-links URL-like
+        // values and drops the link of a cell it clears (moving an empty
+        // styled cell writes an empty value).
+        let links = std::mem::take(&mut self.workbook.worksheet_mut(sheet)?.links);
 
         let original_refs = self
             .workbook
@@ -1447,12 +1430,22 @@ impl<'a> Model<'a> {
             .worksheet_mut(sheet)?
             .set_column_width_and_style(target_column, width, hidden, style)?;
 
-        // Re-attach the moved links, discarding any link the rebuild auto-created
+        // Links move with their cells: the moved column's to its target, the
+        // columns in between shift by one. Whatever the rebuild auto-linked is
+        // discarded.
         let worksheet = self.workbook.worksheet_mut(sheet)?;
-        worksheet.links.retain(|&(_, c), _| c != target_column);
-        for (r, link) in moved_links {
-            worksheet.links.insert((r, target_column), link);
-        }
+        worksheet.links = links;
+        displace_links(worksheet, |r, c| {
+            if c == column {
+                Some((r, target_column))
+            } else if delta > 0 && c > column && c <= target_column {
+                Some((r, c - 1))
+            } else if delta < 0 && c >= target_column && c < column {
+                Some((r, c + 1))
+            } else {
+                Some((r, c))
+            }
+        });
 
         let disp = DisplaceData::ColumnMove {
             sheet,
@@ -1468,28 +1461,11 @@ impl<'a> Model<'a> {
     fn move_row_unchecked(&mut self, sheet: u32, row: i32, delta: i32) -> Result<(), String> {
         let target_row = row + delta;
 
-        // Links move with their cells: take the moved row's links out and shift
-        // the links of the rows in between. The moved links are re-attached at
-        // the end, after the cells have been rebuilt (rebuilding goes through
-        // `set_user_input`, which could auto-link URL-like values).
-        let worksheet = self.workbook.worksheet_mut(sheet)?;
-        let moved_links: Vec<(i32, Link)> = worksheet
-            .links
-            .iter()
-            .filter(|(&(r, _), _)| r == row)
-            .map(|(&(_, c), link)| (c, link.clone()))
-            .collect();
-        displace_links(worksheet, |r, c| {
-            if r == row {
-                None
-            } else if delta > 0 && r > row && r <= target_row {
-                Some((r - 1, c))
-            } else if delta < 0 && r >= target_row && r < row {
-                Some((r + 1, c))
-            } else {
-                Some((r, c))
-            }
-        });
+        // Links are remapped at the end, after the cells have been rebuilt:
+        // the rebuild goes through `set_user_input`, which auto-links URL-like
+        // values and drops the link of a cell it clears (moving an empty
+        // styled cell writes an empty value).
+        let links = std::mem::take(&mut self.workbook.worksheet_mut(sheet)?.links);
 
         let original_cols = self.get_columns_for_row(sheet, row, false)?;
         let mut original_cells = Vec::new();
@@ -1598,12 +1574,22 @@ impl<'a> Model<'a> {
         }
         worksheet.rows = new_rows;
 
-        // Re-attach the moved links, discarding any link the rebuild auto-created
+        // Links move with their cells: the moved row's to its target, the rows
+        // in between shift by one. Whatever the rebuild auto-linked is
+        // discarded.
         let worksheet = self.workbook.worksheet_mut(sheet)?;
-        worksheet.links.retain(|&(r, _), _| r != target_row);
-        for (c, link) in moved_links {
-            worksheet.links.insert((target_row, c), link);
-        }
+        worksheet.links = links;
+        displace_links(worksheet, |r, c| {
+            if r == row {
+                Some((target_row, c))
+            } else if delta > 0 && r > row && r <= target_row {
+                Some((r - 1, c))
+            } else if delta < 0 && r >= target_row && r < row {
+                Some((r + 1, c))
+            } else {
+                Some((r, c))
+            }
+        });
 
         let disp = DisplaceData::RowMove { sheet, row, delta };
         self.displace_formulas(&disp, CellsMoved::None)?;
