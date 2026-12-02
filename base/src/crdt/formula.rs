@@ -459,95 +459,105 @@ fn render_payload(
             let rows_pinned = matches!(l.row, Part::Pinned(_)) && matches!(r.row, Part::Pinned(_));
             let columns_pinned =
                 matches!(l.column, Part::Pinned(_)) && matches!(r.column, Part::Pinned(_));
+            // Each axis resolves on its own: the two ends in display order
+            // (the engine normalizes crossed ranges per axis, moving the
+            // absolute flag together with its coordinate: $D$5:B9 → B$5:$D9),
+            // shrunk past any deleted end. A range with nothing left on one
+            // of its axes is gone.
+            let columns = range_span(sheet, Axis2::Columns, &l.column, &r.column, resolver);
+            let rows = range_span(sheet, Axis2::Rows, &l.row, &r.row, resolver);
+            let (Some((c1, c2)), Some((r1, r2))) = (columns, rows) else {
+                return Ok("#REF!".to_string());
+            };
+            // Pinned axes render in the engine's short form: `D:D` for full
+            // columns (row parts omitted), `5:9` for full rows.
             if rows_pinned && !columns_pinned {
-                let left = part_index(sheet, Axis2::Columns, &l.column, resolver);
-                let right = part_index(sheet, Axis2::Columns, &r.column, resolver);
-                let (left, right) = normalize_pair(left, right);
-                let left_text = axis_text(Axis2::Columns, left)?;
-                let right_text = axis_text(Axis2::Columns, right)?;
+                let left_text = axis_text(Axis2::Columns, c1)?;
+                let right_text = axis_text(Axis2::Columns, c2)?;
                 return Ok(format!("{prefix}{left_text}:{right_text}"));
             }
             if columns_pinned && !rows_pinned {
-                let left = part_index(sheet, Axis2::Rows, &l.row, resolver);
-                let right = part_index(sheet, Axis2::Rows, &r.row, resolver);
-                let (left, right) = normalize_pair(left, right);
-                let left_text = axis_text(Axis2::Rows, left)?;
-                let right_text = axis_text(Axis2::Rows, right)?;
+                let left_text = axis_text(Axis2::Rows, r1)?;
+                let right_text = axis_text(Axis2::Rows, r2)?;
                 return Ok(format!("{prefix}{left_text}:{right_text}"));
             }
-            // Resolve all four parts; when both endpoints are alive the
-            // engine normalizes crossed ranges per axis, moving the absolute
-            // flag together with its coordinate ($D$5:B9 → B$5:$D9). A dead
-            // endpoint renders as #REF! with no normalization.
-            let lc = part_index(sheet, Axis2::Columns, &l.column, resolver);
-            let lr = part_index(sheet, Axis2::Rows, &l.row, resolver);
-            let rc = part_index(sheet, Axis2::Columns, &r.column, resolver);
-            let rr = part_index(sheet, Axis2::Rows, &r.row, resolver);
-            match (lc, lr, rc, rr) {
-                (Some(c1), Some(r1), Some(c2), Some(r2)) => {
-                    let (c1, c2) = if c1.0 > c2.0 { (c2, c1) } else { (c1, c2) };
-                    let (r1, r2) = if r1.0 > r2.0 { (r2, r1) } else { (r1, r2) };
-                    Ok(format!(
-                        "{}{}:{}",
-                        prefix,
-                        cell_text(c1.0, r1.0, c1.1, r1.1)?,
-                        cell_text(c2.0, r2.0, c2.1, r2.1)?
-                    ))
-                }
-                _ => Ok(format!(
-                    "{}{}:{}",
-                    prefix,
-                    endpoint_fragment(lc, lr)?,
-                    endpoint_fragment(rc, rr)?
-                )),
-            }
+            Ok(format!(
+                "{}{}:{}",
+                prefix,
+                cell_text(c1.0, r1.0, c1.1, r1.1)?,
+                cell_text(c2.0, r2.0, c2.1, r2.1)?
+            ))
         }
     }
 }
 
-/// A dead row or column makes an endpoint `#REF!` — matching the engine's
-/// own displacement semantics (`displace_cells`): deleting an endpoint
-/// row/column turns *that endpoint* into `#REF!` (`=SUM(A1:#REF!)`), it does
-/// not clamp the range as Excel does. Interior deletions shrink the range
-/// automatically here, because endpoints keep their ids and only their
-/// rendered indices change.
-fn endpoint_fragment(
-    column: Option<(u32, bool)>,
-    row: Option<(u32, bool)>,
-) -> Result<String, String> {
-    match (column, row) {
-        (Some(c), Some(r)) => cell_text(c.0, r.0, c.1, r.1),
-        _ => Ok("#REF!".to_string()),
+/// The two ends of a range along one axis, in display order, or `None` when
+/// nothing is left of it.
+///
+/// Deleting the first or last rows (or columns) of a range shrinks it to what
+/// is left, as the engine does (`shrink_range`): a deleted low end moves to
+/// the first line after it, a deleted high end to the last line before it.
+/// Only a range whose lines are all deleted is gone.
+///
+/// This is the state-based reading of the engine's *stateful* shrink, and the
+/// two drift apart once lines are inserted next to a deleted end, so a range
+/// with a deleted end is re-encoded from the model (see [`needs_reencode`]).
+fn range_span(
+    sheet: EntityId,
+    axis: Axis2,
+    left: &Part,
+    right: &Part,
+    resolver: &impl RefResolver,
+) -> Option<(IndexedPart, IndexedPart)> {
+    // `(index, live, absolute)`: the display index of a live part, the rank
+    // of a deleted one (the index of the first line after it).
+    let resolve = |part: &Part| -> Option<(u32, bool, bool)> {
+        match part {
+            Part::Pinned(index) => Some((*index, true, false)),
+            Part::Id { id, absolute } => {
+                let resolved = match axis {
+                    Axis2::Rows => resolver.resolve_row(sheet, *id),
+                    Axis2::Columns => resolver.resolve_column(sheet, *id),
+                };
+                match resolved {
+                    ResolvedIndex::Visible(index) | ResolvedIndex::Overflow(index) => {
+                        Some((index, true, *absolute))
+                    }
+                    ResolvedIndex::Gone { rank } => Some((rank, false, *absolute)),
+                    ResolvedIndex::Unknown => None,
+                }
+            }
+        }
+    };
+    let (l, r) = (resolve(left)?, resolve(right)?);
+    // A deleted part sits before the live line that has its rank.
+    let (low, high) = if (l.0, l.1) <= (r.0, r.1) {
+        (l, r)
+    } else {
+        (r, l)
+    };
+    let low_index = low.0;
+    let high_index = if high.1 {
+        high.0
+    } else {
+        high.0.checked_sub(1)?
+    };
+    if low_index > high_index {
+        return None;
     }
-}
-
-/// Engine range normalization: a live crossed pair swaps (the absolute flag
-/// travels with its coordinate); dead endpoints stay put.
-fn normalize_pair(
-    left: Option<IndexedPart>,
-    right: Option<IndexedPart>,
-) -> (Option<IndexedPart>, Option<IndexedPart>) {
-    match (left, right) {
-        (Some(l), Some(r)) if l.0 > r.0 => (Some(r), Some(l)),
-        other => other,
-    }
+    Some(((low_index, low.2), (high_index, high.2)))
 }
 
 /// Renders one side of a pinned-axis (full) range: a column name or a row
-/// number, `#REF!` when dead.
-fn axis_text(axis: Axis2, part: Option<(u32, bool)>) -> Result<String, String> {
-    match part {
-        None => Ok("#REF!".to_string()),
-        Some((index, absolute)) => {
-            let dollar = if absolute { "$" } else { "" };
-            match axis {
-                Axis2::Rows => Ok(format!("{dollar}{index}")),
-                Axis2::Columns => {
-                    let name = number_to_column(index as i32)
-                        .ok_or_else(|| "column out of range".to_string())?;
-                    Ok(format!("{dollar}{name}"))
-                }
-            }
+/// number.
+fn axis_text(axis: Axis2, (index, absolute): IndexedPart) -> Result<String, String> {
+    let dollar = if absolute { "$" } else { "" };
+    match axis {
+        Axis2::Rows => Ok(format!("{dollar}{index}")),
+        Axis2::Columns => {
+            let name =
+                number_to_column(index as i32).ok_or_else(|| "column out of range".to_string())?;
+            Ok(format!("{dollar}{name}"))
         }
     }
 }
@@ -645,7 +655,13 @@ fn parse_part(part: &str) -> Result<Part, String> {
 /// * **crossed range** — the engine physically swaps a normalized range's
 ///   endpoints inside its parsed node, while the codec only swaps at render
 ///   time; re-encoding realigns the stored endpoint assignment so a later
-///   deletion kills the same *positional* endpoint on every replica.
+///   deletion shrinks the same *positional* endpoint on every replica;
+/// * **shrunk range** — a range with a deleted end: the engine moves that end
+///   to the neighbouring line for good, while the id token keeps pointing at
+///   the deleted line, and the two readings differ once a line is inserted
+///   next to it. (A deleted *single* reference is left alone: it is `#REF!`
+///   for the engine and for the codec alike, and its token heals if the line
+///   comes back.)
 pub(crate) fn needs_reencode(
     id_form: &str,
     own_sheet: EntityId,
@@ -707,10 +723,14 @@ pub(crate) fn needs_reencode(
                     part_index(sheet, axis, l, resolver),
                     part_index(sheet, axis, r, resolver),
                 );
-                if let (Some(li), Some(ri)) = (li, ri) {
-                    if li.0 > ri.0 {
-                        return true;
+                match (li, ri) {
+                    (Some(li), Some(ri)) => {
+                        if li.0 > ri.0 {
+                            return true;
+                        }
                     }
+                    // An end of the range is deleted.
+                    _ => return true,
                 }
             }
         }
@@ -921,13 +941,14 @@ mod tests {
 
     #[test]
     fn range_endpoint_deletion_matches_engine_semantics() {
-        // The engine's displace_cells turns a deleted *endpoint* into #REF!
-        // (=SUM(A1:#REF!)) and shrinks ranges only on interior deletions; the
-        // codec must render identically so both replicas agree.
+        // The engine shrinks a range whose first or last rows are deleted to
+        // what is left (`shrink_range`); the codec must render identically
+        // so both replicas agree.
         let mut resolver = TestResolver::pristine();
         let encoded = encode_formula("=SUM(A2:A6)", S0, &resolver).unwrap();
 
-        // Deleting the top endpoint kills that endpoint only.
+        // Deleting the top row moves that end to the next row, which is now
+        // row 2.
         resolver
             .rows
             .get_mut(&S0)
@@ -935,10 +956,12 @@ mod tests {
             .remove(EntityId::Original(2));
         assert_eq!(
             render_formula(&encoded, S0, &resolver).unwrap(),
-            "=SUM(#REF!:A5)"
+            "=SUM(A2:A5)"
         );
+        // A range with a deleted end is re-encoded from the model.
+        assert!(needs_reencode(&encoded, S0, &resolver));
 
-        // Deleting the bottom endpoint too kills the whole range.
+        // Deleting the bottom row too moves that end to the row before it.
         resolver
             .rows
             .get_mut(&S0)
@@ -946,7 +969,7 @@ mod tests {
             .remove(EntityId::Original(6));
         assert_eq!(
             render_formula(&encoded, S0, &resolver).unwrap(),
-            "=SUM(#REF!:#REF!)"
+            "=SUM(A2:A4)"
         );
 
         // An interior deletion shrinks the span but keeps the endpoints.
@@ -961,20 +984,49 @@ mod tests {
             render_formula(&encoded2, S0, &resolver2).unwrap(),
             "=SUM(A2:A5)"
         );
+        assert!(!needs_reencode(&encoded2, S0, &resolver2));
     }
 
     #[test]
-    fn single_cell_range_deletion_renders_dead_range() {
+    fn range_deleted_entirely_renders_ref_error() {
         let mut resolver = TestResolver::pristine();
-        let encoded = encode_formula("=SUM(B3:B3)", S0, &resolver).unwrap();
+        let single = encode_formula("=SUM(B3:B3)", S0, &resolver).unwrap();
+        let several = encode_formula("=SUM('My Sheet'!B3:C4)", S0, &resolver).unwrap();
+        let columns = encode_formula("=SUM(D:E)", S0, &resolver).unwrap();
         resolver
             .rows
             .get_mut(&S0)
             .unwrap()
             .remove(EntityId::Original(3));
         assert_eq!(
-            render_formula(&encoded, S0, &resolver).unwrap(),
-            "=SUM(#REF!:#REF!)"
+            render_formula(&single, S0, &resolver).unwrap(),
+            "=SUM(#REF!)"
+        );
+        // Rows of another sheet, and full columns, are not affected.
+        assert_eq!(
+            render_formula(&several, S0, &resolver).unwrap(),
+            "=SUM('My Sheet'!B3:C4)"
+        );
+        assert_eq!(
+            render_formula(&columns, S0, &resolver).unwrap(),
+            "=SUM(D:E)"
+        );
+
+        // Full columns shrink with their columns and go with the last one.
+        let columns_order = resolver.cols.get_mut(&S0).unwrap();
+        columns_order.remove(EntityId::Original(4));
+        assert_eq!(
+            render_formula(&columns, S0, &resolver).unwrap(),
+            "=SUM(D:D)"
+        );
+        resolver
+            .cols
+            .get_mut(&S0)
+            .unwrap()
+            .remove(EntityId::Original(5));
+        assert_eq!(
+            render_formula(&columns, S0, &resolver).unwrap(),
+            "=SUM(#REF!)"
         );
     }
 

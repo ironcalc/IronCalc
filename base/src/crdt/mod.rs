@@ -17,5 +17,7 @@ mod sync;
 
 pub use ids::EntityId;
 pub use materialize::materialize_doc_update;
+#[cfg(test)]
+pub(crate) use session::settle_function_case;
 pub use session::CollabSession;
 pub use sync::{FrameOutcome, SyncPeer};

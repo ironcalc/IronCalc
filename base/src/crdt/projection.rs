@@ -12,6 +12,8 @@
 //! |-------------|----------------------------|--------------------------------|
 //! | `meta`      | `wb.name` / `.locale` / `.tz` | workbook LWW registers      |
 //! |             | `wb.theme`                 | bitcode of `Theme`             |
+//! |             | `wb.ds`                    | date system (string)           |
+//! |             | `wb.focus`                 | `<sid>!<row>,<column>`         |
 //! |             | `s.<sid>.name`             | sheet name (string)            |
 //! |             | `s.<sid>.pos`              | fractional position (string)   |
 //! |             | `s.<sid>.del`              | `true` (tombstone)             |
@@ -26,6 +28,10 @@
 //! | `keep_cols` | `<sid>!<cid>/<client36>`   | op counter (int)               |
 //! | `cf`        | `<sid>!<ruleId>.p`         | fractional position (string)   |
 //! |             | `<sid>!<ruleId>.v`         | bitcode `(range, rule, dxf)`   |
+//! | `names`     | `<scope>\|<name>`          | formula (string)               |
+//! |             | `<scope>\|<name>\|h`       | hidden (present when hidden)   |
+//! |             | `<scope>\|<name>\|c`       | comment (string)               |
+//! | `named_functions` | `<scope>\|<name>`    | bitcode of the definition      |
 //! | `edges`     | `<sid>!v.<cid>:<rid>`      | border item (line left of col) |
 //! |             | `<sid>!h.<cid>:<rid>`      | border item (line top of row)  |
 //!
@@ -53,6 +59,7 @@ pub(crate) const MAP_KEEP_ROWS: &str = "keep_rows";
 pub(crate) const MAP_KEEP_COLS: &str = "keep_cols";
 pub(crate) const MAP_KEEP_SHEETS: &str = "keep_sheets";
 pub(crate) const MAP_NAMES: &str = "names";
+pub(crate) const MAP_NAMED_FUNCTIONS: &str = "named_functions";
 pub(crate) const MAP_STYLES: &str = "styles";
 pub(crate) const MAP_CELL_STYLES: &str = "cell_styles";
 pub(crate) const MAP_NAMED_STYLES: &str = "named_styles";
@@ -78,6 +85,10 @@ pub(crate) struct SchemaMaps {
     pub keep_cols: MapRef,
     pub keep_sheets: MapRef,
     pub names: MapRef,
+    /// Named functions: [`name_key`] (with the internal name) → bitcode of
+    /// `(hidden, description, parameters, body)`, the body in the internal
+    /// (English) form. One LWW register per function.
+    pub named_functions: MapRef,
     /// Content-addressed style pool: fnv1a-128 hash → bitcode bytes.
     pub styles: MapRef,
     /// Per-cell style references: same key as `cells` → pool hash.
@@ -122,6 +133,7 @@ impl SchemaMaps {
             keep_cols: doc.get_or_insert_map(MAP_KEEP_COLS),
             keep_sheets: doc.get_or_insert_map(MAP_KEEP_SHEETS),
             names: doc.get_or_insert_map(MAP_NAMES),
+            named_functions: doc.get_or_insert_map(MAP_NAMED_FUNCTIONS),
             styles: doc.get_or_insert_map(MAP_STYLES),
             cell_styles: doc.get_or_insert_map(MAP_CELL_STYLES),
             named_styles: doc.get_or_insert_map(MAP_NAMED_STYLES),
@@ -193,7 +205,8 @@ pub(crate) fn edge_key(sheet: EntityId, axis: char, column: EntityId, row: Entit
 }
 
 /// Key of a defined name: `<scope>|<name>` where scope is `g` (global) or a
-/// sheet id (`|` cannot appear in a valid defined name).
+/// sheet id (`|` cannot appear in a valid defined name). Its value is the
+/// formula, and the name exists exactly while this register does.
 pub(crate) fn name_key(scope: Option<EntityId>, name: &str) -> String {
     match scope {
         None => format!("g|{name}"),
@@ -201,13 +214,43 @@ pub(crate) fn name_key(scope: Option<EntityId>, name: &str) -> String {
     }
 }
 
-/// Inverse of [`name_key`]; `Ok(None)` scope means global.
-pub(crate) fn parse_name_key(key: &str) -> Option<(Option<EntityId>, &str)> {
-    let (scope, name) = key.split_once('|')?;
+/// The registers of a defined name. Each is an independent last-write-wins
+/// register, so a concurrent edit of the comment and of the formula both
+/// survive.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum NameField {
+    /// The formula (id-form or plain text): the name's existence register.
+    Formula,
+    /// Present (with any value) when the name is hidden.
+    Hidden,
+    /// The comment; absent when empty.
+    Comment,
+}
+
+/// Key of one register of a defined name: [`name_key`] for the formula,
+/// `<name_key>|h` and `<name_key>|c` for the hidden flag and the comment.
+pub(crate) fn name_field_key(scope: Option<EntityId>, name: &str, field: NameField) -> String {
+    let key = name_key(scope, name);
+    match field {
+        NameField::Formula => key,
+        NameField::Hidden => format!("{key}|h"),
+        NameField::Comment => format!("{key}|c"),
+    }
+}
+
+/// Inverse of [`name_field_key`]; a `None` scope means global.
+pub(crate) fn parse_name_key(key: &str) -> Option<(Option<EntityId>, &str, NameField)> {
+    let (scope, rest) = key.split_once('|')?;
+    let (name, field) = match rest.split_once('|') {
+        None => (rest, NameField::Formula),
+        Some((name, "h")) => (name, NameField::Hidden),
+        Some((name, "c")) => (name, NameField::Comment),
+        Some(_) => return None,
+    };
     if scope == "g" {
-        Some((None, name))
+        Some((None, name, field))
     } else {
-        Some((Some(EntityId::decode(scope)?), name))
+        Some((Some(EntityId::decode(scope)?), name, field))
     }
 }
 
@@ -346,12 +389,19 @@ pub(crate) struct Projection {
     pub sheets: BTreeMap<EntityId, SheetProj>,
     /// Sheet ids with at least one keep-set entry (update-wins for sheets).
     pub keep_sheets: HashSet<EntityId>,
-    /// Defined names: [`name_key`] → formula (id-form or plain text).
+    /// Defined names: [`name_field_key`] → register value (the formula, in
+    /// id-form or plain text, the hidden flag or the comment).
     pub names: BTreeMap<String, String>,
+    /// Named functions: [`name_key`] → bitcode of the definition.
+    pub named_functions: BTreeMap<String, Vec<u8>>,
     /// Workbook-level LWW registers.
     pub name: Option<String>,
     pub locale: Option<String>,
     pub timezone: Option<String>,
+    /// The date system, by name.
+    pub date_system: Option<String>,
+    /// The cell focused on open: `<sid>!<row>,<column>`.
+    pub focus: Option<String>,
     /// Bitcode of `Theme`.
     pub theme: Option<Vec<u8>>,
     /// Content-addressed style pool: hash → bitcode of `Style`.
@@ -508,7 +558,7 @@ impl Projection {
             MapKind::Names => {
                 let new = value.as_ref().and_then(as_string);
                 let old = match &new {
-                    Some(formula) => self.names.insert(key.to_string(), formula.clone()),
+                    Some(text) => self.names.insert(key.to_string(), text.clone()),
                     None => self.names.remove(key),
                 };
                 if old != new {
@@ -609,6 +659,18 @@ impl Projection {
                 }
                 if new.is_none() {
                     self.prune_sheet(sheet_id);
+                }
+            }
+            MapKind::NamedFunctions => {
+                let new = value.as_ref().and_then(as_buffer);
+                let old = match &new {
+                    Some(bytes) => self.named_functions.insert(key.to_string(), bytes.clone()),
+                    None => self.named_functions.remove(key),
+                };
+                if old != new {
+                    if let Some(delta) = delta {
+                        delta.names = true;
+                    }
                 }
             }
             MapKind::NamedStyles => {
@@ -790,6 +852,18 @@ impl Projection {
                     self.timezone = new;
                     changed
                 }
+                "ds" => {
+                    let new = value.as_ref().and_then(as_string);
+                    let changed = self.date_system != new;
+                    self.date_system = new;
+                    changed
+                }
+                "focus" => {
+                    let new = value.as_ref().and_then(as_string);
+                    let changed = self.focus != new;
+                    self.focus = new;
+                    changed
+                }
                 "theme" => {
                     let new = value.as_ref().and_then(as_buffer);
                     let changed = self.theme != new;
@@ -913,6 +987,7 @@ pub(crate) enum MapKind {
     KeepCols,
     KeepSheets,
     Names,
+    NamedFunctions,
     Styles,
     CellStyles,
     NamedStyles,
@@ -924,7 +999,7 @@ pub(crate) enum MapKind {
 
 impl SchemaMaps {
     /// Every root map with its kind.
-    pub(crate) fn all(&self) -> [(MapKind, &MapRef); 15] {
+    pub(crate) fn all(&self) -> [(MapKind, &MapRef); 16] {
         [
             (MapKind::Meta, &self.meta),
             (MapKind::Cells, &self.cells),
@@ -934,6 +1009,7 @@ impl SchemaMaps {
             (MapKind::KeepCols, &self.keep_cols),
             (MapKind::KeepSheets, &self.keep_sheets),
             (MapKind::Names, &self.names),
+            (MapKind::NamedFunctions, &self.named_functions),
             (MapKind::Styles, &self.styles),
             (MapKind::CellStyles, &self.cell_styles),
             (MapKind::NamedStyles, &self.named_styles),
@@ -954,6 +1030,7 @@ impl SchemaMaps {
             MapKind::KeepCols => &self.keep_cols,
             MapKind::KeepSheets => &self.keep_sheets,
             MapKind::Names => &self.names,
+            MapKind::NamedFunctions => &self.named_functions,
             MapKind::Styles => &self.styles,
             MapKind::CellStyles => &self.cell_styles,
             MapKind::NamedStyles => &self.named_styles,
@@ -999,9 +1076,11 @@ pub(crate) struct SheetDelta {
 #[derive(Debug, Default)]
 pub(crate) struct Delta {
     pub sheets: BTreeMap<EntityId, SheetDelta>,
+    /// Some defined-name or named-function register changed.
     pub names: bool,
     pub named_styles: bool,
-    /// Workbook-level registers (name, locale, timezone, theme).
+    /// Workbook-level registers (name, locale, timezone, theme, date system,
+    /// focus on open).
     pub workbook: bool,
     pub keep_sheets: bool,
     pub styles: bool,

@@ -7,10 +7,10 @@
 //! including evaluation results, which are never shipped.
 
 use crate::cf_types::{CfRule, CfRuleInput, ValueOperator};
-use crate::crdt::CollabSession;
+use crate::crdt::{settle_function_case, CollabSession};
 use crate::test::util::new_empty_model;
-use crate::types::{Color, Dxf, DxfFont, Link};
-use crate::UserModel;
+use crate::types::{Color, DateSystem, Dxf, DxfFont, Link, NamedFunctionParameter};
+use crate::{DefinedNameEntry, NamedFunctionEntry, UserModel};
 
 struct Replica {
     um: UserModel<'static>,
@@ -86,9 +86,24 @@ fn assert_models_converged(a: &UserModel, b: &UserModel) {
     // differ per replica; compare as sets.
     let mut names_a = a.um.get_defined_name_list();
     let mut names_b = b.um.get_defined_name_list();
-    names_a.sort();
-    names_b.sort();
+    names_a.sort_by(|x, y| (x.scope, &x.name).cmp(&(y.scope, &y.name)));
+    names_b.sort_by(|x, y| (x.scope, &x.name).cmp(&(y.scope, &y.name)));
     assert_eq!(names_a, names_b, "defined names differ");
+    let mut functions_a = a.um.get_named_function_list();
+    let mut functions_b = b.um.get_named_function_list();
+    functions_a.sort_by(|x, y| (x.scope, &x.name).cmp(&(y.scope, &y.name)));
+    functions_b.sort_by(|x, y| (x.scope, &x.name).cmp(&(y.scope, &y.name)));
+    assert_eq!(functions_a, functions_b, "named functions differ");
+    assert_eq!(
+        a.um.get_date_system(),
+        b.um.get_date_system(),
+        "date system differs"
+    );
+    assert_eq!(
+        a.um.get_focus_on_open(),
+        b.um.get_focus_on_open(),
+        "focus on open differs"
+    );
     assert_eq!(a.um.get_theme(), b.um.get_theme(), "workbook theme differs");
     let mut styles_a = a.um.get_named_style_list();
     let mut styles_b = b.um.get_named_style_list();
@@ -125,8 +140,13 @@ fn assert_models_converged(a: &UserModel, b: &UserModel) {
         );
         for row in 1..=WINDOW_ROWS {
             for column in 1..=WINDOW_COLUMNS {
+                // The case the engine shows a call to a function that does
+                // not exist in means nothing and is not replicated (see
+                // `settle_function_case`).
                 let content_a = a.um.get_cell_content(sheet, row, column).unwrap();
+                let content_a = settle_function_case(a.um, sheet, &content_a);
                 let content_b = b.um.get_cell_content(sheet, row, column).unwrap();
+                let content_b = settle_function_case(b.um, sheet, &content_b);
                 assert_eq!(
                     content_a, content_b,
                     "content differs at sheet {sheet} R{row}C{column}"
@@ -695,7 +715,7 @@ fn randomized_convergence_fuzz() {
 #[cfg(not(target_arch = "wasm32"))]
 fn fuzz_round(seed: u64) {
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     let mut rng = StdRng::seed_from_u64(seed);
     let mut a = replica(1);
@@ -705,18 +725,18 @@ fn fuzz_round(seed: u64) {
     let trace = std::env::var("CRDT_FUZZ_TRACE").is_ok();
     for step in 0..120 {
         {
-            let on_a = rng.gen_bool(0.5);
+            let on_a = rng.random_bool(0.5);
             let who = if on_a { "A" } else { "B" };
             let replica = if on_a { &mut a } else { &mut b };
-            let row = rng.gen_range(1..=25);
-            let column = rng.gen_range(1..=8);
-            match rng.gen_range(0..25) {
+            let row = rng.random_range(1..=25);
+            let column = rng.random_range(1..=8);
+            match rng.random_range(0..28) {
                 0..=3 => {
                     // Now and then an URL: the engine auto-links those.
-                    let value = if rng.gen_ratio(1, 8) {
-                        format!("https://f{}.example", rng.gen::<u8>())
+                    let value = if rng.random_ratio(1, 8) {
+                        format!("https://f{}.example", rng.random::<u8>())
                     } else {
-                        format!("v{}", rng.gen::<u16>())
+                        format!("v{}", rng.random::<u16>())
                     };
                     if trace {
                         eprintln!("{step}: {who} set R{row}C{column} = {value}");
@@ -725,16 +745,17 @@ fn fuzz_round(seed: u64) {
                     let _ = replica.um.set_user_input(0, row, column, &value);
                 }
                 4 => {
-                    let target = rng.gen_range(1..=25);
-                    let formula = match rng.gen_range(0..5) {
+                    let target = rng.random_range(1..=25);
+                    let formula = match rng.random_range(0..6) {
+                        5 => format!("=FUZZFN{}(A{target})", rng.random_range(1..=2)),
                         0 => format!("=A{target}*2"),
-                        1 => format!("=$A${target}+B{}", rng.gen_range(1..=25)),
+                        1 => format!("=$A${target}+B{}", rng.random_range(1..=25)),
                         2 => {
-                            let hi = target + rng.gen_range(0..=5);
+                            let hi = target + rng.random_range(0..=5);
                             format!("=SUM(A{target}:B{hi})")
                         }
                         3 => "=SUM(D:D)".to_string(),
-                        _ => format!("=FUZZNAME{}+1", rng.gen_range(1..=2)),
+                        _ => format!("=FUZZNAME{}+1", rng.random_range(1..=2)),
                     };
                     if trace {
                         eprintln!("{step}: {who} set R{row}C{column} = {formula}");
@@ -742,7 +763,7 @@ fn fuzz_round(seed: u64) {
                     let _ = replica.um.set_user_input(0, row, column, &formula);
                 }
                 5 => {
-                    let count = rng.gen_range(1..=2);
+                    let count = rng.random_range(1..=2);
                     if trace {
                         eprintln!("{step}: {who} insert_rows at {row} x{count}");
                     }
@@ -755,7 +776,7 @@ fn fuzz_round(seed: u64) {
                     replica.um.delete_rows(0, row, 1).unwrap();
                 }
                 7 => {
-                    let height = rng.gen_range(20..60) as f64;
+                    let height = rng.random_range(20..60) as f64;
                     if trace {
                         eprintln!("{step}: {who} row {row} height {height}");
                     }
@@ -768,7 +789,7 @@ fn fuzz_round(seed: u64) {
                     replica.um.insert_columns(0, column, 1).unwrap();
                 }
                 9 => {
-                    let n = rng.gen_range(1..=2);
+                    let n = rng.random_range(1..=2);
                     let name = format!("FUZZNAME{n}");
                     let formula = format!("Sheet1!$A${row}");
                     if trace {
@@ -776,12 +797,15 @@ fn fuzz_round(seed: u64) {
                     }
                     // Errors (already exists) are fine; names are also
                     // exercised via update/delete below.
-                    let _ = replica.um.new_defined_name(&name, None, &formula);
+                    let entry = DefinedNameEntry::new(&name, &formula)
+                        .hidden(rng.random_bool(0.2))
+                        .comment(&format!("c{}", rng.random_range(0..3)));
+                    let _ = replica.um.new_defined_name(entry);
                 }
                 10 => {
-                    let n = rng.gen_range(1..=2);
+                    let n = rng.random_range(1..=2);
                     let name = format!("FUZZNAME{n}");
-                    if rng.gen_bool(0.5) {
+                    if rng.random_bool(0.5) {
                         if trace {
                             eprintln!("{step}: {who} delete name {name}");
                         }
@@ -791,17 +815,18 @@ fn fuzz_round(seed: u64) {
                         if trace {
                             eprintln!("{step}: {who} update name {name} = {formula}");
                         }
-                        let _ = replica
-                            .um
-                            .update_defined_name(&name, None, &name, None, &formula);
+                        let entry = DefinedNameEntry::new(&name, &formula)
+                            .hidden(rng.random_bool(0.2))
+                            .comment(&format!("c{}", rng.random_range(0..3)));
+                        let _ = replica.um.update_defined_name(&name, None, entry);
                     }
                 }
                 11 => {
-                    let count = rng.gen_range(1..=2);
-                    let delta = if rng.gen_bool(0.5) {
-                        rng.gen_range(1..=5)
+                    let count = rng.random_range(1..=2);
+                    let delta = if rng.random_bool(0.5) {
+                        rng.random_range(1..=5)
                     } else {
-                        -rng.gen_range(1..=5)
+                        -rng.random_range(1..=5)
                     };
                     if trace {
                         eprintln!("{step}: {who} move_rows {row} x{count} by {delta}");
@@ -819,7 +844,7 @@ fn fuzz_round(seed: u64) {
                     // Never sheet 0: the fuzz cells and names live there.
                     let count = replica.um.model.workbook.worksheets.len() as u32;
                     if count > 1 {
-                        let index = rng.gen_range(1..count);
+                        let index = rng.random_range(1..count);
                         if trace {
                             eprintln!("{step}: {who} delete_sheet {index}");
                         }
@@ -829,8 +854,8 @@ fn fuzz_round(seed: u64) {
                 14 => {
                     let count = replica.um.model.workbook.worksheets.len() as u32;
                     if count > 1 {
-                        let index = rng.gen_range(1..count);
-                        let name = format!("R{}", rng.gen_range(1..=3));
+                        let index = rng.random_range(1..count);
+                        let name = format!("R{}", rng.random_range(1..=3));
                         if trace {
                             eprintln!("{step}: {who} rename sheet {index} -> {name}");
                         }
@@ -839,13 +864,13 @@ fn fuzz_round(seed: u64) {
                 }
                 15 => {
                     use crate::expressions::types::Area;
-                    let value = if rng.gen_bool(0.7) { "true" } else { "" };
+                    let value = if rng.random_bool(0.7) { "true" } else { "" };
                     let area = Area {
                         sheet: 0,
                         row,
                         column,
-                        width: rng.gen_range(1..=2),
-                        height: rng.gen_range(1..=2),
+                        width: rng.random_range(1..=2),
+                        height: rng.random_range(1..=2),
                     };
                     if trace {
                         eprintln!("{step}: {who} style R{row}C{column} font.b={value}");
@@ -853,14 +878,14 @@ fn fuzz_round(seed: u64) {
                     let _ = replica.um.update_range_style(&area, "font.b", value);
                 }
                 16 => {
-                    let hi = row + rng.gen_range(0..=5);
+                    let hi = row + rng.random_range(0..=5);
                     let range = format!("A{row}:C{hi}");
-                    let rule = match rng.gen_range(0..3) {
-                        0 => cell_is_gt(&format!("A{}", rng.gen_range(1..=25))),
+                    let rule = match rng.random_range(0..3) {
+                        0 => cell_is_gt(&format!("A{}", rng.random_range(1..=25))),
                         1 => CfRuleInput::Formula {
-                            formula: format!("=$A${}>0", rng.gen_range(1..=25)),
+                            formula: format!("=$A${}>0", rng.random_range(1..=25)),
                             format: bold_dxf(),
-                            stop_if_true: rng.gen_bool(0.3),
+                            stop_if_true: rng.random_bool(0.3),
                         },
                         _ => CfRuleInput::DataBar {
                             min: None,
@@ -886,8 +911,8 @@ fn fuzz_round(seed: u64) {
                         .conditional_formatting
                         .len();
                     if count > 0 {
-                        let index = rng.gen_range(0..count) as u32;
-                        match rng.gen_range(0..4) {
+                        let index = rng.random_range(0..count) as u32;
+                        match rng.random_range(0..4) {
                             0 => {
                                 if trace {
                                     eprintln!("{step}: {who} delete cf {index}");
@@ -924,11 +949,11 @@ fn fuzz_round(seed: u64) {
                 18 => {
                     use crate::expressions::types::Area;
                     let kinds = ["All", "Outer", "Inner", "Top", "Left", "CenterH", "None"];
-                    let kind = kinds[rng.gen_range(0..kinds.len())];
+                    let kind = kinds[rng.random_range(0..kinds.len())];
                     let styles = ["thin", "medium", "thick"];
-                    let border_style = styles[rng.gen_range(0..styles.len())];
-                    let height = rng.gen_range(1..=3);
-                    let width = rng.gen_range(1..=3);
+                    let border_style = styles[rng.random_range(0..styles.len())];
+                    let height = rng.random_range(1..=3);
+                    let width = rng.random_range(1..=3);
                     if trace {
                         eprintln!(
                             "{step}: {who} border {kind} {border_style} R{row}C{column} {height}x{width}"
@@ -947,8 +972,8 @@ fn fuzz_round(seed: u64) {
                 }
                 19 => {
                     let mut theme = replica.um.get_theme();
-                    theme.name = format!("Fuzz{}", rng.gen_range(1..=3));
-                    theme.accent1 = format!("#{:06X}", rng.gen::<u32>() & 0xFF_FFFF);
+                    theme.name = format!("Fuzz{}", rng.random_range(1..=3));
+                    theme.accent1 = format!("#{:06X}", rng.random::<u32>() & 0xFF_FFFF);
                     if trace {
                         eprintln!("{step}: {who} set theme {} {}", theme.name, theme.accent1);
                     }
@@ -959,8 +984,8 @@ fn fuzz_round(seed: u64) {
                     // there.
                     let count = replica.um.model.workbook.worksheets.len() as u32;
                     if count > 2 {
-                        let from = rng.gen_range(1..count);
-                        let to = rng.gen_range(1..count);
+                        let from = rng.random_range(1..count);
+                        let to = rng.random_range(1..count);
                         let result = replica.um.move_sheet(from, to);
                         if trace {
                             eprintln!("{step}: {who} move_sheet {from} -> {to} => {result:?}");
@@ -968,12 +993,12 @@ fn fuzz_round(seed: u64) {
                     }
                 }
                 21 => {
-                    if rng.gen_bool(0.7) {
+                    if rng.random_bool(0.7) {
                         let link = Link::External {
-                            target: format!("https://l{}.example", rng.gen::<u8>()),
+                            target: format!("https://l{}.example", rng.random::<u8>()),
                             tooltip: None,
                         };
-                        let label = if rng.gen_bool(0.3) {
+                        let label = if rng.random_bool(0.3) {
                             Some("link")
                         } else {
                             None
@@ -991,10 +1016,10 @@ fn fuzz_round(seed: u64) {
                 }
                 22 => {
                     use crate::expressions::types::Area;
-                    let (width, height) = match rng.gen_range(0..3) {
-                        0 => (rng.gen_range(2..=3), 1),
-                        1 => (1, rng.gen_range(2..=3)),
-                        _ => (rng.gen_range(2..=3), rng.gen_range(2..=3)),
+                    let (width, height) = match rng.random_range(0..3) {
+                        0 => (rng.random_range(2..=3), 1),
+                        1 => (1, rng.random_range(2..=3)),
+                        _ => (rng.random_range(2..=3), rng.random_range(2..=3)),
                     };
                     if trace {
                         eprintln!("{step}: {who} merge R{row}C{column} {height}x{width}");
@@ -1022,6 +1047,56 @@ fn fuzz_round(seed: u64) {
                         height: 1,
                     });
                 }
+                24 => {
+                    // Named functions: create, replace or delete. The body
+                    // holds a reference, which structural edits displace.
+                    let name = format!("FUZZFN{}", rng.random_range(1..=2));
+                    let entry = NamedFunctionEntry::new(&name, &format!("x+Sheet1!$A${row}"))
+                        .parameters(vec![NamedFunctionParameter::new("x")])
+                        .hidden(rng.random_bool(0.2));
+                    match rng.random_range(0..3) {
+                        0 => {
+                            if trace {
+                                eprintln!("{step}: {who} delete function {name}");
+                            }
+                            let _ = replica.um.delete_named_function(&name, None);
+                        }
+                        1 => {
+                            if trace {
+                                eprintln!("{step}: {who} update function {name} (row {row})");
+                            }
+                            let _ = replica.um.update_named_function(&name, None, entry);
+                        }
+                        _ => {
+                            if trace {
+                                eprintln!("{step}: {who} define function {name} (row {row})");
+                            }
+                            let _ = replica.um.new_named_function(entry);
+                        }
+                    }
+                }
+                25 => {
+                    let date_system = match rng.random_range(0..3) {
+                        0 => DateSystem::IronCalc,
+                        1 => DateSystem::Excel1900,
+                        _ => DateSystem::Excel1904,
+                    };
+                    if trace {
+                        eprintln!("{step}: {who} date system {date_system:?}");
+                    }
+                    replica.um.set_date_system(date_system);
+                }
+                26 => {
+                    let focus = if rng.random_bool(0.3) {
+                        None
+                    } else {
+                        Some((0, row, column))
+                    };
+                    if trace {
+                        eprintln!("{step}: {who} focus on open {focus:?}");
+                    }
+                    let _ = replica.um.set_focus_on_open(focus);
+                }
                 _ => {
                     if trace {
                         eprintln!("{step}: {who} undo");
@@ -1030,7 +1105,7 @@ fn fuzz_round(seed: u64) {
                 }
             }
         }
-        if rng.gen_ratio(1, 6) {
+        if rng.random_ratio(1, 6) {
             if trace {
                 eprintln!("{step}: sync");
             }
@@ -1105,15 +1180,83 @@ fn range_grows_and_clamps_under_concurrent_structural_edits() {
     );
     assert_eq!(a.um.get_formatted_cell_value(0, 7, 2), Ok("45".to_string()));
 
-    // Deleting the range's last row kills that endpoint (engine semantics:
-    // =SUM(A1:#REF!), not Excel's clamping) — identically on both replicas.
+    // Deleting the range's last row shrinks it to what is left, identically
+    // on both replicas.
     a.um.delete_rows(0, 5, 1).unwrap();
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     assert_eq!(
         b.um.get_cell_content(0, 6, 2),
-        Ok("=SUM(A1:#REF!)".to_string())
+        Ok("=SUM(A1:A4)".to_string())
     );
+
+    // A row inserted where the deleted one was does not grow the range back.
+    b.um.insert_rows(0, 5, 1).unwrap();
+    b.um.set_user_input(0, 5, 1, "1000").unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(
+        a.um.get_cell_content(0, 7, 2),
+        Ok("=SUM(A1:A4)".to_string())
+    );
+}
+
+#[test]
+fn undo_of_deletion_restores_shrunk_ranges() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_sheet().unwrap();
+    for row in 1..=6 {
+        a.um.set_user_input(0, row, 1, "10").unwrap();
+    }
+    a.um.set_user_input(0, 1, 3, "=SUM(A2:A6)").unwrap();
+    a.um.set_user_input(0, 2, 3, "=SUM(A6:A6)").unwrap();
+    a.um.set_user_input(1, 1, 1, "=SUM(Sheet1!A1:A6)").unwrap();
+    sync(&mut a, &mut b);
+
+    a.um.delete_rows(0, 6, 1).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(
+        b.um.get_cell_content(0, 1, 3),
+        Ok("=SUM(A2:A5)".to_string())
+    );
+    assert_eq!(
+        b.um.get_cell_content(0, 2, 3),
+        Ok("=SUM(#REF!)".to_string())
+    );
+    assert_eq!(
+        b.um.get_cell_content(1, 1, 1),
+        Ok("=SUM(Sheet1!A1:A5)".to_string())
+    );
+
+    // Meanwhile B rewrites one of the shrunk formulas: it is B's now.
+    b.um.set_user_input(0, 2, 3, "=A1+1").unwrap();
+    sync(&mut a, &mut b);
+
+    a.um.undo().unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    a.session.assert_model_matches_shadow(&a.um, "replica A");
+    b.session.assert_model_matches_shadow(&b.um, "replica B");
+    for replica in [&a, &b] {
+        assert_eq!(
+            replica.um.get_cell_content(0, 1, 3),
+            Ok("=SUM(A2:A6)".to_string())
+        );
+        assert_eq!(
+            replica.um.get_cell_content(0, 2, 3),
+            Ok("=A1+1".to_string())
+        );
+        assert_eq!(
+            replica.um.get_cell_content(1, 1, 1),
+            Ok("=SUM(Sheet1!A1:A6)".to_string())
+        );
+        assert_eq!(
+            replica.um.get_formatted_cell_value(1, 1, 1),
+            Ok("60".to_string())
+        );
+    }
 }
 
 #[test]
@@ -2132,7 +2275,7 @@ fn defined_name_syncs_and_reevaluates() {
     let mut a = replica(1);
     let mut b = replica(2);
     a.um.set_user_input(0, 1, 1, "21").unwrap();
-    a.um.new_defined_name("DOUBLE_ME", None, "Sheet1!$A$1")
+    a.um.new_defined_name(DefinedNameEntry::new("DOUBLE_ME", "Sheet1!$A$1"))
         .unwrap();
     a.um.set_user_input(0, 2, 2, "=DOUBLE_ME*2").unwrap();
     sync(&mut a, &mut b);
@@ -2140,8 +2283,12 @@ fn defined_name_syncs_and_reevaluates() {
 
     // The other replica points the name somewhere else; everyone re-evaluates.
     b.um.set_user_input(0, 5, 1, "100").unwrap();
-    b.um.update_defined_name("DOUBLE_ME", None, "DOUBLE_ME", None, "Sheet1!$A$5")
-        .unwrap();
+    b.um.update_defined_name(
+        "DOUBLE_ME",
+        None,
+        DefinedNameEntry::new("DOUBLE_ME", "Sheet1!$A$5"),
+    )
+    .unwrap();
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     assert_eq!(
@@ -2155,15 +2302,17 @@ fn concurrent_same_name_creation_is_lww() {
     let mut a = replica(1);
     let mut b = replica(2);
     sync(&mut a, &mut b);
-    a.um.new_defined_name("TOTAL", None, "Sheet1!$A$1").unwrap();
-    b.um.new_defined_name("TOTAL", None, "Sheet1!$B$2").unwrap();
+    a.um.new_defined_name(DefinedNameEntry::new("TOTAL", "Sheet1!$A$1"))
+        .unwrap();
+    b.um.new_defined_name(DefinedNameEntry::new("TOTAL", "Sheet1!$B$2"))
+        .unwrap();
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     let names_a = a.um.get_defined_name_list();
     let names_b = b.um.get_defined_name_list();
     assert_eq!(names_a.len(), 1);
     assert_eq!(names_a, names_b);
-    assert!(names_a[0].2 == "Sheet1!$A$1" || names_a[0].2 == "Sheet1!$B$2");
+    assert!(names_a[0].formula == "Sheet1!$A$1" || names_a[0].formula == "Sheet1!$B$2");
 }
 
 #[test]
@@ -2177,7 +2326,7 @@ fn defined_name_stays_positional_under_structural_edits() {
     let mut a = replica(1);
     let mut b = replica(2);
     a.um.set_user_input(0, 5, 1, "7").unwrap();
-    a.um.new_defined_name("TARGET", None, "Sheet1!$A$5")
+    a.um.new_defined_name(DefinedNameEntry::new("TARGET", "Sheet1!$A$5"))
         .unwrap();
     a.um.set_user_input(0, 1, 3, "=TARGET+1").unwrap();
     sync(&mut a, &mut b);
@@ -2188,8 +2337,8 @@ fn defined_name_stays_positional_under_structural_edits() {
     b.um.insert_rows(0, 2, 1).unwrap();
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
-    assert_eq!(a.um.get_defined_name_list()[0].2, "Sheet1!$A$5");
-    assert_eq!(b.um.get_defined_name_list()[0].2, "Sheet1!$A$5");
+    assert_eq!(a.um.get_defined_name_list()[0].formula, "Sheet1!$A$5");
+    assert_eq!(b.um.get_defined_name_list()[0].formula, "Sheet1!$A$5");
     assert_eq!(a.um.get_formatted_cell_value(0, 1, 3), Ok("1".to_string()));
     assert_eq!(b.um.get_formatted_cell_value(0, 1, 3), Ok("1".to_string()));
 }
@@ -2199,13 +2348,17 @@ fn renaming_defined_name_updates_dependent_formulas() {
     let mut a = replica(1);
     let mut b = replica(2);
     a.um.set_user_input(0, 1, 1, "5").unwrap();
-    a.um.new_defined_name("OLD_NAME", None, "Sheet1!$A$1")
+    a.um.new_defined_name(DefinedNameEntry::new("OLD_NAME", "Sheet1!$A$1"))
         .unwrap();
     a.um.set_user_input(0, 3, 3, "=OLD_NAME*3").unwrap();
     sync(&mut a, &mut b);
 
-    a.um.update_defined_name("OLD_NAME", None, "NEW_NAME", None, "Sheet1!$A$1")
-        .unwrap();
+    a.um.update_defined_name(
+        "OLD_NAME",
+        None,
+        DefinedNameEntry::new("NEW_NAME", "Sheet1!$A$1"),
+    )
+    .unwrap();
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     assert_eq!(
@@ -2216,11 +2369,218 @@ fn renaming_defined_name_updates_dependent_formulas() {
 }
 
 #[test]
+fn defined_name_comment_and_hidden_flag_sync() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_defined_name(
+        DefinedNameEntry::new("RATE", "Sheet1!$A$1")
+            .hidden(true)
+            .comment("The yearly rate"),
+    )
+    .unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    let names = b.um.get_defined_name_list();
+    assert_eq!(names.len(), 1);
+    assert!(names[0].hidden);
+    assert_eq!(names[0].comment, "The yearly rate");
+
+    // Each field is a register of its own: a concurrent edit of the comment
+    // and of the formula both survive.
+    a.um.update_defined_name(
+        "RATE",
+        None,
+        DefinedNameEntry::new("RATE", "Sheet1!$A$1")
+            .hidden(true)
+            .comment("The monthly rate"),
+    )
+    .unwrap();
+    b.um.update_defined_name(
+        "RATE",
+        None,
+        DefinedNameEntry::new("RATE", "Sheet1!$B$7")
+            .hidden(true)
+            .comment("The yearly rate"),
+    )
+    .unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    let names = a.um.get_defined_name_list();
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0].formula, "Sheet1!$B$7");
+    assert_eq!(names[0].comment, "The monthly rate");
+    assert!(names[0].hidden);
+
+    // Back to the defaults: the registers go away.
+    b.um.update_defined_name("RATE", None, DefinedNameEntry::new("RATE", "Sheet1!$B$7"))
+        .unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    let names = a.um.get_defined_name_list();
+    assert!(!names[0].hidden);
+    assert_eq!(names[0].comment, "");
+}
+
+#[test]
+fn named_function_syncs_and_reevaluates() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_named_function(
+        NamedFunctionEntry::new("Margin", "(revenue-cost)/revenue")
+            .description("Profit margin")
+            .parameters(vec![
+                NamedFunctionParameter::new("revenue"),
+                NamedFunctionParameter::new("cost").description("Total cost"),
+            ]),
+    )
+    .unwrap();
+    a.um.set_user_input(0, 1, 1, "=Margin(200, 150)").unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_named_function_list().len(), 1);
+    assert_eq!(
+        b.um.get_formatted_cell_value(0, 1, 1),
+        Ok("0.25".to_string())
+    );
+
+    // The other replica changes the body; everyone re-evaluates.
+    let mut entry = b.um.get_named_function_list()[0].clone();
+    entry.formula = "revenue-cost".to_string();
+    b.um.update_named_function("Margin", None, entry).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(a.um.get_formatted_cell_value(0, 1, 1), Ok("50".to_string()));
+
+    // A rename rewrites the formulas that call it, on both sides.
+    let mut entry = a.um.get_named_function_list()[0].clone();
+    entry.name = "Profit".to_string();
+    a.um.update_named_function("Margin", None, entry).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(
+        b.um.get_cell_content(0, 1, 1),
+        Ok("=Profit(200,150)".to_string())
+    );
+    assert_eq!(b.um.get_formatted_cell_value(0, 1, 1), Ok("50".to_string()));
+
+    // Deleting it and undoing the deletion propagate too.
+    a.um.delete_named_function("Profit", None).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert!(b.um.get_named_function_list().is_empty());
+    a.um.undo().unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_named_function_list().len(), 1);
+    assert_eq!(b.um.get_formatted_cell_value(0, 1, 1), Ok("50".to_string()));
+}
+
+#[test]
+fn concurrent_named_functions_differing_in_case_converge() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_named_function(
+        NamedFunctionEntry::new("Twice", "2*x").parameters(vec![NamedFunctionParameter::new("x")]),
+    )
+    .unwrap();
+    b.um.new_named_function(
+        NamedFunctionEntry::new("TWICE", "x+x").parameters(vec![NamedFunctionParameter::new("x")]),
+    )
+    .unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(a.um.get_named_function_list().len(), 1);
+}
+
+#[test]
+fn sheet_scoped_named_function_follows_its_sheet() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_sheet().unwrap();
+    a.um.new_named_function(
+        NamedFunctionEntry::new("Twice", "2*x")
+            .parameters(vec![NamedFunctionParameter::new("x")])
+            .scope(1),
+    )
+    .unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_named_function_list()[0].scope, Some(1));
+
+    b.um.delete_sheet(1).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert!(a.um.get_named_function_list().is_empty());
+
+    b.um.undo().unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(a.um.get_named_function_list().len(), 1);
+}
+
+#[test]
+fn date_system_syncs_and_reevaluates() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.set_user_input(0, 1, 1, "=YEAR(1)").unwrap();
+    sync(&mut a, &mut b);
+    let before = b.um.get_formatted_cell_value(0, 1, 1);
+
+    a.um.set_date_system(DateSystem::Excel1904);
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_date_system(), DateSystem::Excel1904);
+    assert_eq!(
+        b.um.get_formatted_cell_value(0, 1, 1),
+        Ok("1904".to_string())
+    );
+    assert_ne!(b.um.get_formatted_cell_value(0, 1, 1), before);
+
+    a.um.undo().unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_date_system(), DateSystem::IronCalc);
+}
+
+#[test]
+fn focus_on_open_syncs() {
+    let mut a = replica(1);
+    let mut b = replica(2);
+    a.um.new_sheet().unwrap();
+    sync(&mut a, &mut b);
+
+    a.um.set_focus_on_open(Some((1, 4, 3))).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_focus_on_open(), Some((1, 4, 3)));
+
+    // It names a sheet, not an index: it follows the sheet when it moves...
+    b.um.new_sheet().unwrap();
+    b.um.move_sheet(2, 0).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(a.um.get_focus_on_open(), Some((2, 4, 3)));
+
+    // ...and goes with it.
+    a.um.delete_sheet(2).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(b.um.get_focus_on_open(), None);
+
+    b.um.set_focus_on_open(Some((0, 1, 1))).unwrap();
+    sync(&mut a, &mut b);
+    b.um.set_focus_on_open(None).unwrap();
+    sync(&mut a, &mut b);
+    assert_converged(&a, &b);
+    assert_eq!(a.um.get_focus_on_open(), None);
+}
+
+#[test]
 fn undo_of_defined_name_creation_propagates() {
     let mut a = replica(1);
     let mut b = replica(2);
     sync(&mut a, &mut b);
-    a.um.new_defined_name("EPHEMERAL", None, "Sheet1!$A$1")
+    a.um.new_defined_name(DefinedNameEntry::new("EPHEMERAL", "Sheet1!$A$1"))
         .unwrap();
     sync(&mut a, &mut b);
     assert_eq!(b.um.get_defined_name_list().len(), 1);
@@ -2466,7 +2826,7 @@ fn peer_presence_set_before_connect_travels_in_handshake() {
 #[cfg(not(target_arch = "wasm32"))]
 fn peer_fuzz_round(seed: u64) {
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     let mut rng = StdRng::seed_from_u64(seed);
     let mut a = peer_replica(1);
@@ -2479,17 +2839,17 @@ fn peer_fuzz_round(seed: u64) {
     let mut to_b: VecDeque<Vec<u8>> = VecDeque::new();
     let mut to_a: VecDeque<Vec<u8>> = VecDeque::new();
     for _step in 0..80 {
-        let on_a = rng.gen_bool(0.5);
-        let row = rng.gen_range(1..=20);
-        let column = rng.gen_range(1..=6);
-        match rng.gen_range(0..10) {
+        let on_a = rng.random_bool(0.5);
+        let row = rng.random_range(1..=20);
+        let column = rng.random_range(1..=6);
+        match rng.random_range(0..10) {
             0..=3 => {
-                let value = format!("v{}", rng.gen::<u16>());
+                let value = format!("v{}", rng.random::<u16>());
                 let um = if on_a { &mut a.um } else { &mut b.um };
                 um.set_user_input(0, row, column, &value).unwrap();
             }
             4 => {
-                let target = rng.gen_range(1..=20);
+                let target = rng.random_range(1..=20);
                 let um = if on_a { &mut a.um } else { &mut b.um };
                 um.set_user_input(0, row, column, &format!("=A{target}+1"))
                     .unwrap();
@@ -2519,7 +2879,7 @@ fn peer_fuzz_round(seed: u64) {
                     (&mut b.peer, &mut b.um, &mut to_a)
                 };
                 if let Some(frame) = peer.flush_local(um).unwrap() {
-                    if rng.gen_bool(0.2) {
+                    if rng.random_bool(0.2) {
                         queue.push_back(frame.clone());
                     }
                     queue.push_back(frame);

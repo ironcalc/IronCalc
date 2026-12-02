@@ -275,8 +275,14 @@ const Worksheet = forwardRef(
       }, 300);
     };
 
-    const { model, workbookState, refresh, canEdit, actions, getRemoteCursors } =
-      props;
+    const {
+      model,
+      workbookState,
+      refresh,
+      canEdit,
+      actions,
+      getRemoteCursors,
+    } = props;
     const { t } = useTranslation();
     // Re-renders (and so re-creates the canvas, below) on window resizes
     useWindowSize();

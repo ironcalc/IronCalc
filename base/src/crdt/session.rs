@@ -46,22 +46,27 @@ use yrs::{
     Update,
 };
 
+use crate::actions::DisplacedFormula;
 use crate::cf_types::{CfRule, Cfvo, ConditionalFormatting};
 use crate::constants::{COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, ROW_HEIGHT_FACTOR};
-use crate::types::{BorderItem, BorderStyle, Cell, Dxf, Link, MergedCell};
+use crate::types::{
+    BorderItem, BorderStyle, Cell, DateSystem, Dxf, FocusOnOpen, Link, MergedCell,
+    NamedFunctionParameter,
+};
 use crate::user_model::border_utils::is_max_border;
 use crate::user_model::history::{Diff, DiffType, QueueDiffs};
-use crate::UserModel;
+use crate::{DefinedNameEntry, NamedFunctionEntry, UserModel};
 
 use super::formula::{
     encode_formula, is_id_form, needs_reencode, render_formula, render_formula_rc, RefResolver,
+    REF_DELIM,
 };
 use super::ids::{EntityId, MAX_COLUMN, MAX_ROW};
 use super::order::{original_position, unique_position, AxisOrder, ResolvedIndex};
 use super::projection::{
-    axis_key, cell_key, edge_key, keep_key, keep_prefix, merge_value, name_key, parse_name_key,
-    sheet_keep_key, sheet_keep_prefix, sheet_meta_key, Axis, AxisEntryProj, Delta, MapKind,
-    Projection, SchemaMaps, SheetDelta, SheetProj,
+    axis_key, cell_key, edge_key, keep_key, keep_prefix, merge_value, name_field_key, name_key,
+    parse_name_key, sheet_keep_key, sheet_keep_prefix, sheet_meta_key, Axis, AxisEntryProj, Delta,
+    MapKind, NameField, Projection, SchemaMaps, SheetDelta, SheetProj,
 };
 
 /// Ensures a style body is in the pool and returns its hash.
@@ -647,11 +652,29 @@ impl RefResolver for DocResolver {
 /// Largest rectangle that a single diff is allowed to touch cell-by-cell.
 const MAX_RECT_CELLS: i64 = 262_144;
 
+/// A formula whose document entry a row/column deletion replaced: deleting
+/// an end of a range shrinks the range for good, so the formula is
+/// re-encoded with the lines that are left (see `needs_reencode`). Undoing
+/// the deletion puts the entry back.
+struct RewrittenFormula {
+    /// `(sheet, column, row)`
+    cell: (EntityId, EntityId, EntityId),
+    /// The entry before the deletion.
+    old: String,
+    /// The entry the deletion left, `None` until its batch is written. The
+    /// undo only restores `old` over this exact value: a formula somebody
+    /// edited in between is theirs.
+    new: Option<String>,
+}
+
 enum JournalEntry {
     DeletedAxis {
         sheet: EntityId,
         axis: Axis,
         ids: Vec<(EntityId, String)>,
+        rewritten: Vec<RewrittenFormula>,
+        /// `rewritten[..].new` is still to be read back from the document.
+        pending: bool,
     },
     DeletedSheet {
         sheet: EntityId,
@@ -730,12 +753,16 @@ struct Touched {
     full_sheets: BTreeSet<EntityId>,
     keep_rows: BTreeSet<(EntityId, EntityId)>,
     keep_cols: BTreeSet<(EntityId, EntityId)>,
-    /// Re-sync the defined-name map from the post-batch model (set by
-    /// defined-name diffs and by structural ops, which displace name
-    /// formulas in the model).
+    /// Re-sync the defined names and the named functions from the
+    /// post-batch model (set by their diffs and by structural ops, which
+    /// displace their formulas in the model).
     names: bool,
     /// Re-sync workbook-level settings (locale, timezone).
     workbook: bool,
+    /// Re-sync the date system register.
+    date_system: bool,
+    /// Re-sync the focus-on-open register.
+    focus: bool,
     /// `(sheet, column, row)` whose *style* must be re-read (independent of
     /// content: concurrent style and content edits both survive).
     cell_styles: BTreeSet<(EntityId, EntityId, EntityId)>,
@@ -825,7 +852,18 @@ impl CollabSession {
                 )?;
             }
             sync_names(&mut txn, &maps, um, &resolver)?;
+            sync_named_functions(&mut txn, &maps, um, &resolver)?;
             sync_named_styles(&mut txn, &maps, um)?;
+            // Like the name and the theme below: only a non-default value
+            // claims the register.
+            let date_system = um.model.get_date_system();
+            if date_system != DateSystem::default() {
+                maps.meta
+                    .insert(&mut txn, "wb.ds", date_system_to_doc(date_system));
+            }
+            if let Some(focus) = focus_to_doc(um, &resolver) {
+                maps.meta.insert(&mut txn, "wb.focus", focus.as_str());
+            }
             let settings = &um.model.workbook.settings;
             maps.meta
                 .insert(&mut txn, "wb.locale", settings.locale.as_str());
@@ -1096,7 +1134,19 @@ impl CollabSession {
                     let actual = um
                         .get_cell_content(sheet, row as i32, column as i32)
                         .unwrap_or_default();
-                    if actual != expected {
+                    // The case of a call to a function that does not exist
+                    // means nothing (see `settle_function_case`), and one to
+                    // a named function shows the name as it is defined,
+                    // whatever case the document has it in.
+                    let function_case_only = settle_function_case(um, sheet, &expected)
+                        == settle_function_case(um, sheet, &actual)
+                        || (actual.eq_ignore_ascii_case(&expected)
+                            && um.model.workbook.named_functions.iter().any(|function| {
+                                actual
+                                    .to_uppercase()
+                                    .contains(&function.name.to_uppercase())
+                            }));
+                    if actual != expected && !function_case_only {
                         for c in 1..=15u32 {
                             let m = um
                                 .get_cell_content(sheet, row as i32, c as i32)
@@ -1181,6 +1231,26 @@ impl CollabSession {
                 self.client_id,
                 op_counter,
             )?;
+            // The deletions of this batch now know what they left behind.
+            for entry in self.journal.iter_mut() {
+                if let JournalEntry::DeletedAxis {
+                    rewritten, pending, ..
+                } = entry
+                {
+                    if !*pending {
+                        continue;
+                    }
+                    *pending = false;
+                    for formula in rewritten.iter_mut() {
+                        let (cell_sheet, col_id, row_id) = formula.cell;
+                        let key = cell_key(cell_sheet, col_id, row_id);
+                        formula.new = match self.maps.cells.get(&txn, &key) {
+                            Some(Out::Any(Any::String(text))) => Some(text.to_string()),
+                            _ => None,
+                        };
+                    }
+                }
+            }
             let cf_scope: BTreeSet<EntityId> = if touched.cf_all {
                 ctx.sheets.iter().map(|(id, _)| *id).collect()
             } else {
@@ -1422,6 +1492,12 @@ impl CollabSession {
                 um.model.set_timezone(timezone)?;
             }
         }
+        if let Some(text) = &new_proj.date_system {
+            let date_system = date_system_from_doc(text)?;
+            if um.model.get_date_system() != date_system {
+                um.model.set_date_system(date_system);
+            }
+        }
         if let Some(bytes) = &new_proj.theme {
             let theme: Theme =
                 bitcode::decode(bytes).map_err(|e| format!("collab: corrupt theme body: {e}"))?;
@@ -1448,7 +1524,11 @@ impl CollabSession {
         // any structural change shifted the rendering of id-form formulas.
         if delta.names || rerender_all {
             reconcile_names(um, new_proj, &resolver)?;
+            reconcile_named_functions(um, new_proj, &resolver)?;
         }
+        // The focus on open names a sheet, so it is resolved once the sheet
+        // list is the document's.
+        reconcile_focus(um, new_proj, &resolver);
         if delta.named_styles {
             reconcile_named_styles(um, new_proj)?;
         }
@@ -1868,13 +1948,14 @@ impl Pass1<'_, '_> {
                 row,
                 count,
                 old_data,
+                old_formulas,
             } => {
                 if invert {
                     let columns: Vec<Vec<i32>> = old_data
                         .iter()
                         .map(|rd| rd.data.keys().copied().collect())
                         .collect();
-                    self.undo_delete_axis(*sheet, Axis::Rows, *row, *count, &columns)
+                    self.undo_delete_axis(*sheet, Axis::Rows, *row, *count, &columns, old_formulas)
                 } else {
                     self.delete_axis(*sheet, Axis::Rows, *row, *count, true)
                 }
@@ -1895,13 +1976,21 @@ impl Pass1<'_, '_> {
                 column,
                 count,
                 old_data,
+                old_formulas,
             } => {
                 if invert {
                     let rows: Vec<Vec<i32>> = old_data
                         .iter()
                         .map(|cd| cd.data.keys().copied().collect())
                         .collect();
-                    self.undo_delete_axis(*sheet, Axis::Columns, *column, *count, &rows)
+                    self.undo_delete_axis(
+                        *sheet,
+                        Axis::Columns,
+                        *column,
+                        *count,
+                        &rows,
+                        old_formulas,
+                    )
                 } else {
                     self.delete_axis(*sheet, Axis::Columns, *column, *count, true)
                 }
@@ -1916,6 +2005,9 @@ impl Pass1<'_, '_> {
                 }
             }
             Diff::DeleteSheet { sheet, .. } => {
+                // The names and functions local to the sheet go and come
+                // back with it.
+                self.touched.names = true;
                 if invert {
                     self.undo_delete_sheet(*sheet)
                 } else {
@@ -1970,6 +2062,16 @@ impl Pass1<'_, '_> {
             | Diff::SetTheme { .. }
             | Diff::SetWorkbookName { .. } => {
                 self.touched.workbook = true;
+                Ok(())
+            }
+            // Registers of their own, so that touching one does not bump
+            // (and win over a concurrent change of) the other.
+            Diff::SetDateSystem { .. } => {
+                self.touched.date_system = true;
+                Ok(())
+            }
+            Diff::SetFocusOnOpen { .. } => {
+                self.touched.focus = true;
                 Ok(())
             }
 
@@ -2118,6 +2220,26 @@ impl Pass1<'_, '_> {
             // and their undos uniformly.
             Diff::CreateDefinedName { .. } | Diff::DeleteDefinedName { .. } => {
                 self.touched.names = true;
+                Ok(())
+            }
+            // Named functions. The engine writes a call to a function with
+            // the name as it is defined, and in lower case once the function
+            // is gone, so creating, deleting or renaming one rewrites the
+            // formulas that call it (both directions, for undo); push those
+            // cells too.
+            Diff::CreateNamedFunction { function } | Diff::DeleteNamedFunction { function } => {
+                self.touched.names = true;
+                self.touch_cells_mentioning(&function.name);
+                self.touched.cf_all = true;
+                Ok(())
+            }
+            Diff::UpdateNamedFunction { old, new } => {
+                self.touched.names = true;
+                self.touch_cells_mentioning(&old.name);
+                if !old.name.eq_ignore_ascii_case(&new.name) {
+                    self.touch_cells_mentioning(&new.name);
+                }
+                self.touched.cf_all = true;
                 Ok(())
             }
             // Links: an independent per-cell register, read from the
@@ -2599,10 +2721,27 @@ impl Pass1<'_, '_> {
             self.ctx.order_mut(sheet_id, axis).remove(*id);
         }
         if push_journal {
+            // The formulas this deletion is about to re-encode (the ranges
+            // it shrinks), with the entries they have now.
+            let resolver = CtxResolver { ctx: self.ctx };
+            let mut rewritten = Vec::new();
+            for (cell_sheet, sp) in &self.shadow.sheets {
+                for ((col_id, row_id), text) in &sp.cells {
+                    if is_id_form(text) && needs_reencode(text, *cell_sheet, &resolver) {
+                        rewritten.push(RewrittenFormula {
+                            cell: (*cell_sheet, *col_id, *row_id),
+                            old: text.clone(),
+                            new: None,
+                        });
+                    }
+                }
+            }
             self.journal.push(JournalEntry::DeletedAxis {
                 sheet: sheet_id,
                 axis,
                 ids,
+                rewritten,
+                pending: true,
             });
         }
         self.touch_at_risk_formulas();
@@ -2618,16 +2757,23 @@ impl Pass1<'_, '_> {
         at: i32,
         count: i32,
         cross_indices: &[Vec<i32>],
+        restored_formulas: &[DisplacedFormula],
     ) -> Result<(), String> {
         let sheet_id = self.ctx.sheet_at(sheet)?;
         let matches = matches!(
             self.journal.last(),
-            Some(JournalEntry::DeletedAxis { sheet: s, axis: a, ids })
+            Some(JournalEntry::DeletedAxis { sheet: s, axis: a, ids, .. })
                 if *s == sheet_id && *a == axis && ids.len() == count as usize
         );
+        let mut rewritten: Vec<RewrittenFormula> = Vec::new();
         let ids: Vec<(EntityId, String)> = if matches {
             match self.journal.pop() {
-                Some(JournalEntry::DeletedAxis { ids, .. }) => ids,
+                Some(JournalEntry::DeletedAxis {
+                    ids, rewritten: r, ..
+                }) => {
+                    rewritten = r;
+                    ids
+                }
                 _ => unreachable!("journal entry checked above"),
             }
         } else {
@@ -2669,6 +2815,25 @@ impl Pass1<'_, '_> {
             // tokens pointing at the resurrected line render again). Rebuild
             // the model sheet from the document after this batch.
             self.repair.insert(sheet_id);
+            // The ranges the deletion shrank get their entries back, with
+            // the ids of the lines that are visible again. Only where the
+            // entry is still the one the deletion left.
+            for formula in rewritten {
+                let (cell_sheet, col_id, row_id) = formula.cell;
+                let current = self
+                    .shadow
+                    .sheets
+                    .get(&cell_sheet)
+                    .and_then(|sp| sp.cells.get(&(col_id, row_id)));
+                if formula.new.is_some() && current == formula.new.as_ref() {
+                    self.maps.cells.insert(
+                        &mut *self.txn,
+                        cell_key(cell_sheet, col_id, row_id),
+                        formula.old.as_str(),
+                    );
+                    self.repair.insert(cell_sheet);
+                }
+            }
             // Fallback formulas still carry the model's re-displaced text;
             // push them before the repair pulls the merged state back.
             self.touch_at_risk_formulas();
@@ -2678,6 +2843,13 @@ impl Pass1<'_, '_> {
         // inserted; the restored content only exists in the model.
         for (offset, (id, _)) in ids.iter().enumerate() {
             self.mark_restored_line(sheet_id, axis, *id, cross_indices.get(offset))?;
+        }
+        // The engine's undo also gave back the formulas that the deletion
+        // had rewritten elsewhere in the workbook (a `#REF!`, a shrunk
+        // range). With fresh ids the document has nothing to restore them
+        // from: publish them from the model.
+        for formula in restored_formulas {
+            self.touch_cell(formula.sheet, formula.row, formula.column)?;
         }
         self.touch_at_risk_formulas();
         Ok(())
@@ -3241,6 +3413,23 @@ fn write_final_state(
 
     if touched.names {
         sync_names(txn, maps, um, &resolver)?;
+        sync_named_functions(txn, maps, um, &resolver)?;
+    }
+
+    if touched.date_system {
+        maps.meta
+            .insert(txn, "wb.ds", date_system_to_doc(um.model.get_date_system()));
+    }
+
+    if touched.focus {
+        match focus_to_doc(um, &resolver) {
+            Some(focus) => {
+                maps.meta.insert(txn, "wb.focus", focus.as_str());
+            }
+            None => {
+                maps.meta.remove(txn, "wb.focus");
+            }
+        }
     }
 
     if touched.named_styles {
@@ -3345,7 +3534,14 @@ fn sync_names(
     resolver: &DocResolver,
 ) -> Result<(), String> {
     let mut desired: BTreeMap<String, String> = BTreeMap::new();
-    for (name, scope_index, formula) in um.model.get_defined_name_list() {
+    for entry in um.model.get_defined_name_list() {
+        let DefinedNameEntry {
+            name,
+            scope: scope_index,
+            formula,
+            hidden,
+            comment,
+        } = entry;
         let scope = match scope_index {
             None => None,
             // Index-aligned with the resolver's sheet list by invariant.
@@ -3356,7 +3552,18 @@ fn sync_names(
         };
         let value = encode_formula(&formula, NAME_SCOPE_SENTINEL, resolver)
             .unwrap_or_else(|_| formula.clone());
-        desired.insert(name_key(scope, &name), value);
+        desired.insert(name_field_key(scope, &name, NameField::Formula), value);
+        // The hidden flag and the comment are registers of their own, kept
+        // only while they differ from the default.
+        if hidden {
+            desired.insert(
+                name_field_key(scope, &name, NameField::Hidden),
+                "1".to_string(),
+            );
+        }
+        if !comment.is_empty() {
+            desired.insert(name_field_key(scope, &name, NameField::Comment), comment);
+        }
     }
     let current: Vec<(String, Option<String>)> = maps
         .names
@@ -3386,6 +3593,184 @@ fn sync_names(
         }
     }
     Ok(())
+}
+
+/// The replicated part of a named function: `(hidden, description,
+/// parameters, body)`, the body in the internal (English) form. The name and
+/// the scope are in the key.
+type NamedFunctionBody = (bool, String, Vec<NamedFunctionParameter>, String);
+
+/// Re-syncs the named functions from the post-batch model, like
+/// [`sync_names`]. A function is one register: its fields are edited
+/// together. The body travels as plain text, so (unlike a defined name in
+/// id-form) a reference in it is positional under concurrent structural
+/// edits; the structural ops re-sync it from the model that displaced it.
+fn sync_named_functions(
+    txn: &mut TransactionMut,
+    maps: &SchemaMaps,
+    um: &UserModel,
+    resolver: &DocResolver,
+) -> Result<(), String> {
+    let mut desired: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for function in &um.model.workbook.named_functions {
+        let entry = um.model.named_function_entry(function, false);
+        let scope = match entry.scope {
+            None => None,
+            // Index-aligned with the resolver's sheet list by invariant.
+            Some(index) => match resolver.sheets.get(index as usize) {
+                Some((id, _)) => Some(*id),
+                None => continue,
+            },
+        };
+        let body: NamedFunctionBody = (
+            entry.hidden,
+            entry.description,
+            entry.parameters,
+            entry.formula,
+        );
+        desired.insert(name_key(scope, &entry.name), bitcode::encode(&body));
+    }
+    let current: Vec<(String, Option<Vec<u8>>)> = maps
+        .named_functions
+        .iter(&*txn)
+        .map(|(key, value)| {
+            let bytes = match value {
+                yrs::Out::Any(yrs::Any::Buffer(b)) => Some(b.to_vec()),
+                _ => None,
+            };
+            (key.to_string(), bytes)
+        })
+        .collect();
+    for (key, value) in &current {
+        match desired.get(key) {
+            Some(wanted) if Some(wanted) == value.as_ref() => {}
+            Some(wanted) => {
+                maps.named_functions
+                    .insert(txn, key.as_str(), yrs::Any::from(wanted.clone()));
+            }
+            None => {
+                maps.named_functions.remove(txn, key);
+            }
+        }
+    }
+    for (key, wanted) in &desired {
+        if !current.iter().any(|(k, _)| k == key) {
+            maps.named_functions
+                .insert(txn, key.as_str(), yrs::Any::from(wanted.clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Applies the document's named functions to the model.
+fn reconcile_named_functions(
+    um: &mut UserModel,
+    proj: &Projection,
+    resolver: &DocResolver,
+) -> Result<(), String> {
+    // Keys are case-sensitive and function names are not: of two concurrent
+    // creations that differ only in case the first key wins, on every
+    // replica alike.
+    let mut desired: Vec<NamedFunctionEntry> = Vec::new();
+    for (key, bytes) in &proj.named_functions {
+        let Some((scope_entity, name, NameField::Formula)) = parse_name_key(key) else {
+            continue;
+        };
+        let scope = match scope_entity {
+            None => None,
+            Some(id) => match resolver.sheets.iter().position(|(sid, _)| *sid == id) {
+                Some(index) => Some(index as u32),
+                // The scope sheet is deleted; skip the function for now.
+                None => continue,
+            },
+        };
+        if desired
+            .iter()
+            .any(|d| d.scope == scope && d.name.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        let (hidden, description, parameters, formula): NamedFunctionBody = bitcode::decode(bytes)
+            .map_err(|e| format!("collab: corrupt named function '{name}': {e}"))?;
+        desired.push(NamedFunctionEntry {
+            name: name.to_string(),
+            scope,
+            hidden,
+            description,
+            parameters,
+            formula,
+        });
+    }
+    let current: Vec<NamedFunctionEntry> = um
+        .model
+        .workbook
+        .named_functions
+        .iter()
+        .map(|function| um.model.named_function_entry(function, false))
+        .collect();
+    // Drop the functions that vanished or changed, then add what is missing.
+    for entry in &current {
+        if !desired.contains(entry) {
+            um.model.delete_named_function(&entry.name, entry.scope)?;
+        }
+    }
+    for entry in desired {
+        if !current.contains(&entry) {
+            // An invalid definition cannot come out of a valid model; if a
+            // merge produced one it is skipped on every replica alike.
+            let _ = um.model.insert_named_function(entry);
+        }
+    }
+    Ok(())
+}
+
+fn date_system_to_doc(date_system: DateSystem) -> &'static str {
+    match date_system {
+        DateSystem::IronCalc => "ironcalc",
+        DateSystem::Excel1900 => "1900",
+        DateSystem::Excel1904 => "1904",
+    }
+}
+
+fn date_system_from_doc(text: &str) -> Result<DateSystem, String> {
+    match text {
+        "ironcalc" => Ok(DateSystem::IronCalc),
+        "1900" => Ok(DateSystem::Excel1900),
+        "1904" => Ok(DateSystem::Excel1904),
+        _ => Err(format!("collab: unknown date system '{text}'")),
+    }
+}
+
+/// The focus-on-open register: `<sid>!<row>,<column>`. The row and the
+/// column are display indices, as in the engine: the setting names a
+/// position, it does not follow a cell.
+fn focus_to_doc(um: &UserModel, resolver: &DocResolver) -> Option<String> {
+    let (sheet, row, column) = um.model.get_focus_on_open()?;
+    let (id, _) = resolver.sheets.get(sheet as usize)?;
+    Some(format!("{}!{row},{column}", id.encode()))
+}
+
+/// Applies the document's focus-on-open register to the model. A focus on a
+/// sheet that is not visible reads as no focus, as it does in the engine.
+fn reconcile_focus(um: &mut UserModel, proj: &Projection, resolver: &DocResolver) {
+    let desired = proj.focus.as_deref().and_then(|text| {
+        let (sid, cell) = text.split_once('!')?;
+        let (row, column) = cell.split_once(',')?;
+        let id = EntityId::decode(sid)?;
+        let sheet = resolver.sheets.iter().position(|(s, _)| *s == id)? as u32;
+        Some((sheet, row.parse::<i32>().ok()?, column.parse::<i32>().ok()?))
+    });
+    if um.model.get_focus_on_open() == desired {
+        return;
+    }
+    um.model.workbook.settings.focus_on_open = desired.and_then(|(sheet, row, column)| {
+        let sheet_id = um.model.workbook.worksheet(sheet).ok()?.sheet_id;
+        Some(FocusOnOpen {
+            sheet_id,
+            row,
+            column,
+        })
+    });
 }
 
 /// Re-syncs the named-style definitions from the post-batch model.
@@ -3784,13 +4169,102 @@ fn read_cell_for_doc(
         Some(cell) => {
             if cell.get_formula().is_some() {
                 if let Some(canonical) = um.model.get_english_cell_formula(sheet, row, column)? {
+                    let canonical = settle_function_case(um, sheet, &canonical);
                     if let Ok(id_form) = encode_formula(&canonical, sheet_id, resolver) {
                         return Ok(id_form);
                     }
                 }
+                let content = um.get_cell_content(sheet, row, column)?;
+                return Ok(settle_function_case(um, sheet, &content).into_owned());
             }
             um.get_cell_content(sheet, row, column)
         }
+    }
+}
+
+/// Writes the calls to functions that do not exist in lower case.
+///
+/// The engine stores a call to a function it does not know in lower case
+/// (`=myfunc(1)`) but shows it as it was typed (`=MyFunc(1)`) until it parses
+/// its formulas again, on a reload or when a name changes; and since equal
+/// formulas share one parsed form, the case shown may even be the one typed
+/// in another cell. So the case of such a call differs from replica to
+/// replica and from moment to moment. It means nothing (function names are
+/// not case sensitive), and the document only ever takes the stored form:
+/// otherwise every such flip would be written as an edit.
+///
+/// A call to a function that exists is always shown with the name as it is
+/// defined.
+///
+/// Works on A1, R1C1 and id-form text alike: only a name right before a `(`
+/// is looked at, outside strings, quoted sheet names and reference tokens.
+pub(crate) fn settle_function_case<'t>(
+    um: &UserModel,
+    sheet: u32,
+    text: &'t str,
+) -> std::borrow::Cow<'t, str> {
+    use std::borrow::Cow;
+    if !text.starts_with('=') {
+        return Cow::Borrowed(text);
+    }
+    let sheet_id = um
+        .model
+        .workbook
+        .worksheets
+        .get(sheet as usize)
+        .map(|ws| ws.sheet_id);
+    let exists = |name: &str| {
+        let user_name = name
+            .get(..7)
+            .filter(|prefix| prefix.eq_ignore_ascii_case("_xludf."))
+            .map_or(name, |_| &name[7..]);
+        um.model.language.functions.lookup(name).is_some()
+            || crate::language::get_default_language()
+                .functions
+                .lookup(name)
+                .is_some()
+            || um.model.workbook.named_functions.iter().any(|function| {
+                (function.sheet_id.is_none() || function.sheet_id == sheet_id)
+                    && function.name.to_uppercase() == user_name.to_uppercase()
+            })
+    };
+    let is_name_char = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let mut out: Option<String> = None;
+    // The closing delimiter of the string, quoted name or token we are in.
+    let mut inside: Option<char> = None;
+    let mut name_start: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        if let Some(close) = inside {
+            if c == close {
+                inside = None;
+            }
+            continue;
+        }
+        if is_name_char(c) {
+            name_start.get_or_insert(i);
+            continue;
+        }
+        if let Some(start) = name_start.take() {
+            let name = &text[start..i];
+            if c == '('
+                && !name.starts_with(|c: char| c.is_ascii_digit())
+                && name.chars().any(char::is_uppercase)
+                && !exists(name)
+            {
+                let out = out.get_or_insert_with(|| text.to_string());
+                // Lower-casing may change the length of a non-ASCII name, so
+                // the copy is patched from the end of what is done so far.
+                let offset = out.len() - (text.len() - start);
+                out.replace_range(offset..offset + name.len(), &name.to_lowercase());
+            }
+        }
+        if c == '"' || c == '\'' || c == REF_DELIM {
+            inside = Some(c);
+        }
+    }
+    match out {
+        Some(out) => Cow::Owned(out),
+        None => Cow::Borrowed(text),
     }
 }
 
@@ -3805,9 +4279,12 @@ fn reconcile_names(
     proj: &Projection,
     resolver: &DocResolver,
 ) -> Result<(), String> {
-    let mut desired: Vec<(String, Option<u32>, String)> = Vec::new();
+    let mut desired: Vec<DefinedNameEntry> = Vec::new();
     for (key, value) in &proj.names {
-        let Some((scope_entity, name)) = parse_name_key(key) else {
+        // A name exists while its formula register does; the registers of
+        // the other fields are looked up from it (a leftover one, e.g. a
+        // comment set concurrently with the name's deletion, is ignored).
+        let Some((scope_entity, name, NameField::Formula)) = parse_name_key(key) else {
             continue;
         };
         let scope_index = match scope_entity {
@@ -3825,29 +4302,47 @@ fn reconcile_names(
         } else {
             value.clone()
         };
-        desired.push((name.to_string(), scope_index, text));
+        let hidden =
+            proj.names
+                .contains_key(&name_field_key(scope_entity, name, NameField::Hidden));
+        let comment = proj
+            .names
+            .get(&name_field_key(scope_entity, name, NameField::Comment))
+            .cloned()
+            .unwrap_or_default();
+        desired.push(DefinedNameEntry {
+            name: name.to_string(),
+            scope: scope_index,
+            formula: text,
+            hidden,
+            comment,
+        });
     }
+    let same = |a: &DefinedNameEntry, b: &DefinedNameEntry| {
+        a.name.eq_ignore_ascii_case(&b.name)
+            && a.scope == b.scope
+            && a.formula == b.formula
+            && a.hidden == b.hidden
+            && a.comment == b.comment
+    };
     let current = um.model.get_defined_name_list();
     // Drop names that vanished or changed…
-    for (name, scope, formula) in &current {
-        let keep = desired
-            .iter()
-            .any(|(n, s, f)| n.eq_ignore_ascii_case(name) && s == scope && f == formula);
-        if !keep {
-            um.model.delete_defined_name(name, *scope)?;
+    for entry in &current {
+        if !desired.iter().any(|d| same(d, entry)) {
+            um.model.delete_defined_name(&entry.name, entry.scope)?;
         }
     }
     // …then create what is missing. Errors (e.g. a case-variant duplicate
     // from a concurrent create) are skipped deterministically: both replicas
     // process the same key order over the same converged state.
-    for (name, scope, formula) in &desired {
+    for entry in desired {
         let exists = um
             .model
             .get_defined_name_list()
             .iter()
-            .any(|(n, s, f)| n.eq_ignore_ascii_case(name) && s == scope && f == formula);
+            .any(|c| same(c, &entry));
         if !exists {
-            let _ = um.model.new_defined_name(name, *scope, formula);
+            let _ = um.model.new_defined_name(entry);
         }
     }
     Ok(())
