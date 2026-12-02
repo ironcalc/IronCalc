@@ -445,12 +445,13 @@ pub(crate) fn displace_coordinates(
     Some((row, column))
 }
 
-/// What deleting rows or columns does to a range taken as a whole.
-pub(crate) enum ShrunkRange {
-    /// No rows or columns are deleted from the range's sheet: each corner is
-    /// displaced on its own (`displace_coordinates`).
+/// What a whole-range displacement (deleting or moving rows or columns) does
+/// to a range taken as a whole.
+pub(crate) enum DisplacedRange {
+    /// No whole-range rule applies: each corner is displaced on its own
+    /// (`displace_coordinates`).
     Corners,
-    /// The `(row, column)` of the two corners of what is left of the range
+    /// The `(row, column)` of the two corners after whole-range displacement
     At((i32, i32), (i32, i32)),
     /// Every row or column of the range is deleted
     Gone,
@@ -458,27 +459,31 @@ pub(crate) enum ShrunkRange {
 
 /// Deleting rows or columns that cover the first or last rows or columns of a
 /// range shrinks the range to what is left, `A5:A8` becoming `A5:A7` when row
-/// 5 or row 8 is deleted. Only a range that is deleted entirely is gone. This
-/// is what Excel does.
+/// 5 or row 8 is deleted, and only a range deleted entirely is gone.
+///
+/// Moving an interior row or column (`low < moved < high`) to a position within
+/// the range (`low <= moved + delta <= high`, including onto its first or last
+/// row or column) leaves the range unchanged, because all of its rows or
+/// columns remain inside the range.
 ///
 /// `first` and `second` are the `(row, column)` of the two corners in absolute
 /// terms. `full_row` and `full_column` are as in [`displace_coordinates`]:
-/// `A:A` is not shortened by deleting rows, nor `3:3` by deleting columns.
-pub(crate) fn shrink_range(
+/// `A:A` is not affected by row operations, nor `3:3` by column operations.
+pub(crate) fn displace_range(
     sheet_index: u32,
     first: (i32, i32),
     second: (i32, i32),
     full_row: bool,
     full_column: bool,
     displace_data: &DisplaceData,
-) -> ShrunkRange {
+) -> DisplacedRange {
     match displace_data {
         DisplaceData::Row { sheet, row, delta }
             if *delta < 0 && *sheet == sheet_index && !full_row =>
         {
             match shrink(first.0, second.0, *row, -*delta) {
-                Some((row1, row2)) => ShrunkRange::At((row1, first.1), (row2, second.1)),
-                None => ShrunkRange::Gone,
+                Some((row1, row2)) => DisplacedRange::At((row1, first.1), (row2, second.1)),
+                None => DisplacedRange::Gone,
             }
         }
         DisplaceData::Column {
@@ -488,13 +493,39 @@ pub(crate) fn shrink_range(
         } if *delta < 0 && *sheet == sheet_index && !full_column => {
             match shrink(first.1, second.1, *column, -*delta) {
                 Some((column1, column2)) => {
-                    ShrunkRange::At((first.0, column1), (second.0, column2))
+                    DisplacedRange::At((first.0, column1), (second.0, column2))
                 }
-                None => ShrunkRange::Gone,
+                None => DisplacedRange::Gone,
             }
         }
-        _ => ShrunkRange::Corners,
+        DisplaceData::RowMove { sheet, row, delta } if *sheet == sheet_index && !full_row => {
+            if moves_within_interior(first.0, second.0, *row, *delta) {
+                DisplacedRange::At(first, second)
+            } else {
+                DisplacedRange::Corners
+            }
+        }
+        DisplaceData::ColumnMove {
+            sheet,
+            column,
+            delta,
+        } if *sheet == sheet_index && !full_column => {
+            if moves_within_interior(first.1, second.1, *column, *delta) {
+                DisplacedRange::At(first, second)
+            } else {
+                DisplacedRange::Corners
+            }
+        }
+        _ => DisplacedRange::Corners,
     }
+}
+
+/// Whether moving `moved` by `delta` relocates a strictly interior row or
+/// column (`low < moved < high`) onto any position inside `[low, high]`.
+fn moves_within_interior(first: i32, second: i32, moved: i32, delta: i32) -> bool {
+    let (low, high) = (first.min(second), first.max(second));
+    let target = moved + delta;
+    moved > low && moved < high && target >= low && target <= high
 }
 
 /// The two ends `first` and `second` of a span of rows (or columns) after
@@ -795,7 +826,7 @@ fn stringify(
                     absolute(*absolute_row2, row2, context.row),
                     absolute(*absolute_column2, column2, context.column),
                 );
-                match shrink_range(
+                match displace_range(
                     *sheet_index,
                     first,
                     second,
@@ -803,9 +834,9 @@ fn stringify(
                     full_column,
                     displace_data,
                 ) {
-                    ShrunkRange::Corners => {}
-                    ShrunkRange::Gone => return "#REF!".to_string(),
-                    ShrunkRange::At(first, second) => {
+                    DisplacedRange::Corners => {}
+                    DisplacedRange::Gone => return "#REF!".to_string(),
+                    DisplacedRange::At(first, second) => {
                         // Written out as they are now, with nothing more to displace
                         let relative = |is_absolute: bool, value: i32, origin: i32| {
                             if is_absolute {
