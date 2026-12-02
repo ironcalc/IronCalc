@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::vec::Vec;
 
 use crate::arithmetic::power;
+use crate::expressions::lexer::LexerMode;
 use crate::expressions::parser::static_analysis::run_static_analysis_on_node;
 use crate::{
     calc_result::{CalcResult, Range},
@@ -2535,7 +2536,9 @@ impl<'a> Model<'a> {
         if !currencies.iter().any(|e| e == currency) {
             currencies.push(currency);
         }
-        if let Ok((number, _)) = parse_formatted_number(value, &currencies, self.locale) {
+        if let Ok((number, _)) =
+            parse_formatted_number(value, &currencies, self.locale, self.date_system())
+        {
             let worksheet = self.workbook.worksheet_mut(sheet)?;
             return worksheet.set_cell_with_number(row, column, number, style_index);
         }
