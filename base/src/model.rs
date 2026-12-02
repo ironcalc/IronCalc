@@ -696,7 +696,7 @@ impl<'a> Model<'a> {
         cell: CellReferenceIndex,
     ) -> CalcResult {
         use Node::*;
-        match node {
+        let result = match node {
             OpSumKind { kind, left, right } => match kind {
                 OpSum::Add => self.handle_arithmetic(left, right, cell, &|f1, f2| Ok(f1 + f2)),
                 OpSum::Minus => self.handle_arithmetic(left, right, cell, &|f1, f2| Ok(f1 - f2)),
@@ -953,6 +953,14 @@ impl<'a> Model<'a> {
                 let lambda_result = self.evaluate_node_in_context(lambda, cell);
                 self.call_lambda(lambda_result, args, cell)
             }
+        };
+        match result {
+            // Like Excel: a number too big for a double, as in EXP(1000) or
+            // 9E+307*10, is a #NUM! error that ISERROR and IFERROR can see
+            CalcResult::Number(value) if !value.is_finite() => {
+                CalcResult::new_error(Error::NUM, cell, "Number out of range".to_string())
+            }
+            result => result,
         }
     }
 
