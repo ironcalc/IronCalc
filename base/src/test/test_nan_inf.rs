@@ -364,3 +364,41 @@ fn a_number_too_large_in_a_number_format_is_an_error() {
         ["#VALUE!", "#VALUE!", "5", "5.0"]
     );
 }
+
+#[test]
+fn an_overflow_is_an_error_for_the_formula_that_uses_it() {
+    // As Excel: ISERROR, IFERROR and ERROR.TYPE see the #NUM! of a function
+    // or an operator whose result is too big, as they do for 10^400
+    assert_eq!(
+        evaluate(&[
+            "=ISERROR(EXP(1000))",
+            "=IFERROR(EXP(1000), \"e\")",
+            "=ERROR.TYPE(FACT(171))",
+            "=ISERROR(SINH(1000))",
+            "=IFERROR(SUMSQ(1e200), \"e\")",
+            "=ISERROR(PRODUCT(1e200, 1e200))",
+            "=ISERROR(SUM(9e307, 9e307))",
+            "=ISERROR(AVERAGE(9e307, 9e307))",
+            "=IFERROR(COMBIN(1030, 515), \"e\")",
+            "=ISERROR(FV(1, 2000, -1))",
+            "=ISERROR(9e307+9e307)",
+            "=ERROR.TYPE(-9e307-9e307)",
+            "=IFERROR(1e300*1e300, \"e\")",
+            "=ISERROR(9e307/1e-10)",
+            "=ISERROR(SUM(9e307*10))",
+        ]),
+        [
+            "TRUE", "e", "6", "TRUE", "e", "TRUE", "TRUE", "TRUE", "e", "TRUE", "TRUE", "6", "e",
+            "TRUE", "TRUE"
+        ]
+    );
+    // Large numbers that fit are still numbers
+    assert_eq!(
+        evaluate(&[
+            "=ISERROR(9e307+9e306)",
+            "=ISERROR(EXP(709))",
+            "=IFERROR(LET(x, EXP(1000), 1), \"e\")",
+        ]),
+        ["FALSE", "FALSE", "1"]
+    );
+}
