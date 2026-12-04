@@ -1,6 +1,7 @@
 import "./modal-dialog.css";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "../Button/Button";
 import { IconButton } from "../Button/IconButton";
 import { Input, type InputProperties } from "../Input/Input";
@@ -31,10 +32,11 @@ export function Prompt({
   defaultValue = "",
   confirmLabel = "OK",
   cancelLabel = "Cancel",
-  closeLabel = "Close",
+  closeLabel,
   className,
   inputProps,
 }: PromptProperties) {
+  const { t } = useTranslation();
   const modalId = useId();
   const titleId = `${modalId}-title`;
   const { modalRef, restoreFocus } = useModalFocus(open);
@@ -81,7 +83,7 @@ export function Prompt({
         <IconButton
           ref={closeButtonRef}
           icon={<X />}
-          aria-label={closeLabel}
+          aria-label={closeLabel ?? t("common.close")}
           onClick={closeModal}
         />
       </div>
