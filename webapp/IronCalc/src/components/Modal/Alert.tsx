@@ -37,7 +37,6 @@ export function Alert({
 
   const { onKeyDown } = useModalKeyDown({
     focusableElements: [closeButtonRef, confirmButtonRef],
-    onClose: closeModal,
     onConfirm: closeModal,
   });
 
