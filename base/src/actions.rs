@@ -5,7 +5,7 @@ use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::cut_paste::cf_sqref_anchor;
 use crate::expressions::parser::displace::{displaced_node, Displacement};
 use crate::expressions::parser::static_analysis::{run_static_analysis_on_node, StaticResult};
-use crate::expressions::parser::stringify::{to_string_displaced, DisplaceData};
+use crate::expressions::parser::stringify::{to_english_string, to_string_displaced, DisplaceData};
 use crate::expressions::parser::Parser as ExprParser;
 use crate::expressions::types::CellReferenceRC;
 use crate::expressions::utils;
@@ -572,6 +572,50 @@ impl<'a> Model<'a> {
         self.parser.set_language(language);
     }
 
+    /// Updates the formulas of the defined names according to `displace_data`,
+    /// the way the formulas of the cells are updated. Names are stored in
+    /// English and have no cell of their own, so they are read in the A1 of
+    /// the sheet they are local to (the first sheet for a workbook name). The
+    /// formula of a name that is not affected is left as it is.
+    fn displace_defined_names(&mut self, displace_data: &DisplaceData) {
+        let mut changed = false;
+        for i in 0..self.workbook.defined_names.len() {
+            let defined_name = &self.workbook.defined_names[i];
+            let scope = self.scope_of(defined_name.sheet_id);
+            let formula = defined_name.formula.clone();
+            let context = self.name_context(scope);
+            let (has_eq, body) = match formula.strip_prefix('=') {
+                Some(body) => (true, body),
+                None => (false, formula.as_str()),
+            };
+            let node = self.parse_internal_formula(body, &context);
+            let displacement = Displacement {
+                data: displace_data,
+                from: (1, 1),
+                to: (1, 1),
+            };
+            let Some(new_node) = displaced_node(&node, &displacement) else {
+                continue;
+            };
+            let displaced = to_english_string(&new_node, &context);
+            self.workbook.defined_names[i].formula = if has_eq {
+                format!("={displaced}")
+            } else {
+                displaced
+            };
+            changed = true;
+        }
+        if changed {
+            // The formulas of the cells refer to the names by name: only the
+            // names need to be parsed again
+            self.parser.set_worksheets_and_names(
+                self.workbook.get_worksheet_names(),
+                self.workbook.get_defined_names_with_scope(),
+            );
+            self.parse_defined_names();
+        }
+    }
+
     /// Retrieves the column indices for a specific row in a given sheet, sorted in ascending or descending order.
     ///
     /// # Arguments
@@ -810,6 +854,7 @@ impl<'a> Model<'a> {
             },
         )?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
 
         // In the list of columns:
         // * Keep all the columns to the left
@@ -943,6 +988,7 @@ impl<'a> Model<'a> {
             },
         )?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
         let worksheet = &mut self.workbook.worksheet_mut(sheet)?;
 
         // deletes all the column styles
@@ -1195,6 +1241,7 @@ impl<'a> Model<'a> {
             },
         )?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
 
         Ok(())
     }
@@ -1304,6 +1351,7 @@ impl<'a> Model<'a> {
             },
         )?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
         Ok(displaced)
     }
 
@@ -1461,6 +1509,7 @@ impl<'a> Model<'a> {
         };
         self.displace_formulas(&disp, CellsMoved::None)?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
         Ok(())
     }
 
@@ -1608,6 +1657,7 @@ impl<'a> Model<'a> {
         let disp = DisplaceData::RowMove { sheet, row, delta };
         self.displace_formulas(&disp, CellsMoved::None)?;
         self.displace_cf_ranges(sheet, &disp);
+        self.displace_defined_names(&disp);
         Ok(())
     }
 

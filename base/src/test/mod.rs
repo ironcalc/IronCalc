@@ -114,6 +114,7 @@ mod test_cycle_reference;
 mod test_datetime_format;
 mod test_datevalue_rollover;
 mod test_datevalue_timevalue_spaces;
+mod test_defined_names_displace;
 mod test_defined_names_formulas;
 mod test_delete_range_ends;
 mod test_escape_quotes;
