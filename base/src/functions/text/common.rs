@@ -1027,136 +1027,111 @@ impl<'a> Model<'a> {
 
     // TEXTJOIN(delimiter, ignore_empty, text1, [text2], …)
     pub(crate) fn fn_textjoin(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
-        let arg_count = args.len();
-        if arg_count < 3 {
+        if !(3..=254).contains(&args.len()) {
             return CalcResult::new_args_number_error(cell);
         }
         let delimiter = match self.get_string(&args[0], cell) {
             Ok(s) => s,
-            Err(error) => return error,
+            Err(e) => return e,
         };
         let ignore_empty = match self.get_boolean(&args[1], cell) {
             Ok(b) => b,
-            Err(error) => return error,
+            Err(e) => return e,
         };
-        let mut values = Vec::new();
+        let mut result = String::new();
+        let mut length = 0usize;
+        let mut first = true;
+        let delimiter_len = delimiter.chars().count();
+        let mut append = |v: CalcResult| -> Result<(), CalcResult> {
+            let text = match v {
+                CalcResult::String(s) => s,
+                CalcResult::Number(n) => concat_number(String::new(), n),
+                CalcResult::Boolean(b) => if b { "TRUE" } else { "FALSE" }.into(),
+                CalcResult::EmptyCell | CalcResult::EmptyArg => String::new(),
+                e @ CalcResult::Error { .. } => return Err(e),
+                _ => {
+                    return Err(CalcResult::new_error(
+                        Error::VALUE,
+                        cell,
+                        "Expected text or values".into(),
+                    ))
+                }
+            };
+            if ignore_empty && text.is_empty() {
+                return Ok(());
+            }
+            length += text.chars().count() + if first { 0 } else { delimiter_len };
+            if length > 32767 {
+                return Err(CalcResult::new_error(
+                    Error::VALUE,
+                    cell,
+                    "TEXTJOIN result exceeds 32767 characters".into(),
+                ));
+            }
+            if !first {
+                result.push_str(&delimiter);
+            }
+            first = false;
+            result.push_str(&text);
+            Ok(())
+        };
         for arg in &args[2..] {
             match self.evaluate_node_in_context(arg, cell) {
-                CalcResult::Number(value) => values.push(concat_number(String::new(), value)),
                 CalcResult::Range { left, right } => {
                     if left.sheet != right.sheet {
                         return CalcResult::new_error(
                             Error::VALUE,
                             cell,
-                            "Ranges are in different sheets".to_string(),
+                            "Ranges are in different sheets".into(),
                         );
                     }
-                    let row1 = left.row;
-                    let mut row2 = right.row;
-                    let column1 = left.column;
-                    let mut column2 = right.column;
-                    match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
-                        Ok((r, c)) => {
-                            row2 = r;
-                            column2 = c;
+                    let (mut row2, mut col2) = (right.row, right.column);
+                    // Clipping is safe only when omitted blanks contribute no delimiters.
+                    if ignore_empty || delimiter.is_empty() {
+                        match self.clip_to_used_area(left.sheet, left.row, left.column, row2, col2)
+                        {
+                            Ok((r, c)) => {
+                                row2 = r;
+                                col2 = c;
+                            }
+                            Err(e) => return CalcResult::new_error(Error::ERROR, cell, e),
                         }
-                        Err(message) => return CalcResult::new_error(Error::ERROR, cell, message),
                     }
-                    for row in row1..row2 + 1 {
-                        for column in column1..(column2 + 1) {
-                            match self.evaluate_cell(CellReferenceIndex {
+                    for row in left.row..=row2 {
+                        for column in left.column..=col2 {
+                            if let Err(e) = append(self.evaluate_cell(CellReferenceIndex {
                                 sheet: left.sheet,
                                 row,
                                 column,
-                            }) {
-                                CalcResult::Number(value) => {
-                                    values.push(concat_number(String::new(), value));
-                                }
-                                CalcResult::String(value) => values.push(value),
-                                CalcResult::Boolean(value) => {
-                                    if value {
-                                        values.push("TRUE".to_string())
-                                    } else {
-                                        values.push("FALSE".to_string())
-                                    }
-                                }
-                                CalcResult::EmptyCell => {
-                                    if !ignore_empty {
-                                        values.push("".to_string())
-                                    }
-                                }
-                                error @ CalcResult::Error { .. } => return error,
-                                CalcResult::EmptyArg | CalcResult::Range { .. } => {}
-                                CalcResult::Array(_) | CalcResult::Lambda(_) => {
-                                    return CalcResult::Error {
-                                        error: Error::NIMPL,
-                                        origin: cell,
-                                        message: "Arrays not supported yet".to_string(),
-                                    }
-                                }
+                            })) {
+                                return e;
                             }
                         }
                     }
                 }
-                error @ CalcResult::Error { .. } => return error,
-                CalcResult::String(value) => values.push(value),
-                CalcResult::Boolean(value) => {
-                    if value {
-                        values.push("TRUE".to_string())
-                    } else {
-                        values.push("FALSE".to_string())
-                    }
-                }
-                CalcResult::EmptyCell => {
-                    if !ignore_empty {
-                        values.push("".to_string())
-                    }
-                }
-                CalcResult::EmptyArg => {}
-                // An inline array or a spilled result, e.g. TEXTJOIN("", TRUE, CHAR(A1:A5)).
-                // Elements are joined row by row, like a range.
-                CalcResult::Array(array) => {
-                    for row in array {
-                        for node in row {
-                            match node {
-                                ArrayNode::Number(value) => {
-                                    values.push(concat_number(String::new(), value))
-                                }
-                                ArrayNode::String(value) => values.push(value),
-                                ArrayNode::Boolean(value) => {
-                                    if value {
-                                        values.push("TRUE".to_string())
-                                    } else {
-                                        values.push("FALSE".to_string())
-                                    }
-                                }
-                                ArrayNode::Empty => {
-                                    if !ignore_empty {
-                                        values.push("".to_string())
-                                    }
-                                }
-                                ArrayNode::Error(error) => {
-                                    return CalcResult::new_error(error, cell, String::new())
-                                }
+                CalcResult::Array(rows) => {
+                    for v in rows.into_iter().flatten() {
+                        let v = match v {
+                            ArrayNode::Number(n) => CalcResult::Number(n),
+                            ArrayNode::String(s) => CalcResult::String(s),
+                            ArrayNode::Boolean(b) => CalcResult::Boolean(b),
+                            ArrayNode::Empty => CalcResult::EmptyCell,
+                            ArrayNode::Error(e) => {
+                                CalcResult::new_error(e, cell, "Array error".into())
                             }
+                        };
+                        if let Err(e) = append(v) {
+                            return e;
                         }
                     }
                 }
-                CalcResult::Lambda(_) => {
-                    return CalcResult::Error {
-                        error: Error::NIMPL,
-                        origin: cell,
-                        message: "Lambdas not supported".to_string(),
+                v => {
+                    if let Err(e) = append(v) {
+                        return e;
                     }
                 }
-            };
+            }
         }
-        // Excel's ignore_empty skips empty cells and also empty texts, e.g.
-        // TEXTJOIN(",", TRUE, IF(A1:A5>2, A1:A5, "")) joins only the matches.
-        if ignore_empty {
-            values.retain(|v| !v.is_empty());
-        }
-        let result = values.join(&delimiter);
         CalcResult::String(result)
     }
 
