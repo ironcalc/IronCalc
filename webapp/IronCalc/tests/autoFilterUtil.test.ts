@@ -4,6 +4,7 @@ import { beforeAll, expect, test } from "vitest";
 import {
   CONDITION_KINDS,
   collectColumnValues,
+  coveredHeaderColumns,
   dataRegionAround,
   filterRangeToString,
   fromUiCondition,
@@ -292,4 +293,20 @@ test("a filter built with the helpers works in the model", () => {
       .filter((row) => model.getRowHeight(0, row) > 0)
       .map((row) => model.getFormattedCellValue(0, row, 2)),
   ).toEqual(["cherry", "pear"]);
+});
+
+test("coveredHeaderColumns", () => {
+  const range = { rowStart: 2, columnStart: 2, rowEnd: 10, columnEnd: 8 };
+  const covered = coveredHeaderColumns(range, [
+    // C2:E2, in the header: D and E are covered
+    { row: 2, column: 3, width: 3, height: 1 },
+    // A1:B3 reaches the header from outside: B is its first column in the range
+    { row: 1, column: 1, width: 2, height: 3 },
+    // H2:J2 leaves the range: nothing in it is covered
+    { row: 2, column: 8, width: 3, height: 1 },
+    // F4:G4, in the data
+    { row: 4, column: 6, width: 2, height: 1 },
+  ]);
+  expect([...covered].sort()).toEqual([2, 3]);
+  expect(coveredHeaderColumns(range, []).size).toBe(0);
 });

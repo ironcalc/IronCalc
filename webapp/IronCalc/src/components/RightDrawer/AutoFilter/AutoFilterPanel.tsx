@@ -24,6 +24,7 @@ import {
   type ConditionKind,
   collectColumnValues,
   conditionNeedsValue,
+  coveredHeaderColumns,
   dataRegionAround,
   filterRangeToString,
   fromUiCondition,
@@ -265,10 +266,22 @@ const AutoFilterPanel = ({
       text || t("auto_filter.column", { letter: columnNameFromNumber(column) })
     );
   };
+  // A merged cell of the header stands for its first column: the other
+  // columns it covers are not offered
+  const coveredColumns = coveredHeaderColumns(
+    range,
+    model.getMergedCells(sheet),
+  );
   const columnOffsets = Array.from(
     { length: Math.min(width, MAX_LISTED_COLUMNS) },
     (_, offset) => offset,
-  );
+  ).filter((offset) => !coveredColumns.has(offset));
+  // The sort column stays listed, whatever it is
+  const sortColumn = autoFilter.sort?.column;
+  const sortOffsets =
+    sortColumn === undefined || columnOffsets.includes(sortColumn)
+      ? columnOffsets
+      : [...columnOffsets, sortColumn].sort((a, b) => a - b);
   const filteredColumns = new Set(autoFilter.columns.map((c) => c.column));
   const freeColumns = columnOffsets.filter((c) => !filteredColumns.has(c));
 
@@ -658,7 +671,7 @@ const AutoFilterPanel = ({
               value={sort ? `${sort.column}` : "none"}
               options={[
                 { value: "none", label: t("auto_filter.sort_none") },
-                ...columnOffsets.map((c) => ({
+                ...sortOffsets.map((c) => ({
                   value: `${c}`,
                   label: columnLabel(c),
                 })),

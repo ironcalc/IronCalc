@@ -990,12 +990,17 @@ export default class WorksheetCanvas {
         x,
         y,
       );
+      // A merged header cell of the autofilter has its button at its end
+      const mergeButtonKind = this.getAutoFilterButtonKind(row, column, merge);
+      const reserved = mergeButtonKind
+        ? autoFilterButtonReservedWidth(mergeButtonKind)
+        : 0;
       this.computeCellTextImpl(
         merge.row,
         merge.column,
         mergeX,
         mergeY,
-        mergeWidth,
+        mergeWidth - reserved,
         mergeHeight,
         true,
       );
@@ -2873,20 +2878,36 @@ export default class WorksheetCanvas {
     };
   }
 
-  // What the autofilter button of a cell shows, null if it has no button
+  // What the autofilter button of a cell shows, null if it has no button.
+  // A merged cell of the header (`merge`) has the button of the first of its
+  // columns in the autofilter: it filters and sorts by that column.
   private getAutoFilterButtonKind(
     row: number,
     column: number,
+    merge?: MergedCell,
   ): AutoFilterButtonKind | null {
     const header = this.autoFilterHeader;
-    if (!header || header.row !== row) {
+    if (!header) {
       return null;
     }
-    return header.kinds[column - header.columnStart] ?? null;
+    if (!merge) {
+      return header.row === row
+        ? (header.kinds[column - header.columnStart] ?? null)
+        : null;
+    }
+    if (header.row < merge.row || header.row >= merge.row + merge.height) {
+      return null;
+    }
+    const first = Math.max(merge.column, header.columnStart);
+    if (first >= merge.column + merge.width) {
+      return null;
+    }
+    return header.kinds[first - header.columnStart] ?? null;
   }
 
   // The buttons in the header cells of the autofilter, painted over the text
-  // of the cells. Each one is clipped to the pane of its cell.
+  // of the cells. A merged cell has a single button, at its end. Each button
+  // is clipped to the pane of the cell it is in.
   private drawAutoFilterButtons(
     topLeftCell: Cell,
     bottomRightCell: Cell,
@@ -2900,11 +2921,6 @@ export default class WorksheetCanvas {
     const frozenRows = this.model.getFrozenRowsCount(sheet);
     const frozenColumns = this.model.getFrozenColumnsCount(sheet);
     const { row } = header;
-    const isRowFrozen = row <= frozenRows;
-    if (!isRowFrozen && (row < topLeftCell.row || row > bottomRightCell.row)) {
-      return;
-    }
-    const rowHeight = this.getRowHeight(sheet, row);
     const panes = this.getPanes();
     const columnEnd = header.columnStart + header.kinds.length - 1;
     // The frozen columns and the ones in view
@@ -2915,23 +2931,57 @@ export default class WorksheetCanvas {
         Math.min(columnEnd, bottomRightCell.column),
       ],
     ];
+    const isRowInView = (r: number) =>
+      r <= frozenRows || (r >= topLeftCell.row && r <= bottomRightCell.row);
+    const isColumnInView = (c: number) =>
+      c <= frozenColumns ||
+      (c >= topLeftCell.column && c <= bottomRightCell.column);
     const ctx = this.ctx;
+    const seenMerges = new Set<MergedCell>();
     for (const [first, last] of stretches) {
       for (let column = first; column <= last; column += 1) {
-        const kind = header.kinds[column - header.columnStart];
-        const [x, y] = this.getCoordinatesByCell(row, column);
+        const merge = this.mergeMap.get(`${row}-${column}`);
+        if (merge) {
+          if (seenMerges.has(merge)) {
+            continue;
+          }
+          seenMerges.add(merge);
+        }
+        const kind = this.getAutoFilterButtonKind(row, column, merge);
+        if (!kind) {
+          continue;
+        }
+        // The button is in the last cell of a merged cell, and it is for the
+        // first of its columns in the autofilter
+        const buttonColumn = merge
+          ? Math.max(merge.column, header.columnStart)
+          : column;
+        const lastRow = merge ? merge.row + merge.height - 1 : row;
+        const lastColumn = merge ? merge.column + merge.width - 1 : column;
+        if (!isRowInView(lastRow) || !isColumnInView(lastColumn)) {
+          continue;
+        }
+        let width = this.getColumnWidth(sheet, lastColumn);
+        let height = this.getRowHeight(sheet, lastRow);
+        const [x, y] = this.getCoordinatesByCell(lastRow, lastColumn);
+        const right = x + width;
+        const bottom = y + height;
+        if (merge) {
+          [, , width, height] = this.getMergedRect(merge);
+        }
         const rect = autoFilterButtonRect(
           kind,
-          x + 0.5,
-          y + 0.5,
-          this.getColumnWidth(sheet, column),
-          rowHeight,
+          right - width + 0.5,
+          bottom - height + 0.5,
+          width,
+          height,
         );
         if (!rect) {
           continue;
         }
         const paneIndex =
-          (isRowFrozen ? 0 : 2) + (column <= frozenColumns ? 0 : 1);
+          (lastRow <= frozenRows ? 0 : 2) +
+          (lastColumn <= frozenColumns ? 0 : 1);
         const clip = panes[paneIndex];
         ctx.save();
         ctx.beginPath();
@@ -2942,8 +2992,8 @@ export default class WorksheetCanvas {
         this.autoFilterButtons.push({
           ...rect,
           row,
-          column,
-          offset: column - header.columnStart,
+          column: buttonColumn,
+          offset: buttonColumn - header.columnStart,
           kind,
           clip,
         });

@@ -387,3 +387,29 @@ test("autofilter header buttons", async () => {
     "auto-filter-buttons-frozen",
   );
 });
+
+test("autofilter header buttons with merged cells", async () => {
+  const model = await newModel();
+  labelTopLeftCell(model);
+  // B2:E5 where C2:D2 is a merged header cell: it has a single button, at
+  // its end, that is the one of column C (which has a filter)
+  ["Name", "A merged header", "", "Total"].forEach((text, index) => {
+    model.setUserInput(0, 2, 2 + index, text);
+  });
+  model.mergeCells(cell(2, 3, 2, 1));
+  for (let row = 3; row <= 5; row += 1) {
+    model.setUserInput(0, row, 2, `item ${row}`);
+    model.setUserInput(0, row, 3, `${row * 10}`);
+  }
+  model.setAutoFilter(0, {
+    range: "B2:E5",
+    sort: null,
+    columns: [
+      { column: 1, filter: { type: "Values", values: [], blanks: true } },
+    ],
+  });
+  await expectScreenshot(
+    await renderToCanvas(model),
+    "auto-filter-buttons-merged",
+  );
+});
