@@ -1034,6 +1034,27 @@ impl Model {
             .map_err(to_js_error)
     }
 
+    #[wasm_bindgen(js_name = "onExpandSelectedRangeToEdge")]
+    pub fn on_expand_selected_range_to_edge(&mut self, direction: &str) -> Result<(), JsError> {
+        let direction = match direction {
+            "ArrowLeft" => NavigationDirection::Left,
+            "ArrowRight" => NavigationDirection::Right,
+            "ArrowUp" => NavigationDirection::Up,
+            "ArrowDown" => NavigationDirection::Down,
+            _ => return Err(JsError::new(&format!("Invalid direction: {direction}"))),
+        };
+        self.model
+            .on_expand_selected_range_to_edge(direction)
+            .map_err(to_js_error)
+    }
+
+    #[wasm_bindgen(js_name = "onNavigateToSheetCorner")]
+    pub fn on_navigate_to_sheet_corner(&mut self, end: bool, extend: bool) -> Result<(), JsError> {
+        self.model
+            .on_navigate_to_sheet_corner(end, extend)
+            .map_err(to_js_error)
+    }
+
     #[wasm_bindgen(js_name = "setWindowWidth")]
     pub fn set_window_width(&mut self, window_width: f64) {
         self.model.set_window_width(window_width);

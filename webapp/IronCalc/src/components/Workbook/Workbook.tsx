@@ -697,6 +697,16 @@ const Workbook = (
       model.onNavigateToEdgeInDirection(direction);
       setRedrawId((id) => id + 1);
     },
+    onExpandAreaSelectedToEdge: (
+      key: "ArrowRight" | "ArrowLeft" | "ArrowUp" | "ArrowDown",
+    ): void => {
+      model.onExpandSelectedRangeToEdge(key);
+      setRedrawId((id) => id + 1);
+    },
+    onNavigateToSheetCorner: (end: boolean, extend: boolean): void => {
+      model.onNavigateToSheetCorner(end, extend);
+      setRedrawId((id) => id + 1);
+    },
     onPageDown: (): void => {
       model.onPageDown();
       setRedrawId((id) => id + 1);
