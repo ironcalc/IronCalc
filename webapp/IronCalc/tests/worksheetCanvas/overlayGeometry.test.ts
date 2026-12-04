@@ -8,6 +8,7 @@
 // *screen* geometry, where rows/columns scrolled behind the frozen separator
 // take no space, not in sheet geometry (the plain sum of cell sizes).
 
+import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 import {
   headerColumnWidth,
@@ -185,4 +186,22 @@ test("a selected area across the frozen line: area outline spans only the visibl
     x: x + COLUMN_WIDTH,
     y: y + heightOnScreen,
   });
+});
+
+// The geometry above assumes the content-box model: the outline sizes are
+// the cell size minus the border, so a host page with a global
+// `* { box-sizing: border-box }` reset would shrink the overlays. The fake
+// DOM has no stylesheet, so check the rules themselves.
+test.each([
+  ".ironcalc-cell-handle",
+  ".ic-worksheet-cell-outline",
+  ".ic-worksheet-area-outline",
+  ".ic-worksheet-extend-to-outline",
+  ".ic-worksheet-editor-wrapper",
+])("%s declares box-sizing: content-box", async (selector) => {
+  const css = await readFile("src/components/Worksheet/worksheet.css", "utf8");
+  const start = css.search(new RegExp(`^${selector} \\{`, "m"));
+  expect(start).toBeGreaterThanOrEqual(0);
+  const rule = css.slice(start, css.indexOf("}", start));
+  expect(rule).toContain("box-sizing: content-box;");
 });
