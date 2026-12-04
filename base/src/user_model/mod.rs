@@ -8,6 +8,7 @@ mod clipboard;
 mod common;
 mod conditional_formatting;
 pub(crate) mod history;
+mod integrity;
 mod links;
 mod merged_cells;
 mod named_cell_styles;
