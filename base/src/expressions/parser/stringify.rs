@@ -539,6 +539,7 @@ pub(crate) fn stringify_reference(
     reference: &Reference,
     full_row: bool,
     full_column: bool,
+    language: &Language,
 ) -> String {
     let sheet_name = reference.sheet_name;
     let sheet_index = reference.sheet_index;
@@ -562,10 +563,10 @@ pub(crate) fn stringify_reference(
                 full_column,
                 displace_data,
             ) else {
-                return "#REF!".to_string();
+                return language.errors.r#ref.to_string();
             };
             if row < 1 {
-                return "#REF!".to_string();
+                return language.errors.r#ref.to_string();
             }
             let mut row_abs = if absolute_row {
                 format!("${row}")
@@ -574,7 +575,7 @@ pub(crate) fn stringify_reference(
             };
             let column = match crate::expressions::utils::number_to_column(column) {
                 Some(s) => s,
-                None => return "#REF!".to_string(),
+                None => return language.errors.r#ref.to_string(),
             };
             let mut col_abs = if absolute_column {
                 format!("${column}")
@@ -735,6 +736,7 @@ fn stringify(
             },
             false,
             false,
+            language,
         ),
         ReferenceKind {
             sheet_name,
@@ -756,6 +758,7 @@ fn stringify(
             },
             false,
             false,
+            language,
         ),
         RangeKind {
             sheet_name,
@@ -804,7 +807,7 @@ fn stringify(
                     displace_data,
                 ) {
                     ShrunkRange::Corners => {}
-                    ShrunkRange::Gone => return "#REF!".to_string(),
+                    ShrunkRange::Gone => return language.errors.r#ref.to_string(),
                     ShrunkRange::At(first, second) => {
                         // Written out as they are now, with nothing more to displace
                         let relative = |is_absolute: bool, value: i32, origin: i32| {
@@ -835,6 +838,7 @@ fn stringify(
                 },
                 full_row,
                 full_column,
+                language,
             );
             let s2 = stringify_reference(
                 context,
@@ -849,6 +853,7 @@ fn stringify(
                 },
                 full_row,
                 full_column,
+                language,
             );
             format!("{s1}:{s2}")
         }
@@ -884,6 +889,7 @@ fn stringify(
                 },
                 full_row,
                 full_column,
+                language,
             );
             let s2 = stringify_reference(
                 context,
@@ -898,6 +904,7 @@ fn stringify(
                 },
                 full_row,
                 full_column,
+                language,
             );
             format!("{s1}:{s2}")
         }
@@ -1305,7 +1312,7 @@ fn stringify(
                 )
             }
         },
-        ErrorKind(kind) => format!("{kind}"),
+        ErrorKind(kind) => kind.to_localized_error_string(language),
         ParseErrorKind { formula, .. } => formula.to_string(),
         EmptyArgKind => "".to_string(),
         SpillRangeOperator { child } => {
