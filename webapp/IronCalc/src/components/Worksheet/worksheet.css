@@ -1,4 +1,5 @@
 .ironcalc-cell-handle {
+  box-sizing: content-box;
   position: absolute;
   width: 5px;
   height: 5px;
@@ -137,6 +138,7 @@
 
 /* Area outline */
 .ic-worksheet-area-outline {
+  box-sizing: content-box;
   position: absolute;
   border: 0px solid var(--palette-sheet-outline-color);
   border-radius: 1px;
@@ -151,6 +153,7 @@
 
 /* Cell outline */
 .ic-worksheet-cell-outline {
+  box-sizing: content-box;
   position: absolute;
   border: 2px solid var(--palette-sheet-outline-color);
   border-radius: 3px;
@@ -162,6 +165,7 @@
 
 /* Extend-to outline */
 .ic-worksheet-extend-to-outline {
+  box-sizing: content-box;
   position: absolute;
   border: 1px dashed var(--palette-sheet-outline-color);
   border-radius: 3px;
@@ -259,6 +263,7 @@
 
 /* Editor wrapper */
 .ic-worksheet-editor-wrapper {
+  box-sizing: content-box;
   position: absolute;
   width: 100%;
   padding: 0;
