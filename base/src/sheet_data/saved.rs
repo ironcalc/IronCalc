@@ -4,7 +4,10 @@
 //! `bitcode` writes a type the way its encoder says, and has no public way to
 //! say it by hand: these are the traits its `derive` uses.
 
-use std::num::NonZeroUsize;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::num::NonZeroUsize;
 
 use bitcode::__private::{Buffer, Decoder, Encoder, Result, View};
 use bitcode::{Decode, Encode};

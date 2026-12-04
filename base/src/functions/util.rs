@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use regex_lite as regex;
 
@@ -82,9 +85,9 @@ pub(crate) fn compare_values(left: &CalcResult, right: &CalcResult) -> i32 {
             let value1 = value1.to_uppercase();
             let value2 = value2.to_uppercase();
             match value1.cmp(&value2) {
-                std::cmp::Ordering::Less => -1,
-                std::cmp::Ordering::Equal => 0,
-                std::cmp::Ordering::Greater => 1,
+                core::cmp::Ordering::Less => -1,
+                core::cmp::Ordering::Equal => 0,
+                core::cmp::Ordering::Greater => 1,
             }
         }
         (CalcResult::String(_value1), CalcResult::Boolean(_value2)) => -1,
@@ -271,7 +274,7 @@ fn result_is_not_equal_to_string(calc_result: &CalcResult, target: &str) -> bool
 
 fn result_is_less_than_string(calc_result: &CalcResult, target: &str) -> bool {
     match calc_result {
-        CalcResult::String(s) => target.cmp(&s.to_lowercase()) == std::cmp::Ordering::Greater,
+        CalcResult::String(s) => target.cmp(&s.to_lowercase()) == core::cmp::Ordering::Greater,
         _ => false,
     }
 }
@@ -280,7 +283,7 @@ fn result_is_less_or_equal_than_string(calc_result: &CalcResult, target: &str) -
     match calc_result {
         CalcResult::String(s) => {
             let lower_case = &s.to_lowercase();
-            target.cmp(lower_case) == std::cmp::Ordering::Less || lower_case == target
+            target.cmp(lower_case) == core::cmp::Ordering::Less || lower_case == target
         }
         _ => false,
     }
@@ -288,7 +291,7 @@ fn result_is_less_or_equal_than_string(calc_result: &CalcResult, target: &str) -
 
 fn result_is_greater_than_string(calc_result: &CalcResult, target: &str) -> bool {
     match calc_result {
-        CalcResult::String(s) => target.cmp(&s.to_lowercase()) == std::cmp::Ordering::Less,
+        CalcResult::String(s) => target.cmp(&s.to_lowercase()) == core::cmp::Ordering::Less,
         _ => false,
     }
 }
@@ -297,7 +300,7 @@ fn result_is_greater_or_equal_than_string(calc_result: &CalcResult, target: &str
     match calc_result {
         CalcResult::String(s) => {
             let lower_case = &s.to_lowercase();
-            target.cmp(lower_case) == std::cmp::Ordering::Greater || lower_case == target
+            target.cmp(lower_case) == core::cmp::Ordering::Greater || lower_case == target
         }
         _ => false,
     }

@@ -1,7 +1,10 @@
 #![deny(missing_docs)]
 
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::{HashMap, HashSet};
+use alloc::borrow::Cow;
 
 use crate::{
     expressions::{

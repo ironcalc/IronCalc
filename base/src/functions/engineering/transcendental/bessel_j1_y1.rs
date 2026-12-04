@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -54,7 +57,7 @@
  *	   by method mentioned above.
  */
 
-use std::f64::consts::FRAC_2_PI;
+use core::f64::consts::FRAC_2_PI;
 
 use super::bessel_util::{high_word, split_words, FRAC_2_SQRT_PI, HUGE};
 

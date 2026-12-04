@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::locale::Locale;
 use crate::number_format::parse_finite_number;

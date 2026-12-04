@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::expressions::utils::parse_reference_a1;
 use crate::formatter::dates::{date_to_serial, from_ironcalc_serial, serial_to_date};
@@ -379,7 +382,7 @@ impl<'a> Model<'a> {
                     return 0.0;
                 }
                 let mut sorted = values.to_vec();
-                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
                 let idx = ((p / 100.0) * (sorted.len() - 1) as f64).floor() as usize;
                 sorted[idx.min(sorted.len() - 1)]
             }
@@ -412,7 +415,7 @@ impl<'a> Model<'a> {
         // positional indices. A formula cfvo that resolves out-of-order (e.g. $G$13=0
         // appearing after cfvo num=20) must be sorted into place while color[i] still
         // maps to the i-th stop in sorted order.
-        stops.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        stops.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
 
         for &(r1, c1, r2, c2) in ranges {
             for row in r1..=r2 {
@@ -700,9 +703,9 @@ impl<'a> Model<'a> {
 
         let mut sorted = values.clone();
         if bottom {
-            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
         } else {
-            sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+            sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(core::cmp::Ordering::Equal));
         }
         let threshold = sorted[n.min(sorted.len()) - 1];
 
@@ -1547,7 +1550,7 @@ impl<'a> Model<'a> {
             .enumerate()
             .collect();
         // sort by priority descending (highest first)
-        list.sort_by_key(|(_, cf)| std::cmp::Reverse(cf.priority));
+        list.sort_by_key(|(_, cf)| core::cmp::Reverse(cf.priority));
         let mut result = Vec::with_capacity(list.len());
         for (index, mut cf) in list {
             self.cf_rule_to_display(&mut cf.cf_rule, sheet);

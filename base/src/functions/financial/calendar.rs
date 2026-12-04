@@ -22,7 +22,10 @@
 //! dates a negative serial, continuing the numbering of the system backwards;
 //! the checked ones fail on them.
 
-use std::cmp::Ordering;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::cmp::Ordering;
 
 use chrono::{Datelike, Duration, NaiveDate};
 

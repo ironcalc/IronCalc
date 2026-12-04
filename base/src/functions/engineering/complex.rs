@@ -1,4 +1,7 @@
-use std::fmt;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::fmt;
 
 use crate::{
     calc_result::CalcResult,

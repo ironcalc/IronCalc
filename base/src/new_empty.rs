@@ -1,6 +1,9 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use chrono::DateTime;
 
-use std::collections::HashMap;
+use crate::collections::HashMap;
 
 use crate::{
     calc_result::Range,
@@ -58,7 +61,7 @@ impl<'a> Model<'a> {
             frozen_rows: 0,
             show_grid_lines: true,
             conditional_formatting: vec![],
-            links: HashMap::new(),
+            links: Default::default(),
         }
     }
 
@@ -97,7 +100,7 @@ impl<'a> Model<'a> {
             for formula in shared_formulas {
                 let t = self.parser.parse(formula, &cell_reference);
                 let static_result = run_static_analysis_on_node(&t);
-                parse_formula.push((std::sync::Arc::new(t), static_result));
+                parse_formula.push((alloc::sync::Arc::new(t), static_result));
             }
             self.parsed_formulas.push(parse_formula);
         }
@@ -761,13 +764,19 @@ impl<'a> Model<'a> {
                 created: now.clone(),
                 last_modified: now,
             },
-            tables: HashMap::new(),
+            tables: Default::default(),
             theme: Default::default(),
         };
         let parsed_formulas = Vec::new();
         let worksheets = &workbook.worksheets;
         let worksheet_names = worksheets.iter().map(|s| s.get_name()).collect();
-        let parser = Parser::new(worksheet_names, vec![], HashMap::new(), locale, language);
+        let parser = Parser::new(
+            worksheet_names,
+            vec![],
+            Default::default(),
+            locale,
+            language,
+        );
 
         let mut model = Model {
             workbook,

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 /* @(#)e_j0.c 1.3 95/01/18 */
 /*
  * ====================================================
@@ -55,7 +58,7 @@
  *	3. Special cases: y0(0)=-inf, y0(x<0)=NaN, y0(inf)=0.
  */
 
-use std::f64::consts::FRAC_2_PI;
+use core::f64::consts::FRAC_2_PI;
 
 use super::bessel_util::{high_word, split_words, FRAC_2_SQRT_PI, HUGE};
 

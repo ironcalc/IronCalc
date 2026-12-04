@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::functions::math_and_trigonometry::array_size::check_array_size;
@@ -5,12 +8,20 @@ use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
 
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 fn random() -> f64 {
     rand::random()
 }
 
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(not(feature = "std"))]
+fn random() -> f64 {
+    crate::platform::random()
+}
+
+#[cfg(all(feature = "std", all(target_arch = "wasm32", target_os = "unknown")))]
 fn random() -> f64 {
     use js_sys::Math;
     Math::random()

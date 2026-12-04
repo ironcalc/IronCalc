@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::token::Error;
 
 // Here we use some numerical routines to solve for some functions:

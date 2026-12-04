@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use super::types::*;
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 

@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::expressions::{
     parser::{stringify::to_excel_string, tests::utils::new_parser},

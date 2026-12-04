@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use regex::Regex;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]

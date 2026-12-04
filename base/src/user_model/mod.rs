@@ -12,6 +12,8 @@ mod links;
 mod merged_cells;
 mod named_cell_styles;
 mod sequence_detector;
+#[cfg(not(feature = "std"))]
+mod tsv;
 mod ui;
 mod undo_redo;
 

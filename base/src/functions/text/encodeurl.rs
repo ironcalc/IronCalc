@@ -1,4 +1,7 @@
-use std::fmt::Write;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::fmt::Write;
 
 use crate::{
     calc_result::CalcResult,

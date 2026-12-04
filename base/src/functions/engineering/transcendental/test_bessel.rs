@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::functions::engineering::transcendental::bessel_k;
 
 use super::{

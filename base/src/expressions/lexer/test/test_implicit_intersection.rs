@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::{
     lexer::{Lexer, LexerMode},
     token::TokenType::*,

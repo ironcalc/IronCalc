@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
-use std::borrow::Cow;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::borrow::Cow;
 
 use super::row::Row;
 use super::*;
@@ -15,8 +18,8 @@ fn number(v: f64) -> Cell {
 fn a_cell_stays_small() {
     // A sheet of numbers costs this much per cell, whatever the cell holds:
     // anything that makes the largest kind of cell larger makes them all so.
-    assert!(std::mem::size_of::<Cell>() <= 48);
-    assert!(std::mem::size_of::<(i32, Cell)>() <= 56);
+    assert!(core::mem::size_of::<Cell>() <= 48);
+    assert!(core::mem::size_of::<(i32, Cell)>() <= 56);
 }
 
 #[test]

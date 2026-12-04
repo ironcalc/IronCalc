@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::lexer::LexerError;
 use crate::expressions::{

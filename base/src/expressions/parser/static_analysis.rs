@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::functions::Function;
 
 use super::Node;
@@ -5,8 +8,8 @@ use super::Node;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use regex_lite as regex;
 
+use crate::sync::OnceLock;
 use regex::Regex;
-use std::sync::OnceLock;
 
 static RANGE_REFERENCE_REGEX: OnceLock<Regex> = OnceLock::new();
 

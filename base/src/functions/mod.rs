@@ -1,4 +1,7 @@
-use std::array::IntoIter;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::array::IntoIter;
 
 use crate::{
     calc_result::CalcResult,

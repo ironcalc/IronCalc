@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::types::CellReferenceIndex;
 use crate::{calc_result::CalcResult, expressions::parser::Node, model::Model};
 
@@ -14,7 +17,7 @@ impl<'a> Model<'a> {
         };
 
         // Standard normal PDF: (1 / sqrt(2π)) * exp(-x^2 / 2)
-        let result = (-(x * x) / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt();
+        let result = (-(x * x) / 2.0).exp() / (2.0 * core::f64::consts::PI).sqrt();
 
         CalcResult::Number(result)
     }

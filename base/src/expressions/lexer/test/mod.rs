@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 mod test_common;
 mod test_implicit_intersection;
 mod test_language;

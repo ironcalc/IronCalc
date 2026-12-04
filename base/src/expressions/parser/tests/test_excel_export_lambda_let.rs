@@ -4,10 +4,13 @@
 //! These tests check that `to_excel_string` produces that form and that the
 //! parser reads it back into the bare internal names.
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 use crate::expressions::parser::stringify::{to_english_string, to_excel_string};
 use crate::expressions::parser::tests::utils::new_parser;
 use crate::expressions::types::CellReferenceRC;
-use std::collections::HashMap;
 
 fn cell() -> CellReferenceRC {
     CellReferenceRC {

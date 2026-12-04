@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::{
     calc_result::CalcResult,
@@ -87,7 +90,7 @@ impl<'a> Model<'a> {
             Ok(s) => s,
             Err(error) => return error,
         };
-        let prefix = HashMap::from([
+        let prefix: HashMap<&str, f64> = HashMap::from([
             ("Y", 1E+24),
             ("Z", 1E+21),
             ("E", 1000000000000000000.0),
@@ -121,7 +124,7 @@ impl<'a> Model<'a> {
             ("ki", 2.0_f64.powf(10.0)),
         ]);
 
-        let mut units = HashMap::new();
+        let mut units: HashMap<&str, HashMap<&str, f64>> = HashMap::new();
 
         let weight = HashMap::from([
             ("g", 1.0),

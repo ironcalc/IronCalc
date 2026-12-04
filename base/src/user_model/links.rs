@@ -1,5 +1,8 @@
-use std::borrow::Cow;
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
+use alloc::borrow::Cow;
 
 use crate::links::{CellLinkView, THEME_COLOR_HYPERLINK};
 use crate::types::{Cell, Color, Link};
@@ -13,7 +16,7 @@ impl UserModel<'_> {
     }
 
     /// Returns all the links in the worksheet, keyed by (row, column).
-    pub fn get_links(&self, sheet: u32) -> Result<&HashMap<(i32, i32), Link>, String> {
+    pub fn get_links(&self, sheet: u32) -> Result<&SerMap<(i32, i32), Link>, String> {
         self.model.get_links(sheet)
     }
 

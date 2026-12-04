@@ -1,7 +1,10 @@
 //! The rows of a sheet, by position: chunks of consecutive rows, allocated as
 //! they are needed.
 
-use std::borrow::Cow;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::borrow::Cow;
 
 use bitcode::{Decode, Encode};
 
@@ -318,7 +321,7 @@ impl SheetData {
             // into the slot of the earlier one, which `dedup_by` then keeps.
             cells.dedup_by(|later, earlier| {
                 if later.0 == earlier.0 {
-                    std::mem::swap(&mut later.1, &mut earlier.1);
+                    core::mem::swap(&mut later.1, &mut earlier.1);
                     true
                 } else {
                     false

@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use core::cmp::max;
 use core::cmp::min;
 

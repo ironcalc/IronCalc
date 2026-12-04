@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 // Grammar:
 // structured references -> table_name "[" arguments "]"
 //  arguments -> table_reference | "["specifier"]"  "," table_reference

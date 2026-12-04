@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -64,7 +67,7 @@ impl<'a> Model<'a> {
             .enumerate()
             .map(|(i, v)| (v, i))
             .collect();
-        indexed_bins.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        indexed_bins.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(core::cmp::Ordering::Equal));
 
         // sorted_bins[i] = (value, original_index)
         let sorted_vals: Vec<f64> = indexed_bins.iter().map(|&(v, _)| v).collect();

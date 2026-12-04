@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 mod test_condition;
 mod test_dates;
 mod test_de_examples;

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::arithmetic::power;
 use crate::cast::NumberOrArray;
 use crate::constants::EXCEL_PRECISION;
@@ -8,7 +11,7 @@ use crate::single_number_fn;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
-use std::f64::consts::PI;
+use core::f64::consts::PI;
 
 impl<'a> Model<'a> {
     pub(crate) fn fn_min(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {

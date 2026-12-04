@@ -1,7 +1,11 @@
 #![deny(missing_docs)]
 
-use std::borrow::Cow;
-use std::{collections::HashMap, fmt::Debug};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
+use alloc::borrow::Cow;
+use core::fmt::Debug;
 
 use serde::{Deserialize, Serialize};
 
@@ -201,7 +205,7 @@ fn update_style(old_value: &Style, style_path: &str, value: &str) -> Result<Styl
 ///
 /// ```rust
 /// # use ironcalc_base::UserModel;
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # fn main() -> Result<(), Box<dyn core::error::Error>> {
 /// let mut model = UserModel::new_empty("model", "en", "UTC", "en")?;
 /// model.set_user_input(0, 1, 1, "=1+1")?;
 /// assert_eq!(model.get_formatted_cell_value(0, 1, 1)?, "2");
@@ -245,7 +249,7 @@ pub(crate) fn selected_sheet_after_move(selected: u32, from: u32, to: u32) -> u3
 }
 
 impl<'a> Debug for UserModel<'a> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("UserModel").finish()
     }
 }
@@ -1224,7 +1228,7 @@ impl<'a> UserModel<'a> {
 
             // SpillCells are transient; save their style as EmptyCell so undo can
             // restore the style index, letting evaluate() recreate the SpillCell correctly.
-            let mut data = HashMap::new();
+            let mut data = SerMap::new();
             for row_idx in worksheet.sheet_data.rows() {
                 if let Some(cell) = worksheet.cell(row_idx, c) {
                     let saved = if let Cell::SpillCell { s, .. } = &*cell {

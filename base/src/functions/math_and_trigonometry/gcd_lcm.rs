@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 // new implementation gcd_lcm.rs
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;

@@ -1,4 +1,7 @@
-use std::vec::Vec;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::vec::Vec;
 
 use crate::{
     expressions::{

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{Binomial, Discrete, DiscreteCDF};
 
 use crate::expressions::types::CellReferenceIndex;

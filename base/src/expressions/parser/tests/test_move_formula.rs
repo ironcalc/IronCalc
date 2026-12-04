@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::expressions::parser::move_formula::{move_formula as mf, MoveContext};
 use crate::expressions::parser::tests::utils::new_parser;

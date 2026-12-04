@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::expect_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     formatter::test::format_number,
     locale::{get_locale, Locale},

@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::expect_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::formatter::lexer::{Compare, Lexer, Token};
 
 #[test]

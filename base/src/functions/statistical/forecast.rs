@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::types::CellReferenceIndex;
 use crate::functions::statistical::running_stats::RunningPairStats;
 use crate::{

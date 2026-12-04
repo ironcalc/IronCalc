@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
 
 use bitcode::{Decode, Encode};
 
@@ -15,13 +18,13 @@ use crate::{
 #[derive(Clone, Encode, Decode)]
 pub(crate) struct RowData {
     pub(crate) row: Option<Row>,
-    pub(crate) data: HashMap<i32, Cell>,
+    pub(crate) data: SerMap<i32, Cell>,
 }
 
 #[derive(Clone, Encode, Decode)]
 pub(crate) struct ColumnData {
     pub(crate) column: Option<Col>,
-    pub(crate) data: HashMap<i32, Cell>,
+    pub(crate) data: SerMap<i32, Cell>,
 }
 
 #[derive(Clone, Encode, Decode)]

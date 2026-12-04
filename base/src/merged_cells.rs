@@ -1,5 +1,8 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::borrow::Cow;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::types::Area;

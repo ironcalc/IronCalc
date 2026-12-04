@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     arithmetic::{array_of_errors, bcast_idx},
     calc_result::CalcResult,

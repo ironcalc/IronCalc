@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use super::lexer::{Compare, Lexer, Token};
 
 pub struct Digit {

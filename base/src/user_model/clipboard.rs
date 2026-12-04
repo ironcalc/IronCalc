@@ -1,11 +1,16 @@
 #![deny(missing_docs)]
 
-use std::borrow::Cow;
-use std::{
-    collections::{HashMap, HashSet},
-    io::Cursor,
-};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 
+use crate::collections::{HashMap, HashSet};
+use alloc::borrow::Cow;
+#[cfg(feature = "std")]
+use std::io::Cursor;
+
+#[cfg(not(feature = "std"))]
+use super::tsv;
+#[cfg(feature = "std")]
 use csv::{ReaderBuilder, WriterBuilder};
 use serde::{Deserialize, Serialize};
 
@@ -135,7 +140,10 @@ impl<'a> UserModel<'a> {
     pub fn copy_to_clipboard(&self) -> Result<Clipboard, String> {
         let selected_area = self.get_selected_view();
         let sheet = selected_area.sheet;
+        #[cfg(feature = "std")]
         let mut wtr = WriterBuilder::new().delimiter(b'\t').from_writer(vec![]);
+        #[cfg(not(feature = "std"))]
+        let mut csv = String::new();
 
         let mut data = HashMap::new();
         let [row_start, column_start, row_end, column_end] = selected_area.range;
@@ -165,11 +173,15 @@ impl<'a> UserModel<'a> {
                 );
                 text_row.push(text);
             }
+            #[cfg(feature = "std")]
             wtr.write_record(text_row)
                 .map_err(|e| format!("Error while processing csv: {e}"))?;
+            #[cfg(not(feature = "std"))]
+            tsv::write_record(&mut csv, &text_row);
             data.insert(row, data_row);
         }
 
+        #[cfg(feature = "std")]
         let csv = String::from_utf8(
             wtr.into_inner()
                 .map_err(|e| format!("Processing error: '{e}'"))?,
@@ -745,18 +757,22 @@ impl<'a> UserModel<'a> {
         let sheet = area.sheet;
 
         // First pass: parse all records so we know the full extent before touching any cells.
-        let mut records: Vec<Vec<String>> = Vec::new();
-        let mut max_width: i32 = 0;
-        let csv_reader = Cursor::new(csv);
-        let mut reader = ReaderBuilder::new()
-            .delimiter(b'\t')
-            .has_headers(false)
-            .from_reader(csv_reader);
-        for r in reader.records().flatten() {
-            let row_data: Vec<String> = r.iter().map(|v| v.to_string()).collect();
-            max_width = max_width.max(row_data.len() as i32);
-            records.push(row_data);
-        }
+        #[cfg(feature = "std")]
+        let records: Vec<Vec<String>> = {
+            let csv_reader = Cursor::new(csv);
+            let mut reader = ReaderBuilder::new()
+                .delimiter(b'\t')
+                .has_headers(false)
+                .from_reader(csv_reader);
+            reader
+                .records()
+                .flatten()
+                .map(|r| r.iter().map(|v| v.to_string()).collect())
+                .collect()
+        };
+        #[cfg(not(feature = "std"))]
+        let records: Vec<Vec<String>> = tsv::read_records(csv);
+        let max_width = records.iter().map(|r| r.len() as i32).max().unwrap_or(0);
         if records.is_empty() {
             return Ok(());
         }

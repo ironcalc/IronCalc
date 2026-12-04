@@ -1,5 +1,8 @@
 #![allow(clippy::expect_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::{
     lexer::util::get_tokens,
     token::{OpCompare, OpSum, TokenType},

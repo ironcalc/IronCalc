@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{Continuous, ContinuousCDF, Gamma};
 use statrs::function::gamma::{gamma, ln_gamma};
 

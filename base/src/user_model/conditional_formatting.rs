@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     cf_types::{CfRule, CfRuleInput, ConditionalFormattingView},
     types::Dxf,

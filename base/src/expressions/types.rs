@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use serde::{Deserialize, Serialize};
 
 // $A$34

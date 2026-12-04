@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::token::get_error_by_name;
 use crate::expressions::types::CellReferenceIndex;
@@ -302,7 +305,7 @@ fn parse_r1c1_number(
     while text.get(*position).is_some_and(u8::is_ascii_digit) {
         *position += 1;
     }
-    let digits = std::str::from_utf8(&text[start..*position]).map_err(|_| invalid())?;
+    let digits = core::str::from_utf8(&text[start..*position]).map_err(|_| invalid())?;
     if !is_relative {
         if digits.is_empty() {
             return Ok(current);

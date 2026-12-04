@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::functions::date_and_time::parse_time_of_day;
 use crate::number_format::{number_to_text, parse_finite_number};
 use crate::{

@@ -1,5 +1,8 @@
 #![deny(missing_docs)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     cf_types::ConditionalFormatting,
     constants::COLUMN_WIDTH_FACTOR,

@@ -1,6 +1,9 @@
 #![allow(clippy::panic)]
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::expressions::parser::stringify::to_rc_format;
 use crate::expressions::parser::tests::utils::{new_parser, to_english_localized_string};

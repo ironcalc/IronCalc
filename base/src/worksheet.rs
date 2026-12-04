@@ -1,4 +1,7 @@
-use std::borrow::Cow;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::borrow::Cow;
 
 use crate::constants::{self, LAST_COLUMN, LAST_ROW};
 use crate::expressions::types::CellReferenceIndex;

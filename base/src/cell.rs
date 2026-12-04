@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     expressions::token::Error, language::Language, locale::Locale,
     number_format::to_excel_precision_str, types::*,

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 // This are somewhat lower precision than the BesselJ and BesselY
 
 use super::bessel_i::bessel_i0;

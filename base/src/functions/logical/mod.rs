@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 mod and_or_xor_not;
 mod bycol_byrow;
 mod lambda;

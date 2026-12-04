@@ -1,4 +1,7 @@
-use std::cmp::Ordering;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::cmp::Ordering;
 
 use crate::{calc_result::CalcResult, expressions::types::CellReferenceIndex, model::Model};
 

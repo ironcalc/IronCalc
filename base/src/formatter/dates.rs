@@ -20,7 +20,7 @@
 //!
 //! The upper limit in every system is 9999-12-31.
 
-use std::fmt::Display;
+use core::fmt::Display;
 
 use chrono::Datelike;
 use chrono::Duration;
@@ -42,7 +42,7 @@ pub enum DateError {
 }
 
 impl Display for DateError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             DateError::OutOfRange => write!(f, "{DATE_OUT_OF_RANGE_MESSAGE}"),
         }

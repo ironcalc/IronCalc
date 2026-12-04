@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -25,7 +28,7 @@ fn solve_system(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
                 m[r1][col]
                     .abs()
                     .partial_cmp(&m[r2][col].abs())
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .unwrap_or(core::cmp::Ordering::Equal)
             })
             .unwrap_or(col);
         m.swap(col, pivot_row);
@@ -73,7 +76,7 @@ fn invert_matrix(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
                 m[r1][col]
                     .abs()
                     .partial_cmp(&m[r2][col].abs())
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .unwrap_or(core::cmp::Ordering::Equal)
             })
             .unwrap_or(col);
         m.swap(col, pivot_row);

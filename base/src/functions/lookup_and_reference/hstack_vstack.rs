@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     calc_result::CalcResult,
     expressions::{
@@ -43,7 +46,7 @@ impl<'a> Model<'a> {
                     row.extend(arr[r].iter().cloned());
                 } else {
                     let ncols = arr.first().map(|r| r.len()).unwrap_or(0);
-                    row.extend(std::iter::repeat_n(na.clone(), ncols));
+                    row.extend(core::iter::repeat_n(na.clone(), ncols));
                 }
             }
             result.push(row);

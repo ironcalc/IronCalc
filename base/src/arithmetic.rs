@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::number_format::parse_finite_number;
 use crate::{
     calc_result::CalcResult,

@@ -1,6 +1,9 @@
 #![deny(missing_docs)]
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 

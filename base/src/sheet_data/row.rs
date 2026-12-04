@@ -1,7 +1,10 @@
 //! A row of cells, and how it holds them: as cells, or as nothing but the
 //! numbers when that is all there is.
 
-use std::borrow::Cow;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use alloc::borrow::Cow;
 
 use crate::constants::LAST_COLUMN;
 use crate::types::Cell;
@@ -63,13 +66,13 @@ fn position(cells: &[(i32, Cell)], column: i32) -> Result<usize, usize> {
 
 /// The cells of a row from some column on, in ascending order of column.
 pub(super) enum RowIter<'a> {
-    Cells(std::slice::Iter<'a, (i32, Cell)>),
+    Cells(core::slice::Iter<'a, (i32, Cell)>),
     Numbers {
         /// The column of the next value, and where it is in the row.
         column: i32,
         offset: u32,
         style: i32,
-        values: std::slice::Iter<'a, f64>,
+        values: core::slice::Iter<'a, f64>,
         /// The numbers of another style from here on.
         other_styles: &'a [(u32, i32)],
     },
@@ -268,7 +271,7 @@ impl Row {
                 if let Cell::NumberCell { v, s } = &cell {
                     if let Some(offset) = Row::offset(*first_column, values, column) {
                         if *s == style_at(*style, other_styles, offset) {
-                            let old = std::mem::replace(&mut values[offset], *v);
+                            let old = core::mem::replace(&mut values[offset], *v);
                             return Some(Cell::NumberCell { v: old, s: *s });
                         }
                     } else if s == style
@@ -298,7 +301,7 @@ impl Row {
             return None;
         }
         match position(cells, column) {
-            Ok(index) => Some(std::mem::replace(&mut cells[index].1, cell)),
+            Ok(index) => Some(core::mem::replace(&mut cells[index].1, cell)),
             Err(index) => {
                 cells.insert(index, (column, cell));
                 None

@@ -1,9 +1,12 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 use crate::expressions::parser::tests::utils::new_parser;
 use crate::expressions::parser::{NamedVariable, Node};
 use crate::expressions::token;
 use crate::expressions::types::CellReferenceRC;
 use crate::functions::Function;
-use std::collections::HashMap;
 
 fn cell() -> CellReferenceRC {
     CellReferenceRC {

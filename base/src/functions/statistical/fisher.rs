@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{Continuous, ContinuousCDF, FisherSnedecor};
 
 use crate::expressions::types::CellReferenceIndex;
@@ -386,7 +389,7 @@ impl<'a> Model<'a> {
 
         if f < 1.0 {
             f = 1.0 / f;
-            std::mem::swap(&mut df1, &mut df2);
+            core::mem::swap(&mut df1, &mut df2);
         }
 
         let dist = match FisherSnedecor::new(df1, df2) {

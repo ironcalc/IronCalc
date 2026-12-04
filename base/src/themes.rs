@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::types::Theme;
 
 pub fn builtin_themes() -> Vec<Theme> {

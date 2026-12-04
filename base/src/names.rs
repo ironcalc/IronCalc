@@ -2,6 +2,9 @@
 //! the methods of the [`Model`] that list, create, check, update and delete
 //! them.
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 

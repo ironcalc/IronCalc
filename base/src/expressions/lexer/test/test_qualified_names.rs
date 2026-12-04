@@ -1,5 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::language::get_language;
 use crate::locale::get_locale;
 

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 pub(crate) enum Case {
     Sensitive,
     Insensitive,

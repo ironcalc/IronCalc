@@ -1,5 +1,8 @@
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::{HashMap, HashSet};
+use core::cmp::Ordering;
 
 use crate::{
     calc_result::CalcResult,

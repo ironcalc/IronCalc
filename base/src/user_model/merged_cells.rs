@@ -1,7 +1,10 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::expressions::types::Area;
 use crate::merged_cells::{merge_across_ranges, merge_down_ranges};
 use crate::types::{Cell, MergedCell};
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 
 use super::{common::UserModel, history::Diff};
 
@@ -19,7 +22,7 @@ impl UserModel<'_> {
     /// See also:
     /// * [Model::merge_cells](crate::Model::merge_cells)
     pub fn merge_cells(&mut self, range: &Area) -> Result<(), String> {
-        self.merge_ranges(std::slice::from_ref(range), false)
+        self.merge_ranges(core::slice::from_ref(range), false)
     }
 
     /// Same as [UserModel::merge_cells] but the merged cell is also centered
@@ -29,7 +32,7 @@ impl UserModel<'_> {
     /// See also:
     /// * [Model::merge_cells_center](crate::Model::merge_cells_center)
     pub fn merge_cells_center(&mut self, range: &Area) -> Result<(), String> {
-        self.merge_ranges(std::slice::from_ref(range), true)
+        self.merge_ranges(core::slice::from_ref(range), true)
     }
 
     /// Merges each row of `range` separately into a one-row-tall merged cell

@@ -1,4 +1,7 @@
-use std::cmp::Ordering;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::cmp::Ordering;
 
 use crate::expressions::{parser::ArrayNode, token::Error, types::CellReferenceIndex};
 

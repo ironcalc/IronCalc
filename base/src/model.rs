@@ -1,9 +1,12 @@
 #![deny(missing_docs)]
 
-use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::Arc;
-use std::vec::Vec;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
+use alloc::borrow::Cow;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use crate::arithmetic::power;
 use crate::expressions::parser::static_analysis::run_static_analysis_on_node;
@@ -48,7 +51,10 @@ pub use crate::mock_time::get_milliseconds_since_epoch;
 /// * The JavaScript environment
 /// * Or mocked for tests
 #[cfg(not(any(test, feature = "mock_time")))]
-#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[cfg(all(
+    feature = "std",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 #[allow(clippy::expect_used)]
 pub fn get_milliseconds_since_epoch() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -64,7 +70,18 @@ pub fn get_milliseconds_since_epoch() -> i64 {
 /// * The JavaScript environment
 /// * Or mocked for tests
 #[cfg(not(any(test, feature = "mock_time")))]
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(not(feature = "std"))]
+pub fn get_milliseconds_since_epoch() -> i64 {
+    crate::platform::milliseconds_since_epoch()
+}
+
+/// Number of milliseconds since January 1, 1970
+/// Used by time and date functions. It takes the value from the environment:
+/// * The Operative System
+/// * The JavaScript environment
+/// * Or mocked for tests
+#[cfg(not(any(test, feature = "mock_time")))]
+#[cfg(all(feature = "std", all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn get_milliseconds_since_epoch() -> i64 {
     use js_sys::Date;
     Date::now() as i64
@@ -1428,7 +1445,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::{Model, types::Color};
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// assert_eq!(model.workbook.worksheet(0)?.color, Color::None);
     /// model.set_sheet_color(0, &Color::Rgb("#DBBE29".to_string()))?;
@@ -1572,7 +1589,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// assert_eq!(model.is_empty_cell(0, 1, 1)?, true);
     /// model.set_user_input(0, 1, 1, "Attention is all you need".to_string());
@@ -1792,7 +1809,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::cell::CellValue;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// model.set_user_input(0, 1, 1, "Stella!".to_string());
     /// let model2 = Model::from_bytes(&model.to_bytes(), "en")?;
@@ -1819,7 +1836,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::cell::CellValue;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// model.set_user_input(0, 1, 1, "Stella!".to_string());
     /// let model2 = Model::from_workbook(model.workbook, "en")?;
@@ -1903,7 +1920,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::expressions::types::CellReferenceIndex;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// model.set_user_input(0, 1, 1, "Stella!".to_string());
     /// let reference = model.parse_reference("Sheet1!D40");
@@ -1969,7 +1986,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::expressions::types::{Area, CellReferenceIndex};
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let source = CellReferenceIndex { sheet: 0, row: 3, column: 1};
     /// let target = CellReferenceIndex { sheet: 0, row: 50, column: 1};
@@ -2041,7 +2058,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "=B1*D4".to_string());
@@ -2097,7 +2114,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::expressions::types::CellReferenceIndex;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let source = CellReferenceIndex {sheet: 0, row: 1, column: 1};
     /// let target = CellReferenceIndex {sheet: 0, row: 30, column: 1};
@@ -2155,7 +2172,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "=SIN(B1*C3)+1".to_string());
@@ -2244,7 +2261,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "Hello!".to_string())?;
@@ -2292,7 +2309,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "TRUE".to_string())?;
@@ -2334,7 +2351,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "42".to_string())?;
@@ -2377,7 +2394,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "=A2*2".to_string())?;
@@ -2515,7 +2532,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::cell::CellValue;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// model.set_user_input(0, 1, 1, "100$".to_string());
     /// model.set_user_input(0, 2, 1, "125$".to_string());
@@ -3023,7 +3040,7 @@ impl<'a> Model<'a> {
     ///
     /// ```rust
     /// # use ironcalc_base::Model;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "=1/3".to_string());
@@ -3150,7 +3167,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::expressions::types::Area;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "100$".to_string());
@@ -3253,7 +3270,7 @@ impl<'a> Model<'a> {
     /// ```rust
     /// # use ironcalc_base::Model;
     /// # use ironcalc_base::expressions::types::Area;
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn main() -> Result<(), Box<dyn core::error::Error>> {
     /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
     /// let (sheet, row, column) = (0, 1, 1);
     /// model.set_user_input(sheet, row, column, "100$".to_string());

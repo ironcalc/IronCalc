@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::OnceLock};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
+use crate::sync::OnceLock;
 
 use bitcode::{Decode, Encode};
 
@@ -539,10 +543,10 @@ pub fn get_default_language() -> &'static Language {
     get_language("en").unwrap()
 }
 
-static LANGUAGES: OnceLock<HashMap<String, Language>> = OnceLock::new();
+static LANGUAGES: OnceLock<SerMap<String, Language>> = OnceLock::new();
 
 #[allow(clippy::expect_used)]
-fn get_languages() -> &'static HashMap<String, Language> {
+fn get_languages() -> &'static SerMap<String, Language> {
     LANGUAGES.get_or_init(|| {
         bitcode::decode(include_bytes!("language.bin")).expect("Failed parsing language file")
     })

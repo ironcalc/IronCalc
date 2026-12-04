@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::constants::EXCEL_DATE_BASE;
 
 #[derive(Clone)]

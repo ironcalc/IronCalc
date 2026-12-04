@@ -5,7 +5,10 @@
 //! now. Inserting and deleting rows and columns went the long way for every
 //! formula of the workbook until the node-level version replaced it.
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use crate::expressions::parser::displace::{displaced_node, Displacement};
 use crate::expressions::parser::stringify::{to_rc_format, to_string_displaced, DisplaceData};

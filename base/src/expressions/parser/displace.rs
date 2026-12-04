@@ -12,6 +12,9 @@
 //! [`to_string_displaced`](super::stringify::to_string_displaced) and parsing
 //! it back in the cell's new place, without the writing and the parsing.
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use super::stringify::{displace_coordinates, shrink_range, DisplaceData, ShrunkRange};
 use super::Node;
 use crate::constants::{LAST_COLUMN, LAST_ROW};

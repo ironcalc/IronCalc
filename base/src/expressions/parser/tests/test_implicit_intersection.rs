@@ -1,8 +1,11 @@
 #![allow(clippy::panic)]
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 use crate::expressions::parser::Node;
 use crate::expressions::types::CellReferenceRC;
-use std::collections::HashMap;
 
 use crate::expressions::parser::tests::utils::new_parser;
 

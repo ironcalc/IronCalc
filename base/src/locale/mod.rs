@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::OnceLock};
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
+use crate::sync::OnceLock;
 
 use bitcode::{Decode, Encode};
 
@@ -88,10 +92,10 @@ pub fn get_default_locale() -> &'static Locale {
     get_locale("en").unwrap()
 }
 
-static LOCALES: OnceLock<HashMap<String, Locale>> = OnceLock::new();
+static LOCALES: OnceLock<SerMap<String, Locale>> = OnceLock::new();
 
 #[allow(clippy::expect_used)]
-fn get_locales() -> &'static HashMap<String, Locale> {
+fn get_locales() -> &'static SerMap<String, Locale> {
     LOCALES.get_or_init(|| {
         bitcode::decode(include_bytes!("locales.bin")).expect("Failed parsing locale")
     })

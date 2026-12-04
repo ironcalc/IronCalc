@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::types::{
     Border, BorderItem, BorderStyle, Color, Fill, Font, FontScheme, Style, StyleIncludes,
 };

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 // https://github.com/JuliaLang/openlibm/blob/master/src/e_jn.c
 
 /*

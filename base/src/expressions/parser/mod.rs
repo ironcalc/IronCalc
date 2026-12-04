@@ -29,7 +29,10 @@ f_args  => e (',' e)*
 </pre>
 */
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
 
 use crate::functions::Function;
 use crate::language::get_default_language;
@@ -281,7 +284,7 @@ pub struct Parser<'a> {
     /// there is a defined name or a table called the same.
     bound_names: Vec<String>,
     context: CellReferenceRC,
-    tables: HashMap<String, Table>,
+    tables: SerMap<String, Table>,
     locale: &'a Locale,
     language: &'a Language,
     /// Completion hint for the position currently being parsed. The deepest
@@ -298,7 +301,7 @@ pub struct Parser<'a> {
 pub fn new_parser_english<'a>(
     worksheets: Vec<String>,
     defined_names: Vec<DefinedNameS>,
-    tables: HashMap<String, Table>,
+    tables: SerMap<String, Table>,
 ) -> Parser<'a> {
     let locale = get_default_locale();
     let language = get_default_language();
@@ -309,7 +312,7 @@ impl<'a> Parser<'a> {
     pub fn new(
         worksheets: Vec<String>,
         defined_names: Vec<DefinedNameS>,
-        tables: HashMap<String, Table>,
+        tables: SerMap<String, Table>,
         locale: &'a Locale,
         language: &'a Language,
     ) -> Parser<'a> {

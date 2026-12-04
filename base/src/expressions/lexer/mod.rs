@@ -42,7 +42,10 @@
 //! assert!(matches!(lexer.next_token(), TokenType::Reference { .. }));
 //! ```
 
-use std::mem;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use core::mem;
 
 use serde::{Deserialize, Serialize};
 
@@ -70,7 +73,7 @@ pub struct LexerError {
     pub message: String,
 }
 
-pub(super) type Result<T> = std::result::Result<T, LexerError>;
+pub(super) type Result<T> = core::result::Result<T, LexerError>;
 
 /// Decides whether `name` should be accepted as an identifier in R1C1 mode, once
 /// the reference-parsing paths have already failed.

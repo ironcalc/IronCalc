@@ -2,7 +2,10 @@
 //! A block of cells with everything a renderer needs to paint them, fetched
 //! in one call rather than one call per cell.
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 
 use serde::Serialize;
 

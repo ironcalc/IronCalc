@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{ChiSquared, Continuous, ContinuousCDF};
 
 use crate::expressions::parser::ArrayNode;

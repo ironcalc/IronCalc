@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashSet;
 
 use crate::{
     calc_result::CalcResult,

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 // CHAR, CODE, UNICHAR, CLEAN, ASC
 
 use super::common::broadcast_text;

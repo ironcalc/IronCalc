@@ -1,6 +1,10 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
 use bitcode::{Decode, Encode};
+use core::{fmt::Display, str::FromStr};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, fmt::Display, str::FromStr};
 
 use crate::{cf_types::ConditionalFormatting, expressions::token::Error};
 
@@ -140,7 +144,7 @@ impl DateSystem {
 }
 
 impl Display for DateSystem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         write!(formatter, "{}", self.as_str())
     }
 }
@@ -192,7 +196,7 @@ pub struct Workbook {
     pub name: String,
     pub settings: WorkbookSettings,
     pub metadata: Metadata,
-    pub tables: HashMap<String, Table>,
+    pub tables: SerMap<String, Table>,
     pub theme: Theme,
 }
 
@@ -282,7 +286,7 @@ pub enum SheetState {
 }
 
 impl Display for SheetState {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
             SheetState::Visible => write!(formatter, "visible"),
             SheetState::Hidden => write!(formatter, "hidden"),
@@ -377,7 +381,7 @@ pub struct Worksheet {
     pub show_grid_lines: bool,
     pub conditional_formatting: Vec<ConditionalFormatting>,
     /// Hyperlinks in the worksheet, keyed by (row, column) of the cell they are attached to
-    pub links: HashMap<(i32, i32), Link>,
+    pub links: SerMap<(i32, i32), Link>,
 }
 
 /// Internal representation of Excel's sheet_data
@@ -708,7 +712,7 @@ pub enum FontScheme {
 }
 
 impl Display for FontScheme {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
             FontScheme::Minor => write!(formatter, "minor"),
             FontScheme::Major => write!(formatter, "major"),
@@ -793,7 +797,7 @@ impl HorizontalAlignment {
 
 // FIXME: Is there a way to generate this automatically?
 impl Display for HorizontalAlignment {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
             HorizontalAlignment::Center => write!(formatter, "center"),
             HorizontalAlignment::CenterContinuous => write!(formatter, "centerContinuous"),
@@ -826,7 +830,7 @@ impl VerticalAlignment {
 }
 
 impl Display for VerticalAlignment {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
             VerticalAlignment::Bottom => write!(formatter, "bottom"),
             VerticalAlignment::Center => write!(formatter, "center"),
@@ -960,7 +964,7 @@ pub enum BorderStyle {
 }
 
 impl Display for BorderStyle {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
             BorderStyle::Thin => write!(formatter, "thin"),
             BorderStyle::Thick => write!(formatter, "thick"),

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{Continuous, ContinuousCDF, StudentsT};
 
 use crate::expressions::types::CellReferenceIndex;
@@ -38,7 +41,7 @@ fn cauchy_upper_quantile(q: f64) -> f64 {
         // tan(PI/2) is not infinity in floating point
         return 0.0;
     }
-    1.0 / (std::f64::consts::PI * q).tan()
+    1.0 / (core::f64::consts::PI * q).tan()
 }
 
 enum TTestType {

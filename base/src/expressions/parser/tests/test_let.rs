@@ -1,8 +1,11 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::HashMap;
 use crate::expressions::parser::tests::utils::new_parser;
 use crate::expressions::parser::Node;
 use crate::expressions::token;
 use crate::expressions::types::CellReferenceRC;
-use std::collections::HashMap;
 
 #[test]
 fn names_are_parsed_correctly() {

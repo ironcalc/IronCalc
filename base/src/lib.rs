@@ -26,6 +26,21 @@
 //! ```
 
 #![warn(clippy::print_stdout)]
+#![cfg_attr(not(feature = "std"), no_std)]
+
+#[macro_use]
+extern crate alloc;
+
+// Only needed without `std`
+#[cfg(feature = "std")]
+use {hashbrown as _, once_cell as _};
+
+mod collections;
+#[cfg(not(feature = "std"))]
+pub mod platform;
+#[cfg(not(feature = "std"))]
+mod prelude;
+mod sync;
 
 pub mod builtin_styles;
 pub mod calc_result;

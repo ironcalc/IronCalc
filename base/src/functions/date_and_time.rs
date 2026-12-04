@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::tz::Tz;
 use chrono::DateTime;
 use chrono::NaiveDateTime;
@@ -227,7 +230,7 @@ enum WeekendPattern {
     SatOnly,
 }
 
-impl std::convert::TryFrom<i32> for WeekendPattern {
+impl core::convert::TryFrom<i32> for WeekendPattern {
     type Error = ();
     fn try_from(code: i32) -> Result<Self, Self::Error> {
         Ok(match code {
@@ -1103,7 +1106,7 @@ impl<'a> Model<'a> {
             Ok(n) => n.floor() as i64,
             Err(e) => return e,
         };
-        let mut holidays: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        let mut holidays: crate::collections::HashSet<i64> = crate::collections::HashSet::new();
         // An omitted optional argument, as in NETWORKDAYS(A1, B1, ), means no holidays
         if args.len() == 3 && !matches!(args[2], Node::EmptyArgKind) {
             let values = match self.get_array_of_dates(&args[2], cell) {
@@ -1277,7 +1280,7 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let mut holidays: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        let mut holidays: crate::collections::HashSet<i64> = crate::collections::HashSet::new();
         // An omitted optional argument, as in NETWORKDAYS(A1, B1, ), means no holidays
         if args.len() == 4 && !matches!(args[3], Node::EmptyArgKind) {
             let values = match self.get_array_of_dates(&args[3], cell) {
@@ -1821,7 +1824,7 @@ impl<'a> Model<'a> {
         start: i64,
         mut days: i32,
         weekend: &[bool; 7],
-        holidays: &std::collections::HashSet<i64>,
+        holidays: &crate::collections::HashSet<i64>,
         cell: CellReferenceIndex,
     ) -> Result<i64, CalcResult> {
         let system = self.date_system();
@@ -1841,8 +1844,8 @@ impl<'a> Model<'a> {
         &mut self,
         arg_option: Option<&Node>,
         cell: CellReferenceIndex,
-    ) -> Result<std::collections::HashSet<i64>, CalcResult> {
-        let mut holiday_set = std::collections::HashSet::new();
+    ) -> Result<crate::collections::HashSet<i64>, CalcResult> {
+        let mut holiday_set = crate::collections::HashSet::new();
 
         // An omitted optional argument, as in WORKDAY(A1, 10, ), means no holidays
         if let Some(arg) = arg_option.filter(|arg| !matches!(arg, Node::EmptyArgKind)) {

@@ -11,16 +11,33 @@ readme = "README.md"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
+default = ["std"]
+# Uses the Rust standard library. Disable it (`default-features = false`) to
+# build for `no_std` + `alloc` targets such as microcontrollers. Without it the
+# embedder provides the clock and the entropy, see the `platform` module.
+std = [
+  "serde/std",
+  "chrono/default",
+  "chrono-tz/std",
+  "bitcode/std",
+  "dep:csv",
+  "dep:rand",
+  "regex/default",
+]
 # Replaces the system clock with the mock in `mock_time.rs` so dependent
 # crates can test volatile functions (NOW, TODAY, ...) deterministically.
-mock_time = []
+mock_time = ["std"]
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 ryu = "1.0"
-chrono = "0.4"
-bitcode = "0.6.9"
-csv = "1.3.0"
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+bitcode = { version = "0.6.9", default-features = false, features = ["derive"] }
+csv = { version = "1.3.0", optional = true }
+# The following are only used without `std`
+num-traits = { version = "0.2", default-features = false, features = ["libm"] }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "serde"] }
+once_cell = { version = "1", default-features = false, features = ["race", "alloc"] }
 statrs = { version = "0.19.1", default-features = false, features = [] }
 
 [dev-dependencies]
@@ -33,8 +50,8 @@ wasm-bindgen = { version = "0.2" }
 regex-lite = { version = "0.1.6" }
 
 [target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
-rand = "0.10.3"
-chrono-tz = "0.10"
-regex = "1.0"
+rand = { version = "0.10.3", optional = true }
+chrono-tz = { version = "0.10", default-features = false }
+regex = { version = "1.0", default-features = false, features = ["unicode-perl", "unicode-case"] }
 
 

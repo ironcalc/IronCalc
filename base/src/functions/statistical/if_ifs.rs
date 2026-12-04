@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::types::CellReferenceIndex;
 use crate::functions::util::build_criteria;
@@ -403,7 +406,7 @@ impl<'a> Model<'a> {
                 let mut total = 0.0;
                 let node = match self.run_ifs(
                     &sum_range,
-                    std::slice::from_ref(&criteria_range),
+                    core::slice::from_ref(&criteria_range),
                     &fn_criteria,
                     cell,
                     |v| total += v,

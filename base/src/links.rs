@@ -1,7 +1,10 @@
 //! Cell hyperlinks. Links are cell metadata: the text displayed in the cell is the
 //! cell content and is not part of the link.
 
-use std::collections::HashMap;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::SerMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -122,7 +125,7 @@ impl Model<'_> {
     }
 
     /// Returns all the links in the worksheet, keyed by (row, column).
-    pub fn get_links(&self, sheet: u32) -> Result<&HashMap<(i32, i32), Link>, String> {
+    pub fn get_links(&self, sheet: u32) -> Result<&SerMap<(i32, i32), Link>, String> {
         Ok(&self.workbook.worksheet(sheet)?.links)
     }
 

@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use crate::{
     types::{Style, StyleIncludes},
     user_model::history::Diff,

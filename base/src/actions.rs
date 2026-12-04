@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use bitcode::{Decode, Encode};
 
 use crate::cf_types::{CfRule, Cfvo};
@@ -79,7 +82,7 @@ fn displace_links<F>(worksheet: &mut Worksheet, map: F)
 where
     F: Fn(i32, i32) -> Option<(i32, i32)>,
 {
-    let links = std::mem::take(&mut worksheet.links);
+    let links = core::mem::take(&mut worksheet.links);
     worksheet.links = links
         .into_iter()
         .filter_map(|((row, column), link)| map(row, column).map(|key| (key, link)))
@@ -94,7 +97,7 @@ fn displace_merged_cells<F>(worksheet: &mut Worksheet, map: F)
 where
     F: Fn(i32, i32, i32, i32) -> Option<(i32, i32, i32, i32)>,
 {
-    let merged_cells = std::mem::take(&mut worksheet.merged_cells);
+    let merged_cells = core::mem::take(&mut worksheet.merged_cells);
     worksheet.merged_cells = merged_cells
         .into_iter()
         .filter_map(|m| {
@@ -1819,7 +1822,7 @@ impl<'a> Model<'a> {
         // Merged ranges are remapped wholesale at the end; take them out so the
         // per-column rebuild (which goes through `set_user_input`) does not trip
         // over the covered-cell guard.
-        let merged_cells = std::mem::take(&mut self.workbook.worksheet_mut(sheet)?.merged_cells);
+        let merged_cells = core::mem::take(&mut self.workbook.worksheet_mut(sheet)?.merged_cells);
 
         // Move columns in the correct order
         if delta > 0 {
@@ -1894,7 +1897,7 @@ impl<'a> Model<'a> {
         // Merged ranges are remapped wholesale at the end; take them out so the
         // per-row rebuild (which goes through `set_user_input`) does not trip
         // over the covered-cell guard.
-        let merged_cells = std::mem::take(&mut self.workbook.worksheet_mut(sheet)?.merged_cells);
+        let merged_cells = core::mem::take(&mut self.workbook.worksheet_mut(sheet)?.merged_cells);
 
         // Move rows in the correct order
         if delta > 0 {

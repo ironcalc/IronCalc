@@ -1,3 +1,6 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 use statrs::distribution::{Continuous, ContinuousCDF, Weibull};
 
 use crate::expressions::types::CellReferenceIndex;

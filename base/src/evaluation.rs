@@ -39,8 +39,11 @@
 //! Nothing here depends on the order in which cells are visited, only the
 //! amount of work does.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
+use crate::collections::{HashMap, HashSet};
+use alloc::sync::Arc;
 
 use crate::calc_result::CalcResult;
 use crate::constants::{LAST_COLUMN, LAST_ROW};
@@ -56,7 +59,7 @@ use crate::types::{ArrayKind, Cell, Worksheet};
 #[derive(Default, Clone, Copy)]
 pub(crate) struct KeyHasher(u64);
 
-impl std::hash::Hasher for KeyHasher {
+impl core::hash::Hasher for KeyHasher {
     fn write(&mut self, bytes: &[u8]) {
         for byte in bytes {
             self.write_u32(*byte as u32);
@@ -76,7 +79,7 @@ impl std::hash::Hasher for KeyHasher {
     }
 }
 
-pub(crate) type KeyBuild = std::hash::BuildHasherDefault<KeyHasher>;
+pub(crate) type KeyBuild = core::hash::BuildHasherDefault<KeyHasher>;
 
 /// `(sheet, row, column)`: a position in the workbook.
 pub(crate) type CellKey = (u32, i32, i32);
@@ -440,7 +443,7 @@ const DEFAULT_MAX_STACK: usize = 256 * 1024;
 #[inline(never)]
 fn stack_address() -> usize {
     let marker = 0u8;
-    std::hint::black_box(&marker) as *const u8 as usize
+    core::hint::black_box(&marker) as *const u8 as usize
 }
 
 /// The limit a new model starts with. Under test it can be set from outside,
