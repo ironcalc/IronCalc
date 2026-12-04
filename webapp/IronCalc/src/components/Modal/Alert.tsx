@@ -1,6 +1,7 @@
 import "./modal-dialog.css";
 import { X } from "lucide-react";
 import { type ReactNode, useId, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "../Button/Button";
 import { IconButton } from "../Button/IconButton";
 import { ModalDialog } from "./ModalDialog";
@@ -22,8 +23,9 @@ export function Alert({
   title,
   message,
   confirmLabel = "OK",
-  closeLabel = "Close",
+  closeLabel,
 }: AlertProperties) {
+  const { t } = useTranslation();
   const modalId = useId();
   const titleId = `${modalId}-title`;
   const { modalRef, restoreFocus } = useModalFocus(open);
@@ -57,7 +59,7 @@ export function Alert({
         <IconButton
           ref={closeButtonRef}
           icon={<X />}
-          aria-label={closeLabel}
+          aria-label={closeLabel ?? t("common.close")}
           onClick={closeModal}
         />
       </div>

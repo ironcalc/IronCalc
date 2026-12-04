@@ -6,6 +6,7 @@ import {
   useId,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { IconButton } from "../Button/IconButton";
 
 import "./input.css";
@@ -56,6 +57,7 @@ export const Input = forwardRef<HTMLInputElement, InputProperties>(
     const id = idProp ?? autoId;
     const helperId = `${id}-helper`;
     const [editMode, setEditMode] = useState(false);
+    const { t } = useTranslation();
 
     const handleStep = (
       direction: "up" | "down",
@@ -94,7 +96,7 @@ export const Input = forwardRef<HTMLInputElement, InputProperties>(
           <>
             <IconButton
               icon={<Minus />}
-              aria-label="Decrease"
+              aria-label={t("common.decrease")}
               type="button"
               variant="ghost"
               size="xs"
@@ -154,7 +156,7 @@ export const Input = forwardRef<HTMLInputElement, InputProperties>(
             )}
             <IconButton
               icon={<Plus />}
-              aria-label="Increase"
+              aria-label={t("common.increase")}
               type="button"
               variant="ghost"
               size="xs"

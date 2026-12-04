@@ -12,7 +12,11 @@
   },
   "common": {
     "apply": "Apply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "close": "Close",
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "pick_icon": "Pick icon"
   },
   "conditional_formatting": {
     "add_new_rule": "Add a new rule",

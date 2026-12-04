@@ -12,7 +12,11 @@
   },
   "common": {
     "apply": "Anwenden",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "decrease": "Verringern",
+    "increase": "Erhöhen",
+    "pick_icon": "Symbol auswählen"
   },
   "conditional_formatting": {
     "add_new_rule": "Neue Regel hinzufügen",

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { createAnchoredPortal } from "../createAnchoredPortal";
 import "./icon-picker.css";
 
@@ -68,6 +69,7 @@ interface IconPickerProps {
 
 const IconPicker = ({ value, color, onChange }: IconPickerProps) => {
   const [open, setOpen] = useState(false);
+  const { t } = useTranslation();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999 });
@@ -120,7 +122,7 @@ const IconPicker = ({ value, color, onChange }: IconPickerProps) => {
         ref={buttonRef}
         type="button"
         className="ic-icon-picker-trigger"
-        aria-label="Pick icon"
+        aria-label={t("common.pick_icon")}
         onClick={() => setOpen((o) => !o)}
       >
         <spec.Icon
