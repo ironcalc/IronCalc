@@ -1044,3 +1044,84 @@ fn defined_name_comment_survives_cut_paste_rename_and_duplicate() {
         comment: "Local rate".to_string()
     }));
 }
+
+#[test]
+fn delete_sheet_drops_its_local_names() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("local", "Sheet2!$A$1").scope(1))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("global", "Sheet1!$A$1"))
+        .unwrap();
+
+    model.delete_sheet(1).unwrap();
+
+    let names = model.get_defined_name_list();
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0].name, "global");
+    assert!(model
+        .model
+        .workbook
+        .defined_names
+        .iter()
+        .all(|dn| dn.sheet_id.is_none()));
+}
+
+#[test]
+fn delete_sheet_local_names_undo_redo() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("local", "Sheet2!$A$1").scope(1))
+        .unwrap();
+
+    model.delete_sheet(1).unwrap();
+    assert!(model.get_defined_name_list().is_empty());
+
+    // One undo step brings back the sheet and then its name
+    model.undo().unwrap();
+    let names = model.get_defined_name_list();
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0].name, "local");
+    assert_eq!(names[0].scope, Some(1));
+
+    model.redo().unwrap();
+    assert!(model.get_defined_name_list().is_empty());
+    assert_eq!(model.get_worksheets_properties().len(), 1);
+}
+
+#[test]
+fn delete_sheet_local_names_propagate() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("local", "Sheet2!$A$1").scope(1))
+        .unwrap();
+    let mut model2 = new_empty_user_model();
+    model2
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(model2.get_defined_name_list().len(), 1);
+
+    model.delete_sheet(1).unwrap();
+    model2
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(model2.get_worksheets_properties().len(), 1);
+    assert!(model2.get_defined_name_list().is_empty());
+}
+
+#[test]
+fn delete_only_sheet_leaves_no_history() {
+    let mut model = new_empty_user_model();
+    model
+        .new_defined_name(DefinedNameEntry::new("local", "Sheet1!$A$1").scope(0))
+        .unwrap();
+    assert!(model.delete_sheet(0).is_err());
+    assert_eq!(model.get_defined_name_list().len(), 1);
+    // Only the name creation is in the history, not a failed sheet deletion
+    model.undo().unwrap();
+    assert!(model.get_defined_name_list().is_empty());
+}

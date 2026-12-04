@@ -639,6 +639,10 @@ impl<'a> Model<'a> {
         self.workbook
             .named_functions
             .retain(|nf| nf.sheet_id != Some(sheet_id));
+        // ... and so do the defined names
+        self.workbook
+            .defined_names
+            .retain(|dn| dn.sheet_id != Some(sheet_id));
         self.reset_parsed_structures();
         Ok(())
     }

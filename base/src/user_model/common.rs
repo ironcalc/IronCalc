@@ -15,7 +15,7 @@ use crate::{
     },
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
-        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem,
+        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, DefinedName,
         HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
         VerticalAlignment,
     },
@@ -629,6 +629,7 @@ impl<'a> UserModel<'a> {
     pub fn delete_sheet(&mut self, sheet: u32) -> Result<(), String> {
         let worksheet = self.model.workbook.worksheet(sheet)?;
         let sheet_id = worksheet.sheet_id;
+        let old_data = Box::new(worksheet.clone());
         let named_functions = self
             .model
             .workbook
@@ -637,20 +638,48 @@ impl<'a> UserModel<'a> {
             .filter(|nf| nf.sheet_id == Some(sheet_id))
             .cloned()
             .collect();
-
-        self.push_diff_list(vec![Diff::DeleteSheet {
-            sheet,
-            old_data: Box::new(worksheet.clone()),
-            named_functions,
-        }]);
-
         let sheet_count = self.model.workbook.worksheets.len() as u32;
-        // If we are deleting the last sheet we need to change the selected sheet
-        if sheet == sheet_count - 1 && sheet_count > 1 {
-            self.view.sheet = sheet_count - 2;
+        if sheet_count == 1 {
+            return Err("Cannot delete only sheet".to_string());
         }
 
+        // Defined names local to the sheet go with it. They are deleted by
+        // their own diffs *before* the sheet, so that undo (which replays the
+        // diffs in reverse) recreates them once the sheet is back.
+        let local_names: Vec<DefinedName> = self
+            .model
+            .workbook
+            .defined_names
+            .iter()
+            .filter(|dn| dn.sheet_id == Some(sheet_id))
+            .cloned()
+            .collect();
+        let mut diff_list = Vec::new();
+        for defined_name in local_names {
+            diff_list.push(Diff::DeleteDefinedName {
+                name: defined_name.name,
+                scope: Some(sheet),
+                old_value: defined_name.formula,
+                old_hidden: defined_name.hidden,
+                old_comment: defined_name.comment,
+            });
+        }
+        diff_list.push(Diff::DeleteSheet {
+            sheet,
+            old_data,
+            named_functions,
+        });
+
         self.model.delete_sheet(sheet)?;
+        // The selected sheet keeps pointing at the same sheet; if that sheet
+        // was deleted the next one (or the previous one, for the last) is selected.
+        let selected = if self.view.sheet > sheet {
+            self.view.sheet - 1
+        } else {
+            self.view.sheet
+        };
+        self.view.sheet = selected.min(sheet_count - 2);
+        self.push_diff_list(diff_list);
         self.view.sheets.remove(&sheet_id);
         Ok(())
     }
