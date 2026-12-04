@@ -1,6 +1,7 @@
 import type { KeyboardEventHandler, ReactNode, RefObject } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createAnchoredPortal } from "../createAnchoredPortal";
+import { registerOpenModal } from "./modalEscape";
 
 interface ModalDialogProperties {
   modalRef: RefObject<HTMLDivElement | null>;
@@ -22,6 +23,10 @@ export function ModalDialog({
   const [portalAnchor, setPortalAnchor] = useState<HTMLSpanElement | null>(
     null,
   );
+  // Escape closes the modal wherever the focus is (modalEscape.ts)
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => registerOpenModal({ close: () => onCloseRef.current() }), []);
 
   return (
     <>

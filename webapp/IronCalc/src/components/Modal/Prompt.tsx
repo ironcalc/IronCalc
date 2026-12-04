@@ -62,7 +62,6 @@ export function Prompt({
 
   const { onKeyDown } = useModalKeyDown({
     focusableElements: [closeButtonRef, submitButtonRef],
-    onClose: closeModal,
     onConfirm: handleSubmit,
   });
 
@@ -96,10 +95,8 @@ export function Prompt({
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === "Escape") {
-              event.preventDefault();
-              closeModal();
-            } else if (event.key === "Enter") {
+            // Escape closes the modal before it gets here (modalEscape.ts)
+            if (event.key === "Enter") {
               event.preventDefault();
               submitButtonRef.current?.focus();
             }

@@ -225,7 +225,6 @@ export function LinkDialog({
 
   const { onKeyDown } = useModalKeyDown({
     focusableElements: [closeButtonRef, saveButtonRef],
-    onClose: closeModal,
     onConfirm: handleSave,
   });
 

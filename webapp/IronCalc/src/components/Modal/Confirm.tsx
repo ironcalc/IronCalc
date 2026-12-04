@@ -50,7 +50,6 @@ export function Confirm({
 
   const { onKeyDown } = useModalKeyDown({
     focusableElements: [closeButtonRef, confirmButtonRef],
-    onClose: closeModal,
     onConfirm: handleConfirm,
   });
 
