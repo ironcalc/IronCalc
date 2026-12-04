@@ -107,3 +107,15 @@ fn new_sheet_selects_it() {
     model.new_sheet().unwrap();
     assert_eq!(model.get_selected_sheet(), 1);
 }
+
+#[test]
+fn delete_sheet_before_selected_keeps_selection() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model.new_sheet().unwrap();
+    model.set_selected_sheet(2).unwrap();
+    model.delete_sheet(0).unwrap();
+    // The same sheet (now at index 1) stays selected
+    assert_eq!(model.get_selected_sheet(), 1);
+    assert_eq!(model.get_worksheets_properties()[1].name, "Sheet3");
+}

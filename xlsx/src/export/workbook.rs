@@ -89,7 +89,11 @@ pub(crate) fn get_workbook_xml(workbook: &Workbook, selected_sheet: u32) -> Stri
         let name = escape_xml(name);
         let local_sheet_id = if let Some(sheet_id) = defined_name.sheet_id {
             // In Excel the localSheetId is actually the index of the sheet.
-            let excel_local_sheet_id = sheet_id_to_sheet_index.get(&sheet_id).unwrap();
+            // A name scoped to a sheet that does not exist cannot be written
+            // (Excel would reject the file), so it is skipped.
+            let Some(excel_local_sheet_id) = sheet_id_to_sheet_index.get(&sheet_id) else {
+                continue;
+            };
             format!(" localSheetId=\"{excel_local_sheet_id}\"")
         } else {
             "".to_string()
@@ -124,7 +128,11 @@ pub(crate) fn get_workbook_xml(workbook: &Workbook, selected_sheet: u32) -> Stri
         let name = function.english_name();
         let name = escape_xml(&name);
         let local_sheet_id = if let Some(sheet_id) = function.sheet_id {
-            let excel_local_sheet_id = sheet_id_to_sheet_index.get(&sheet_id).unwrap();
+            // A name scoped to a sheet that does not exist cannot be written
+            // (Excel would reject the file), so it is skipped.
+            let Some(excel_local_sheet_id) = sheet_id_to_sheet_index.get(&sheet_id) else {
+                continue;
+            };
             format!(" localSheetId=\"{excel_local_sheet_id}\"")
         } else {
             "".to_string()
