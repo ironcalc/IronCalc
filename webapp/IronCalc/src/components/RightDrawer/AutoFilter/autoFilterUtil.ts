@@ -2,6 +2,7 @@ import type {
   AutoFilter,
   FilterCondition,
   FilterOperator,
+  MergedCell,
 } from "@ironcalc/wasm";
 import { columnNameFromNumber } from "@ironcalc/wasm";
 
@@ -65,6 +66,33 @@ export function getAutoFilterRange(
   autoFilter: AutoFilter | undefined | null,
 ): FilterRange | null {
   return autoFilter ? parseFilterRange(autoFilter.range) : null;
+}
+
+/**
+ * The columns of the autofilter (the first one is 0) that a merged cell of
+ * the header covers: all the columns of the merged cell but its first one.
+ * They have no button and are not offered to filter or sort: a merged header
+ * cell stands for its first column.
+ */
+export function coveredHeaderColumns(
+  range: FilterRange,
+  mergedCells: MergedCell[],
+): Set<number> {
+  const covered = new Set<number>();
+  for (const merge of mergedCells) {
+    if (
+      range.rowStart < merge.row ||
+      range.rowStart >= merge.row + merge.height
+    ) {
+      continue;
+    }
+    const first = Math.max(merge.column, range.columnStart);
+    const last = Math.min(merge.column + merge.width - 1, range.columnEnd);
+    for (let column = first + 1; column <= last; column += 1) {
+      covered.add(column - range.columnStart);
+    }
+  }
+  return covered;
 }
 
 /**
