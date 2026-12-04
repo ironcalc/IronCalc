@@ -897,6 +897,43 @@ impl<'a> UserModel<'a> {
         Ok(())
     }
 
+    /// Ctrl/Cmd+Shift+Arrow: extends the selection from its moving corner to
+    /// the edge of the data in `direction` (where Ctrl/Cmd+Arrow would go from
+    /// there), keeping the anchor, as Excel does
+    pub fn on_expand_selected_range_to_edge(
+        &mut self,
+        direction: NavigationDirection,
+    ) -> Result<(), String> {
+        let sheet = self.view.sheet;
+        let view = self.sheet_view(sheet)?;
+        let worksheet = self.model.workbook.worksheet(sheet)?;
+        let (row, column) = worksheet.navigate_to_edge_in_direction(
+            view.focus_row,
+            view.focus_column,
+            direction,
+        )?;
+        self.on_area_selecting(row, column)
+    }
+
+    /// Ctrl/Cmd+Home and Ctrl/Cmd+End: to A1, or to the last cell of the used
+    /// area (its last row and last column). With `extend` (Shift) the
+    /// selection grows from its anchor to that cell instead.
+    pub fn on_navigate_to_sheet_corner(&mut self, end: bool, extend: bool) -> Result<(), String> {
+        let sheet = self.view.sheet;
+        let (row, column) = if end {
+            let dimension = self.model.workbook.worksheet(sheet)?.dimension();
+            (dimension.max_row, dimension.max_column)
+        } else {
+            (1, 1)
+        };
+        // An area selection scrolls the cell into view
+        self.on_area_selecting(row, column)?;
+        if extend {
+            return Ok(());
+        }
+        self.select_single_cell(sheet, row, column)
+    }
+
     /// User navigates to the edge in the given direction
     pub fn on_navigate_to_edge_in_direction(
         &mut self,
