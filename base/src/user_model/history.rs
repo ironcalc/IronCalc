@@ -7,7 +7,7 @@ use crate::{
     cf_types::CfRule,
     model::NamedFunctionEntry,
     types::{
-        Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
+        Cell, Col, Color, DateSystem, Dxf, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
         SheetState, Style, StyleIncludes, Theme, Worksheet,
     },
 };
@@ -351,7 +351,23 @@ pub(crate) enum Diff {
         old_value: Vec<MergedCell>,
         new_value: Vec<MergedCell>,
     },
+    /// Installs `dxf` at `index` of the workbook's differential format table
+    /// (`styles.dxfs`). Adding or updating a conditional formatting rule with a
+    /// format appends a dxf and the rule only carries its `dxf_id`, so the
+    /// action pushes this diff ahead of its CF diff: a model replaying the
+    /// queue ends up with the same table and the same indices. Undo is a no-op,
+    /// like in the originating model, where the dxf table is append-only and an
+    /// undone rule leaves its dxf behind (redo reuses it).
+    AddDxf {
+        index: u32,
+        dxf: Box<Dxf>,
+    },
 }
+
+/// How far past the end of the dxf table a replayed [`Diff::AddDxf`] may
+/// land. A receiver that lags this little is padded with empty dxfs; anything
+/// further is a corrupt queue and is refused.
+pub(crate) const MAX_DXF_GAP: usize = 16;
 
 pub(crate) type DiffList = Vec<Diff>;
 

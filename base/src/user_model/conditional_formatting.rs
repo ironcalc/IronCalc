@@ -35,6 +35,7 @@ impl<'a> UserModel<'a> {
         range: &str,
         rule: CfRuleInput,
     ) -> Result<(), String> {
+        let dxf_start = self.model.workbook.styles.dxfs.len();
         let priority = self.model.add_conditional_formatting(sheet, range, rule)?;
         // Read back the stored entry so the Diff contains the dxf_id that was assigned.
         let stored_rule = self
@@ -52,12 +53,14 @@ impl<'a> UserModel<'a> {
                 dxf_id: 0,
                 stop_if_true: false,
             });
-        self.push_diff_list(vec![Diff::AddConditionalFormatting {
+        let mut diff_list = self.new_dxf_diffs(dxf_start);
+        diff_list.push(Diff::AddConditionalFormatting {
             sheet,
             range: range.to_string(),
             rule: Box::new(stored_rule),
             priority,
-        }]);
+        });
+        self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
         Ok(())
     }
@@ -86,6 +89,7 @@ impl<'a> UserModel<'a> {
         new_range: &str,
         new_rule: CfRuleInput,
     ) -> Result<(), String> {
+        let dxf_start = self.model.workbook.styles.dxfs.len();
         let old =
             self.model
                 .update_conditional_formatting(sheet, index as usize, new_range, new_rule)?;
@@ -104,7 +108,8 @@ impl<'a> UserModel<'a> {
                 dxf_id: 0,
                 stop_if_true: false,
             });
-        self.push_diff_list(vec![Diff::UpdateConditionalFormatting {
+        let mut diff_list = self.new_dxf_diffs(dxf_start);
+        diff_list.push(Diff::UpdateConditionalFormatting {
             sheet,
             index,
             old_range: old.range,
@@ -112,9 +117,25 @@ impl<'a> UserModel<'a> {
             old_priority: old.priority,
             new_range: new_range.to_string(),
             new_rule: Box::new(stored_rule),
-        }]);
+        });
+        self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
         Ok(())
+    }
+
+    /// One `AddDxf` diff for every dxf appended to the workbook's table since it
+    /// had `start` entries. A CF rule only references its format by `dxf_id`;
+    /// without these a model replaying the diff queue would have the rule but
+    /// not its format.
+    fn new_dxf_diffs(&self, start: usize) -> Vec<Diff> {
+        self.model.workbook.styles.dxfs[start..]
+            .iter()
+            .enumerate()
+            .map(|(offset, dxf)| Diff::AddDxf {
+                index: (start + offset) as u32,
+                dxf: Box::new(dxf.clone()),
+            })
+            .collect()
     }
 
     /// Raises the priority of the CF rule at `index` on `sheet` by swapping its

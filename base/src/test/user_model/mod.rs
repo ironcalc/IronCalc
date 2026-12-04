@@ -10,6 +10,7 @@ mod test_cells_block;
 mod test_clear_cells;
 mod test_column_style;
 mod test_conditional_formatting;
+mod test_conditional_formatting_dxf_sync;
 mod test_cut_n_paste;
 mod test_date_system;
 mod test_defined_names;

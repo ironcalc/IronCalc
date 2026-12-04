@@ -5,12 +5,12 @@ use crate::{
     constants::COLUMN_WIDTH_FACTOR,
     expressions::types::Area,
     model::DefinedNameEntry,
-    types::{ArrayKind, Cell, Style},
+    types::{ArrayKind, Cell, Dxf, Style},
     UserModel,
 };
 
 use crate::user_model::common::selected_sheet_after_move;
-use crate::user_model::history::{Diff, DiffList};
+use crate::user_model::history::{Diff, DiffList, MAX_DXF_GAP};
 
 impl<'a> UserModel<'a> {
     pub(super) fn apply_undo_diff_list(&mut self, diff_list: &DiffList) -> Result<(), String> {
@@ -658,6 +658,9 @@ impl<'a> UserModel<'a> {
                     }
                     needs_evaluation = true;
                 }
+                // The dxf table is append-only: the originating model keeps the
+                // dxf of an undone rule too, and redo reuses it.
+                Diff::AddDxf { .. } => {}
                 Diff::SwapConditionalFormattingPriority {
                     sheet,
                     index_a,
@@ -1150,6 +1153,27 @@ impl<'a> UserModel<'a> {
                     if i < ws.conditional_formatting.len() {
                         ws.conditional_formatting[i].range = new_range.clone();
                         ws.conditional_formatting[i].cf_rule = *new_rule.clone();
+                    }
+                    needs_evaluation = true;
+                }
+                Diff::AddDxf { index, dxf } => {
+                    // Mirror the originating model's table: same index, same
+                    // content. On a model already in sync this is a plain push.
+                    // A receiver that lags a little is padded with empty dxfs;
+                    // an index further out is refused, so a queue cannot make
+                    // us allocate an arbitrary amount.
+                    let dxfs = &mut self.model.workbook.styles.dxfs;
+                    let index = *index as usize;
+                    if index < dxfs.len() {
+                        dxfs[index] = *dxf.clone();
+                    } else if index - dxfs.len() <= MAX_DXF_GAP {
+                        dxfs.resize(index, Dxf::default());
+                        dxfs.push(*dxf.clone());
+                    } else {
+                        return Err(format!(
+                            "Invalid dxf index {index}: the dxf table has {} entries",
+                            dxfs.len()
+                        ));
                     }
                     needs_evaluation = true;
                 }
