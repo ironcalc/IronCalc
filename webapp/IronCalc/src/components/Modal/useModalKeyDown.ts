@@ -2,23 +2,13 @@ import { type KeyboardEvent, type RefObject, useCallback } from "react";
 
 interface Options {
   focusableElements: RefObject<HTMLElement | null>[];
-  onClose: () => void;
   onConfirm?: () => void;
 }
 
-export function useModalKeyDown({
-  focusableElements,
-  onClose,
-  onConfirm,
-}: Options) {
+// Escape is not handled here: ModalDialog closes on it (modalEscape.ts)
+export function useModalKeyDown({ focusableElements, onConfirm }: Options) {
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         onConfirm?.();
@@ -43,7 +33,7 @@ export function useModalKeyDown({
         }
       }
     },
-    [focusableElements, onClose, onConfirm],
+    [focusableElements, onConfirm],
   );
 
   return { onKeyDown };
