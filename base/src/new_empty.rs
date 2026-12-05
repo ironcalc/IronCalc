@@ -3,14 +3,14 @@ use chrono::DateTime;
 use std::collections::HashMap;
 
 use crate::{
+    actions::map_cf_rule_formulas,
     calc_result::Range,
+    cut_paste::cf_sqref_anchor,
     expressions::{
         lexer::LexerMode,
         parser::{
             static_analysis::run_static_analysis_on_node,
-            stringify::{
-                rename_sheet_in_node, to_english_string, to_localized_string, to_rc_format,
-            },
+            stringify::{rename_sheet_in_node, to_english_string, to_rc_format},
             NamedVariable, Node, Parser,
         },
         types::CellReferenceRC,
@@ -37,6 +37,38 @@ pub const IRONCALC_USER: &str = "IronCalc User";
 fn is_valid_sheet_name(name: &str) -> bool {
     let invalid = ['\\', '/', '*', '?', ':', '[', ']'];
     !name.is_empty() && name.chars().count() <= 31 && !name.contains(&invalid[..])
+}
+
+/// Renames the sheet at `sheet_index` to `new_name` in a formula stored in
+/// the internal English form (defined names, conditional formatting), with or
+/// without a leading `=`. `parser` must be in English and still know the old
+/// sheet name. A formula that does not refer to the sheet, or that cannot be
+/// parsed, is returned verbatim.
+fn rename_sheet_in_english_formula(
+    parser: &mut Parser<'_>,
+    formula: &str,
+    context: &CellReferenceRC,
+    sheet_index: u32,
+    new_name: &str,
+) -> String {
+    let trimmed = formula.trim();
+    let has_eq = trimmed.starts_with('=');
+    let body = trimmed.strip_prefix('=').unwrap_or(trimmed);
+    let mut node = parser.parse(body, context);
+    if let Node::ParseErrorKind { .. } = node {
+        return formula.to_string();
+    }
+    let before = to_english_string(&node, context);
+    rename_sheet_in_node(&mut node, sheet_index, new_name);
+    let after = to_english_string(&node, context);
+    if before == after {
+        return formula.to_string();
+    }
+    if has_eq {
+        format!("={after}")
+    } else {
+        after
+    }
 }
 
 impl<'a> Model<'a> {
@@ -588,6 +620,14 @@ impl<'a> Model<'a> {
         // Set the mode back to A1
         self.parser.set_lexer_mode(LexerMode::A1);
 
+        // Defined-name and conditional-formatting formulas are stored in
+        // English (see [Model::user_formula_to_internal]): parse and render
+        // them in English whatever the active locale and language are.
+        let locale = self.locale;
+        let language = self.language;
+        self.parser.set_locale(get_default_locale());
+        self.parser.set_language(get_default_language());
+
         // We reparse all the defined names formulas
         let mut defined_names = Vec::new();
         // Defined names do not have a context, we can use anything
@@ -597,9 +637,13 @@ impl<'a> Model<'a> {
             column: 1,
         };
         for defined_name in &mut self.workbook.defined_names {
-            let mut t = self.parser.parse(&defined_name.formula, cell_reference);
-            rename_sheet_in_node(&mut t, sheet_index, new_name);
-            let formula = to_localized_string(&t, cell_reference, self.locale, self.language);
+            let formula = rename_sheet_in_english_formula(
+                &mut self.parser,
+                &defined_name.formula,
+                cell_reference,
+                sheet_index,
+                new_name,
+            );
             defined_names.push(DefinedName {
                 name: defined_name.name.clone(),
                 formula,
@@ -609,6 +653,26 @@ impl<'a> Model<'a> {
             });
         }
         self.workbook.defined_names = defined_names;
+
+        // Conditional formatting formulas of every sheet, relative to the
+        // top-left cell of their range
+        for worksheet in &mut self.workbook.worksheets {
+            let sheet_name = worksheet.get_name();
+            for cf in &mut worksheet.conditional_formatting {
+                let (row, column) = cf_sqref_anchor(&cf.range).unwrap_or((1, 1));
+                let context = CellReferenceRC {
+                    sheet: sheet_name.clone(),
+                    row,
+                    column,
+                };
+                let parser = &mut self.parser;
+                cf.cf_rule = map_cf_rule_formulas(cf.cf_rule.clone(), &mut |f| {
+                    rename_sheet_in_english_formula(parser, f, &context, sheet_index, new_name)
+                });
+            }
+        }
+        self.parser.set_locale(locale);
+        self.parser.set_language(language);
 
         // And the bodies of the named functions
         self.update_named_function_bodies(&|_, body, _, _| {
