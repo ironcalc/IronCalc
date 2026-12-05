@@ -387,3 +387,137 @@ fn a_reference_pushed_off_the_sheet_is_gone() {
         Some(Node::ErrorKind(Error::REF))
     );
 }
+
+#[test]
+fn moving_an_interior_row_or_column_onto_a_range_end_keeps_the_range() {
+    let worksheets = vec!["Sheet1".to_string(), "Sheet2".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let locale = get_default_locale();
+    let language = get_default_language();
+
+    let cases = [
+        (
+            "SUM(D2:D4)",
+            (5, 4),
+            (5, 4),
+            DisplaceData::RowMove {
+                sheet: 0,
+                row: 3,
+                delta: -1,
+            },
+            "SUM(D2:D4)",
+            true,
+        ),
+        (
+            "SUM(D2:D4)",
+            (5, 4),
+            (5, 4),
+            DisplaceData::RowMove {
+                sheet: 0,
+                row: 3,
+                delta: 1,
+            },
+            "SUM(D2:D4)",
+            true,
+        ),
+        (
+            "SUM(D2:D4)",
+            (3, 5),
+            (2, 5),
+            DisplaceData::RowMove {
+                sheet: 0,
+                row: 3,
+                delta: -1,
+            },
+            "SUM(D2:D4)",
+            false,
+        ),
+        (
+            "SUM($B$2:$D$2)",
+            (2, 5),
+            (2, 5),
+            DisplaceData::ColumnMove {
+                sheet: 0,
+                column: 3,
+                delta: -1,
+            },
+            "SUM($B$2:$D$2)",
+            true,
+        ),
+        (
+            "SUM(B2:D2)",
+            (2, 5),
+            (2, 5),
+            DisplaceData::ColumnMove {
+                sheet: 0,
+                column: 3,
+                delta: 1,
+            },
+            "SUM(B2:D2)",
+            true,
+        ),
+        (
+            "SUM(2:4)",
+            (5, 4),
+            (5, 4),
+            DisplaceData::RowMove {
+                sheet: 0,
+                row: 3,
+                delta: -1,
+            },
+            "SUM(2:4)",
+            true,
+        ),
+        (
+            "SUM(B:D)",
+            (2, 5),
+            (2, 5),
+            DisplaceData::ColumnMove {
+                sheet: 0,
+                column: 3,
+                delta: -1,
+            },
+            "SUM(B:D)",
+            true,
+        ),
+        (
+            "SUM(Sheet2!D2:D4)",
+            (5, 4),
+            (5, 4),
+            DisplaceData::RowMove {
+                sheet: 1,
+                row: 3,
+                delta: -1,
+            },
+            "SUM(Sheet2!D2:D4)",
+            true,
+        ),
+    ];
+
+    for (formula, from, to, data, expected_text, expect_unchanged) in cases {
+        let node = parser.parse(formula, &reference(from.0, from.1));
+        let text = to_string_displaced(&node, &reference(from.0, from.1), &data, locale, language);
+        assert_eq!(text, expected_text, "'{formula}' written out");
+
+        let expected = parser.parse(&text, &reference(to.0, to.1));
+        let displacement = Displacement {
+            data: &data,
+            from,
+            to,
+        };
+        let displaced = displaced_node(&node, &displacement);
+        if expect_unchanged {
+            assert!(
+                displaced.is_none(),
+                "'{formula}' from {from:?} to {to:?} should not rewrite node"
+            );
+        } else {
+            let displaced = displaced.unwrap();
+            assert_eq!(
+                to_rc_format(&displaced),
+                to_rc_format(&expected),
+                "'{formula}' from {from:?} to {to:?}"
+            );
+        }
+    }
+}

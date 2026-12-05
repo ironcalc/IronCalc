@@ -795,5 +795,189 @@ fn test_column_move_right_two_updates_intermediate_refs_by_one() {
     assert_eq!(model._get_formula("E5"), "=SUM($I3:$J7)");
 }
 
+#[test]
+fn test_move_interior_row_onto_range_ends() {
+    // Issue #1833: moving an interior row onto the first row of a range must keep the range.
+    let mut model = new_empty_model();
+    model._set("D2", "36");
+    model._set("D3", "8");
+    model._set("D4", "40");
+    model._set("D5", "=SUM(D2:D4)");
+    model.evaluate();
+    assert_eq!(model._get_text("D5"), "84");
+
+    model.move_rows_action(0, 3, 1, -1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("D5"), "=SUM(D2:D4)");
+    assert_eq!(model._get_text("D5"), "84");
+    assert_eq!(model._get_text("D2"), "8");
+    assert_eq!(model._get_text("D3"), "36");
+    assert_eq!(model._get_text("D4"), "40");
+
+    // Symmetric: moving an interior row down onto the last row of a range keeps it.
+    let mut model = new_empty_model();
+    model._set("D2", "36");
+    model._set("D3", "8");
+    model._set("D4", "40");
+    model._set("D5", "=SUM(D2:D4)");
+    model.evaluate();
+
+    model.move_rows_action(0, 3, 1, 1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("D5"), "=SUM(D2:D4)");
+    assert_eq!(model._get_text("D5"), "84");
+    assert_eq!(model._get_text("D2"), "36");
+    assert_eq!(model._get_text("D3"), "40");
+    assert_eq!(model._get_text("D4"), "8");
+
+    // Multi-step interior jumps onto first and last rows of a larger range.
+    let mut model = new_empty_model();
+    for r in 2..=6 {
+        model._set(&format!("D{r}"), &format!("{r}"));
+    }
+    model._set("E2", "=SUM(D2:D6)");
+    model._set("E3", "=SUM($D$2:$D$6)");
+    model._set("E4", "=SUM(D$2:$D6)");
+    model._set("E7", "=SUM(2:6)");
+    model._set("F7", "=SUM(B2:D6)");
+    model.evaluate();
+
+    model.move_rows_action(0, 5, 1, -3).unwrap();
+    model.evaluate();
+    // Rows 2..=4 shifted down to 3..=5 when row 5 moved to row 2.
+    assert_eq!(model._get_formula("E3"), "=SUM(D2:D6)");
+    assert_eq!(model._get_text("E3"), "20");
+    assert_eq!(model._get_formula("E4"), "=SUM($D$2:$D$6)");
+    assert_eq!(model._get_text("E4"), "20");
+    assert_eq!(model._get_formula("E5"), "=SUM(D$2:$D6)");
+    assert_eq!(model._get_text("E5"), "20");
+    assert_eq!(model._get_formula("E7"), "=SUM(2:6)");
+    assert_eq!(model._get_formula("F7"), "=SUM(B2:D6)");
+
+    model.move_rows_action(0, 3, 1, 3).unwrap();
+    model.evaluate();
+    // Row 3 moved to row 6; rows 4 and 5 shifted up to rows 3 and 4.
+    assert_eq!(model._get_formula("E6"), "=SUM(D2:D6)");
+    assert_eq!(model._get_text("E6"), "20");
+    assert_eq!(model._get_formula("E3"), "=SUM($D$2:$D$6)");
+    assert_eq!(model._get_formula("E4"), "=SUM(D$2:$D6)");
+    assert_eq!(model._get_formula("E7"), "=SUM(2:6)");
+    assert_eq!(model._get_formula("F7"), "=SUM(B2:D6)");
+
+    // Multi-row interior block moved onto first or last row keeps the range.
+    let mut model = new_empty_model();
+    for r in 2..=5 {
+        model._set(&format!("D{r}"), &format!("{r}"));
+    }
+    model._set("D6", "=SUM(D2:D5)");
+    model.evaluate();
+    assert_eq!(model._get_text("D6"), "14");
+
+    model.move_rows_action(0, 3, 2, -1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("D6"), "=SUM(D2:D5)");
+    assert_eq!(model._get_text("D6"), "14");
+
+    model.move_rows_action(0, 3, 2, 1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("D6"), "=SUM(D2:D5)");
+    assert_eq!(model._get_text("D6"), "14");
+
+    // Cross-sheet range: moving interior row on Sheet2 preserves Sheet2!D2:D4 and Sheet1 D2:D4.
+    let mut model = new_empty_model();
+    model.new_sheet();
+    model._set("A1", "=SUM(Sheet2!D2:D4)+SUM(D2:D4)");
+    model.evaluate();
+    model.move_rows_action(1, 3, 1, -1).unwrap();
+    assert_eq!(model._get_formula("A1"), "=SUM(Sheet2!D2:D4)+SUM(D2:D4)");
+}
+
+#[test]
+fn test_move_interior_column_onto_range_ends() {
+    let mut model = new_empty_model();
+    model._set("B2", "36");
+    model._set("C2", "8");
+    model._set("D2", "40");
+    model._set("E2", "=SUM(B2:D2)");
+    model._set("E3", "=SUM($B$2:$D$2)");
+    model._set("E4", "=SUM(B:D)");
+    model._set("F5", "=SUM(B2:D4)");
+    model.evaluate();
+    assert_eq!(model._get_text("E2"), "84");
+
+    // Move interior column C left onto first column B.
+    model.move_columns_action(0, 3, 1, -1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("E2"), "=SUM(B2:D2)");
+    assert_eq!(model._get_text("E2"), "84");
+    assert_eq!(model._get_formula("E3"), "=SUM($B$2:$D$2)");
+    assert_eq!(model._get_formula("E4"), "=SUM(B:D)");
+    assert_eq!(model._get_formula("F5"), "=SUM(B2:D4)");
+
+    // Move interior column C right onto last column D.
+    model.move_columns_action(0, 3, 1, 1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("E2"), "=SUM(B2:D2)");
+    assert_eq!(model._get_text("E2"), "84");
+    assert_eq!(model._get_formula("E3"), "=SUM($B$2:$D$2)");
+    assert_eq!(model._get_formula("E4"), "=SUM(B:D)");
+    assert_eq!(model._get_formula("F5"), "=SUM(B2:D4)");
+
+    // Multi-column interior block moved onto first or last column keeps the range.
+    let mut model = new_empty_model();
+    model._set("B2", "1");
+    model._set("C2", "2");
+    model._set("D2", "3");
+    model._set("E2", "4");
+    model._set("F2", "=SUM(B2:E2)");
+    model.evaluate();
+
+    model.move_columns_action(0, 3, 2, -1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("F2"), "=SUM(B2:E2)");
+    assert_eq!(model._get_text("F2"), "10");
+
+    model.move_columns_action(0, 3, 2, 1).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("F2"), "=SUM(B2:E2)");
+    assert_eq!(model._get_text("F2"), "10");
+}
+
+#[test]
+fn test_move_row_outside_or_endpoint_of_range() {
+    // Interior row moved strictly outside above shrinks the start of the range.
+    let mut model = new_empty_model();
+    model._set("D5", "=SUM(D2:D4)");
+    model.evaluate();
+    model.move_rows_action(0, 3, 1, -2).unwrap();
+    assert_eq!(model._get_formula("D5"), "=SUM(D3:D4)");
+
+    // Interior row moved strictly outside below onto the formula row avoids circular ref.
+    let mut model = new_empty_model();
+    model._set("D2", "36");
+    model._set("D3", "8");
+    model._set("D4", "40");
+    model._set("D5", "=SUM(D2:D4)");
+    model.evaluate();
+    model.move_rows_action(0, 3, 1, 2).unwrap();
+    model.evaluate();
+    assert_eq!(model._get_formula("D4"), "=SUM(D2:D3)");
+    assert_eq!(model._get_text("D4"), "76");
+
+    // Outside row jumping completely across the range shifts the range.
+    let mut model = new_empty_model();
+    model._set("E1", "=SUM(D2:D4)");
+    model.evaluate();
+    model.move_rows_action(0, 5, 1, -4).unwrap();
+    assert_eq!(model._get_formula("E2"), "=SUM(D3:D5)");
+
+    // Endpoint row moved outward expands the range to follow it.
+    let mut model = new_empty_model();
+    model._set("D5", "=SUM(D2:D4)");
+    model.evaluate();
+    model.move_rows_action(0, 2, 1, -1).unwrap();
+    assert_eq!(model._get_formula("D5"), "=SUM(D1:D4)");
+}
+
 // A  B  C  D  E  F  G   H  I  J   K   L   M   N   O   P   Q   R
 // 1  2  3  4  5  6  7   8  9  10  11  12  13  14  15  16  17  18

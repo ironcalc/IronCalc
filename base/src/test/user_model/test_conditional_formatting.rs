@@ -1220,3 +1220,26 @@ fn test_undo_redo_lower_priority() {
     model.redo().unwrap();
     assert_eq!(priorities(&model), vec![2, 1]);
 }
+
+#[test]
+fn move_interior_row_onto_range_end_preserves_cf_formula() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(
+            0,
+            "A1:A1",
+            CfRuleInput::Formula {
+                formula: "=SUM(D2:D4)>50".to_string(),
+                format: Dxf::default(),
+                stop_if_true: false,
+            },
+        )
+        .unwrap();
+    model.move_rows_action(0, 3, 1, -1).unwrap();
+    let list = model.get_conditional_formatting_list(0).unwrap();
+    if let CfRule::Formula { formula, .. } = &list[0].cf_rule {
+        assert_eq!(formula, "=SUM(D2:D4)>50");
+    } else {
+        panic!("Expected Formula CF rule");
+    }
+}
