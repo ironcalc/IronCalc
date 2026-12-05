@@ -696,6 +696,17 @@ impl<'a> UserModel<'a> {
                     needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.merged_cells = old_value.clone();
                 }
+                Diff::SetConditionalFormattingList {
+                    sheet,
+                    old_value,
+                    new_value: _,
+                } => {
+                    needs_evaluation = true;
+                    self.model
+                        .workbook
+                        .worksheet_mut(*sheet)?
+                        .conditional_formatting = old_value.clone();
+                }
             }
         }
         if needs_evaluation {
@@ -1190,6 +1201,17 @@ impl<'a> UserModel<'a> {
                     // Merged cells block spilling, so a change can affect results
                     needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.merged_cells = new_value.clone();
+                }
+                Diff::SetConditionalFormattingList {
+                    sheet,
+                    old_value: _,
+                    new_value,
+                } => {
+                    needs_evaluation = true;
+                    self.model
+                        .workbook
+                        .worksheet_mut(*sheet)?
+                        .conditional_formatting = new_value.clone();
                 }
             }
         }
