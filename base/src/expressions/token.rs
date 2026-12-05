@@ -227,10 +227,13 @@ pub enum TokenType {
         sheet: String,
         name: String,
     },
-    String(String),     // "A season"
-    Number(f64),        // 123.4
-    Boolean(bool),      // TRUE | FALSE
-    Error(Error),       // #VALUE!
+    String(String), // "A season"
+    Number(f64),    // 123.4
+    Boolean(bool),  // TRUE | FALSE
+    Error(Error),   // #VALUE!
+    /// A sheet-qualified `#REF!` error (`Sheet1!#REF!` or `'Other Sheet'!#REF!`),
+    /// written by Excel when cells referenced on another sheet are deleted.
+    QualifiedRefError(String),
     Compare(OpCompare), // <,>, ...
     Addition(OpSum),    // +,-
     Product(OpProduct), // *,/

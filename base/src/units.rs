@@ -290,6 +290,7 @@ impl<'a> Model<'a> {
             Node::OpRangeKind { .. } => None,
             Node::OpConcatenateKind { .. } => None,
             Node::ErrorKind(_) => None,
+            Node::SheetRefErrorKind { .. } => None,
             Node::ParseErrorKind { .. } => None,
             Node::EmptyArgKind => None,
             Node::NamedFunctionKind { .. } => None,

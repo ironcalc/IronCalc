@@ -258,6 +258,10 @@ pub enum Node {
         right: Box<Node>,
     },
     ErrorKind(token::Error),
+    SheetRefErrorKind {
+        sheet_name: String,
+        sheet_index: Option<u32>,
+    },
     ParseErrorKind {
         formula: String,
         message: String,
@@ -1163,6 +1167,13 @@ impl<'a> Parser<'a> {
                 defined_name
             }
             TokenType::Error(kind) => Node::ErrorKind(kind),
+            TokenType::QualifiedRefError(sheet) => {
+                let sheet_index = self.get_sheet_index_by_name(&sheet);
+                Node::SheetRefErrorKind {
+                    sheet_name: sheet,
+                    sheet_index,
+                }
+            }
             TokenType::Illegal(error) => Node::ParseErrorKind {
                 formula: self.lexer.get_formula(),
                 expecting: vec![ExpectedTokens::Other],

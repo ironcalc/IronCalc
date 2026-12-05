@@ -293,6 +293,7 @@ fn has_unqualified_reference(node: &Node) -> bool {
         | Node::TableNameKind(_)
         | Node::NamedVariableKind { .. }
         | Node::ErrorKind(_)
+        | Node::SheetRefErrorKind { .. }
         | Node::ParseErrorKind { .. }
         | Node::EmptyArgKind => false,
     }
