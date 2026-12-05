@@ -15,7 +15,7 @@ use crate::{
     },
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
-        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem,
+        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, DefinedName,
         HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
         VerticalAlignment,
     },
@@ -1174,9 +1174,11 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_names = self.model.workbook.defined_names.clone();
         let old_formulas = self.model.delete_rows_displacing(sheet, row, row_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.defined_names_snapshot_diffs(old_names));
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteRows {
             sheet,
@@ -1255,11 +1257,13 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_names = self.model.workbook.defined_names.clone();
         let old_formulas = self
             .model
             .delete_columns_displacing(sheet, column, column_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.defined_names_snapshot_diffs(old_names));
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteColumns {
             sheet,
@@ -2462,6 +2466,36 @@ impl<'a> UserModel<'a> {
         } else {
             Ok(vec![])
         }
+    }
+
+    /// Snapshot diffs for the defined names that deleting rows or columns
+    /// changed, which undoing the deletion cannot work out again: a range that
+    /// was shrunk or became `#REF!`. Like [`Self::merged_cells_snapshot_diffs`]
+    /// the snapshots have `old_formula == new_formula` and go *before* the
+    /// structural diff, so that on undo they run last and restore the formula.
+    pub(super) fn defined_names_snapshot_diffs(&self, old_names: Vec<DefinedName>) -> Vec<Diff> {
+        let mut diffs = Vec::new();
+        for old in old_names {
+            let changed = self.model.workbook.defined_names.iter().any(|df| {
+                df.name == old.name && df.sheet_id == old.sheet_id && df.formula != old.formula
+            });
+            if !changed {
+                continue;
+            }
+            diffs.push(Diff::UpdateDefinedName {
+                name: old.name.clone(),
+                scope: self.model.scope_of(old.sheet_id),
+                old_formula: old.formula.clone(),
+                old_hidden: old.hidden,
+                old_comment: old.comment.clone(),
+                new_name: old.name,
+                new_scope: self.model.scope_of(old.sheet_id),
+                new_formula: old.formula,
+                new_hidden: old.hidden,
+                new_comment: old.comment,
+            });
+        }
+        diffs
     }
 
     pub(crate) fn push_diff_list(&mut self, diff_list: DiffList) {
