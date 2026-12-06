@@ -710,7 +710,7 @@ impl<'a> Model<'a> {
                 &formula_or_value,
             )?;
         } else {
-            self.set_user_input(sheet, target_row, target_column, formula_or_value)?;
+            self.set_moved_input(sheet, target_row, target_column, formula_or_value, style)?;
         }
 
         let worksheet = self.workbook.worksheet_mut(sheet)?;
@@ -1437,7 +1437,7 @@ impl<'a> Model<'a> {
             if let Some(a) = array {
                 self.set_user_array_formula(sheet, r, target_column, a.0, a.1, &value)?;
             } else {
-                self.set_user_input(sheet, r, target_column, value)?;
+                self.set_moved_input(sheet, r, target_column, value, style_idx)?;
             }
             self.workbook
                 .worksheet_mut(sheet)?
@@ -1571,7 +1571,7 @@ impl<'a> Model<'a> {
                     &value,
                 )?;
             } else {
-                self.set_user_input(sheet, target_row, c, value)?;
+                self.set_moved_input(sheet, target_row, c, value, style_idx)?;
             }
             self.workbook
                 .worksheet_mut(sheet)?
