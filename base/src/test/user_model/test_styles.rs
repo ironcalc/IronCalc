@@ -4,7 +4,7 @@ use crate::types::Color;
 use crate::{
     expressions::types::Area,
     test::user_model::util::new_empty_user_model,
-    types::{Alignment, HorizontalAlignment, VerticalAlignment},
+    types::{Alignment, FontScheme, HorizontalAlignment, VerticalAlignment},
 };
 
 #[test]
@@ -530,4 +530,38 @@ fn font_size_errors() {
         model.update_range_style(&range, "font.size", "-1"),
         Err("Invalid value for font size: '-1'.".to_string())
     );
+}
+
+#[test]
+fn font_name() {
+    let mut model = new_empty_user_model();
+    let range = Area {
+        sheet: 0,
+        row: 1,
+        column: 1,
+        width: 2,
+        height: 1,
+    };
+    model
+        .update_range_style(&range, "font.name", "Nunito")
+        .unwrap();
+    let style = model.get_cell_style(0, 1, 2).unwrap();
+    assert_eq!(style.font.name, "Nunito");
+    assert_eq!(style.font.scheme, FontScheme::None);
+
+    model.undo().unwrap();
+    assert_eq!(model.get_cell_style(0, 1, 2).unwrap().font.name, "Inter");
+    model.redo().unwrap();
+
+    let mut model2 = new_empty_user_model();
+    model2
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(model2.get_cell_style(0, 1, 1).unwrap().font.name, "Nunito");
+
+    for value in ["", "   ", "A name that is far longer than Excel allows"] {
+        assert!(model
+            .update_range_style(&range, "font.name", value)
+            .is_err());
+    }
 }

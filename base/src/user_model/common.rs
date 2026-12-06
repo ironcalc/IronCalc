@@ -15,7 +15,7 @@ use crate::{
     },
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
-        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem,
+        Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, FontScheme,
         HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
         VerticalAlignment,
     },
@@ -116,6 +116,16 @@ fn update_style(old_value: &Style, style_path: &str, value: &str) -> Result<Styl
         }
         "font.color" => {
             style.font.color = Color::from_param(value)?;
+        }
+        "font.name" => {
+            // Excel keeps font names to 31 characters; a font chosen by name
+            // no longer follows the theme's fonts.
+            let name = value.trim();
+            if name.is_empty() || name.chars().count() > 31 {
+                return Err(format!("Invalid value for font name: '{value}'."));
+            }
+            style.font.name = name.to_string();
+            style.font.scheme = FontScheme::None;
         }
         "font.size" => {
             let new_size: i32 = value
