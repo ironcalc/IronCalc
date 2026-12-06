@@ -55,6 +55,18 @@ jobs:
         run: cargo test -p ironcalc_base --target wasm32-wasip2 -- --skip test::test_now --skip test::test_today
         env:
           CARGO_TARGET_WASM32_WASIP2_RUNNER: wasmtime run --dir=.
+  check-no-std:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+      # A bare metal target has no `std` at all, so this fails to compile if
+      # ironcalc_base, or any of its dependencies, uses it.
+      - name: Add riscv32imac-unknown-none-elf target
+        run: rustup target add riscv32imac-unknown-none-elf
+      - name: Check ironcalc_base without std
+        run: cargo check -p ironcalc_base --no-default-features --target riscv32imac-unknown-none-elf
   test-js:
     runs-on: ubuntu-latest
     steps:

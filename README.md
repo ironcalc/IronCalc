@@ -68,6 +68,37 @@ cd target/coverage/html/
 python -m http.server
 ```
 
+# Building without the standard library (`no_std`)
+
+The engine, `ironcalc_base`, can be built for targets that have no operating system, such as microcontrollers. It needs a memory allocator (`alloc`) but not `std`. Turn off the default `std` feature:
+
+```toml
+ironcalc_base = { version = "0.9", default-features = false }
+```
+
+Without `std` there is no system clock and no source of randomness. The application provides them, otherwise `NOW()` returns January 1, 1970 and `RAND()` repeats the same sequence:
+
+```rust
+ironcalc_base::platform::set_clock(|| milliseconds_since_1970());
+ironcalc_base::platform::set_random(|| random_number_between_0_and_1());
+```
+
+The xlsx importer and exporter (the `ironcalc` crate) do need `std`. A workbook converted to the IronCalc binary format on a computer can be loaded with `Model::from_bytes`.
+
+To check that a change still builds without `std`, as the CI does:
+
+```bash
+rustup target add riscv32imac-unknown-none-elf
+cargo check -p ironcalc_base --no-default-features --target riscv32imac-unknown-none-elf
+```
+
+When writing code in `base`: use `core::` and `alloc::` paths instead of `std::`, take `HashMap` and `HashSet` from `crate::collections`, and start a new file with
+
+```rust
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+```
+
 # API Documentation
 
 Documentation is published at: https://docs.rs/ironcalc/latest/ironcalc/
