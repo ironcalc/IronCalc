@@ -18,6 +18,7 @@ interface Options {
   onBold: () => void;
   onItalic: () => void;
   onUnderline: () => void;
+  onInsertLink: () => void;
   onNavigationToEdge: (direction: NavigationKey) => void;
   onExpandAreaSelectedToEdge: (
     key: "ArrowRight" | "ArrowLeft" | "ArrowUp" | "ArrowDown",
@@ -62,6 +63,7 @@ interface Options {
 //   (NB: Excel uses Ctrl+PageUp/Down for this but that highjacks a browser behaviour,
 //    go to next/previous tab)
 // * Ctrl+u/i/b: style
+// * Ctrl+k: insert/edit link
 // * Ctrl+z/y: undo/redo
 // * F2: start editing
 // * Ctrl+Space: select column
@@ -138,6 +140,12 @@ const useKeyboardNavigation = (
             if (options.canEdit) {
               options.onUnderline();
             }
+            event.stopPropagation();
+            event.preventDefault();
+            break;
+          }
+          case "k": {
+            options.onInsertLink();
             event.stopPropagation();
             event.preventDefault();
             break;
