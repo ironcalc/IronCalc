@@ -11,7 +11,7 @@ lang: en-US
 INFO returns information about the current operating environment and the workbook.
 
 ::: tip Language note
-The *type_text* argument is **always in English**, regardless of the workbook's locale or the user's display language. See [Regional Settings](/features/regional-settings.md) for more details.
+The *type_text* argument is **always in English**, regardless of the workbook's locale or the user's display language. See [Settings](/features/settings.md) for more details.
 :::
 
 ## Usage

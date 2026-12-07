@@ -29,8 +29,18 @@ From within your keyboard you can navigate and interact with the spreadsheet.
 | Action               | Linux/Windows      | Mac                |
 | -------------------- | ------------------ | ------------------ |
 | Expand selection     | Shift + Arrow Keys | Shift + Arrow Keys |
+| Select entire column | Ctrl + Space       | Ctrl + Space       |
+| Select entire row    | Shift + Space      | Shift + Space      |
 | Start editing a cell | F2                 | F2                 |
 | Edit directly        | Any key            | Any key            |
+
+## Clipboard
+
+| Action | Linux/Windows | Mac   |
+| ------ | ------------- | ----- |
+| Copy   | Ctrl + C      | ⌘ + C |
+| Cut    | Ctrl + X      | ⌘ + X |
+| Paste  | Ctrl + V      | ⌘ + V |
 
 ## Text Styling
 
@@ -58,7 +68,7 @@ From within your keyboard you can navigate and interact with the spreadsheet.
 
 | Action       | Linux/Windows       | Mac               |
 | ------------ | ------------------- | ----------------- |
-| Zoom in      | Ctrl + Plus         | ⌘ + Plus          |
+| Zoom in      | Ctrl + Plus (or Ctrl + =) | ⌘ + Plus (or ⌘ + =) |
 | Zoom out     | Ctrl + Minus        | ⌘ + Minus         |
 | Zoom to 100% | Ctrl + 0            | ⌘ + 0             |
 

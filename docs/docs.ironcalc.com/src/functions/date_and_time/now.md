@@ -24,7 +24,7 @@ The optional `timezone` argument is an IronCalc extension. Excel, Google Sheets,
 
 ### Argument descriptions
 
-- *timezone* ([text](/features/value-types#text), optional). An [IANA timezone](https://www.iana.org/time-zones) name (e.g. `"America/New_York"`, `"Europe/Paris"`, `"Asia/Tokyo"`). When provided, NOW returns the current time in that timezone instead of the workbook's timezone. See [Regional Settings](/features/regional-settings.md) for more details on timezones.
+- *timezone* ([text](/features/value-types#text), optional). An [IANA timezone](https://www.iana.org/time-zones) name (e.g. `"America/New_York"`, `"Europe/Paris"`, `"Asia/Tokyo"`). When provided, NOW returns the current time in that timezone instead of the workbook's timezone. See [Settings](/features/settings.md) for more details on timezones.
 
 ### Additional guidance
 
@@ -56,6 +56,6 @@ NOW returns a [number](/features/value-types#numbers) — a date-time [serial nu
 ## Links
 
 - See also IronCalc's [TODAY](/functions/date_and_time/today.md) function, which returns the current date without a time component.
-- See [Regional Settings](/features/regional-settings.md) for information on workbook timezones.
+- See [Settings](/features/settings.md) for information on workbook timezones.
 - Visit Microsoft Excel's [NOW function](https://support.microsoft.com/en-us/office/now-function-3337fd29-145a-4347-b2e6-20c904739c46) page (note: Excel's NOW takes no arguments).
 - Both [Google Sheets](https://support.google.com/docs/answer/3092981) and [LibreOffice Calc](https://wiki.documentfoundation.org/Documentation/Calc_Functions/NOW) provide versions of the NOW function (without the timezone argument).

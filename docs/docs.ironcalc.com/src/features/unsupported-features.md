@@ -10,12 +10,16 @@ Although IronCalc is ready for use, it’s important to understand its current l
 
 ## **Collaboration** <Badge type="info" text="Work in progress" />
 
-Real-time collaboration (that is, where multiple users can view and edit the same spreadsheet simultaneously) is not yet available in IronCalc. Currently, spreadsheets cannot be edited concurrently from different devices or by different users. This feature is on the roadmap and is the top priority after the release of version 1.0.
+Real-time collaboration (that is, where multiple users can view and edit the same spreadsheet simultaneously) is not yet available in IronCalc. Currently, spreadsheets cannot be edited concurrently from different devices or by different users. Work on it is in progress, and it is planned for version 1.0.
 
 ## **Charts** <Badge type="info" text="Work in progress" />
 
-Although charts are an essential feature for any serious spreadsheet program, they are not planned for version 1.0. Adding chart support will become a high priority after the release of version 1.0.
+Charts are an essential feature for any serious spreadsheet program, and they are not yet available in IronCalc. Work on them is in progress, and they are planned for version 1.0.
 
+
+## **Tables** <Badge type="info" text="Planned" />
+
+Excel tables (structured tables with their own styling, filter buttons and totals row) are only partially supported. IronCalc reads the tables of a workbook and calculates formulas that use them, such as `=SUM(Sales[Amount])`, but it cannot create or show them, and it does not keep them when you save as `.xlsx`. The formulas are saved as plain ranges. Sorting and filtering are not available either, so use the [`SORT`](/functions/lookup_and_reference/sort) and [`FILTER`](/functions/lookup_and_reference/filter) functions instead. Full support for tables is planned for version 1.0.
 
 ## **Pivot Tables** <Badge type="info" text="Planned" />
 

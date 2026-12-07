@@ -6,6 +6,10 @@ lang: en-US
 
 # Templates
 
+::: info
+This page is about the IronCalc web application. The [widget](/web-application/about#the-web-application-and-the-widget) that you can embed in other products does not include this feature.
+:::
+
 IronCalc includes a set of ready-made templates so you can start from a working spreadsheet instead of a blank one. Each template is a regular `.xlsx` workbook you can edit freely once it's loaded.
 
 ## How to Use a Template

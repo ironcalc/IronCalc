@@ -61,7 +61,7 @@ The locale controls how values look, and it's independent from the language. Two
 - **Currency**: which symbol is used, and whether it goes before or after the number (`$10` or `10 €`).
 - **Dates and times**: day and month names, and short and long date formats (`12/15/2025`, `15/12/2025` or `15.12.2025`).
 
-We generate this data from [Unicode CLDR](https://cldr.unicode.org/) instead of writing it by hand. See `generate_locale/README.md` for how to regenerate it. The output is `base/src/locale/locales.bin`. Users can also change the locale per workbook from [Regional Settings](/features/regional-settings).
+We generate this data from [Unicode CLDR](https://cldr.unicode.org/) instead of writing it by hand. See `generate_locale/README.md` for how to regenerate it. The output is `base/src/locale/locales.bin`. Users can also change the locale per workbook from [Settings](/features/settings).
 
 ## Scripts, fonts and text direction
 
@@ -93,9 +93,9 @@ The last point is key, as a potential language, with a native speaker willing to
 Once we've agreed on a plan, a PR will usually touch:
 
 - The interface JSON files and both `i18n.ts` files.
-- The `LANGUAGES` lists in `components/Navigation/FileMenu.tsx` and `components/Navigation/MobileMenu.tsx`, so the language shows up in the menus.
+- The `LANGUAGES` lists in `webapp/app.ironcalc.com/frontend/src/components/Navigation/FileMenu.tsx` and `MobileMenu.tsx` (same folder), so the language shows up in the menus.
 - `webapp/app.ironcalc.com/frontend/src/components/storage.ts`, which detects the browser language, keeps the saved preference and maps it to a locale code. Without this, the choice is lost on reload and the locale falls back to English.
-- The locale-to-language mapping in `RegionalSettings.tsx`.
+- The locale-to-language mapping in `webapp/IronCalc/src/components/RightDrawer/Settings/Settings.tsx`.
 - `generate_language/src/languages.json` and the regenerated `language.bin`.
 - `generate_locale/locales_list.json` and the regenerated `locales.json` and `locales.bin`.
 - The default sheet names in `base/src/new_empty.rs`.

@@ -8,15 +8,14 @@ lang: en-US
 
 **Cell styles** are named formatting presets that let you apply a consistent look to cells without recreating the same combination of colors, fonts, and borders from scratch. IronCalc has a set of built-in styles, and you can create your own.
 
+<video src="./cell-styles.webm" autoplay loop muted playsinline controls aria-label="Applying a built-in cell style and creating a custom one"></video>
+
 ## Applying a Cell Style
 
 1. Select the cell or cell range you want to format.
 2. Click the **Cell Styles** icon in the toolbar.
-![Cell Styles icon in the toolbar](./cell-styles01.png)
 
 A drawer opens on the right side of the screen, showing all available styles.
-
-![The cell styles drawer](./cell-styles02.png)
 
 3. Click any preset to apply it immediately to your selection.
 
@@ -30,8 +29,6 @@ A drawer opens on the right side of the screen, showing all available styles.
 ![Cell style editor](./cell-styles03.png)
 
 Your new style will appear at the top of the list and can be applied to any selection at any time.
-
-![Custom sell styles are placed at the top](./cell-styles04.png)
 
 ## Managing Custom Styles
 
