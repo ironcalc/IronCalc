@@ -592,3 +592,20 @@ fn theme_tints_keep_every_digit() {
     assert_eq!(a2.font.color, Color::Theme(1, -0.0499893185216834));
     fs::remove_file(temp_file_name).unwrap();
 }
+
+#[test]
+fn test_defined_name_with_missing_sheet_scope_does_not_panic() {
+    // A name scoped to a sheet that no longer exists is skipped, not unwrapped
+    let mut model = new_empty_model();
+    model.new_sheet();
+    model
+        .new_defined_name(DefinedNameEntry::new("local", "Sheet2!$A$1").scope(1))
+        .unwrap();
+    model.workbook.worksheets.remove(1);
+
+    let temp_file_name = "temp_file_test_defined_name_missing_scope.xlsx";
+    save_to_xlsx(&model, temp_file_name).unwrap();
+    let model = load_from_xlsx(temp_file_name, "en", "UTC", "en").unwrap();
+    fs::remove_file(temp_file_name).unwrap();
+    assert!(model.workbook.defined_names.is_empty());
+}
