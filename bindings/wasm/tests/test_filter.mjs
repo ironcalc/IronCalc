@@ -57,8 +57,27 @@ test('Filter: set and get', () => {
     };
     model.setAutoFilter(0, autoFilter);
     assert.deepEqual(model.getAutoFilter(0), autoFilter);
-    // Setting the filter does not hide or move anything
-    assert.strictEqual(state(model), 'c a e b d');
+});
+
+test('Filter: setting the filter applies it', () => {
+    const model = buildModel();
+    model.setAutoFilter(0, { range: 'A1:B6', columns: [GREATER_THAN_20] });
+    assert.strictEqual(state(model), 'c (a) e (b) d');
+});
+
+test('Filter: values of a column', () => {
+    const model = buildModel();
+    assert.throws(() => model.getAutoFilterColumnValues(0, 0));
+    model.setAutoFilter(0, { range: 'A1:B6', columns: [GREATER_THAN_20] });
+    assert.deepEqual(model.getAutoFilterColumnValues(0, 0), [
+        { value: 'c', hidden: false },
+        { value: 'a', hidden: true },
+        { value: 'e', hidden: false },
+        { value: 'b', hidden: true },
+        { value: 'd', hidden: false },
+    ]);
+    assert.ok(model.getAutoFilterColumnValues(0, 1).every((v) => !v.hidden));
+    assert.throws(() => model.getAutoFilterColumnValues(0, 2));
 });
 
 test('Filter: sort is optional', () => {
@@ -73,28 +92,28 @@ test('Filter: sort is optional', () => {
     assert.strictEqual(model.getAutoFilter(0).range, 'A1:B6');
 });
 
-test('Filter: apply filters', () => {
+test('Filter: apply again after the cells change', () => {
     const model = buildModel();
     model.setAutoFilter(0, { range: 'A1:B6', columns: [GREATER_THAN_20] });
-    model.applyAutoFilter(0);
+    model.setUserInput(0, 3, 2, '100');
     assert.strictEqual(state(model), 'c (a) e (b) d');
+    model.applyAutoFilter(0);
+    assert.strictEqual(state(model), 'c a e (b) d');
 });
 
-test('Filter: apply sort and filters', () => {
+test('Filter: sort and filters', () => {
     const model = buildModel();
     model.setAutoFilter(0, {
         range: 'A1:B6',
         sort: { column: 0, descending: false },
         columns: [GREATER_THAN_20],
     });
-    model.applyAutoFilter(0);
     assert.strictEqual(state(model), '(a) (b) c d e');
 });
 
 test('Filter: delete shows all the rows', () => {
     const model = buildModel();
     model.setAutoFilter(0, { range: 'A1:B6', columns: [GREATER_THAN_20] });
-    model.applyAutoFilter(0);
     model.deleteAutoFilter(0);
     assert.strictEqual(model.getAutoFilter(0), undefined);
     assert.strictEqual(state(model), 'c a e b d');
@@ -107,13 +126,11 @@ test('Filter: undo and redo', () => {
         sort: { column: 0, descending: false },
         columns: [GREATER_THAN_20],
     });
-    model.applyAutoFilter(0);
+    assert.strictEqual(state(model), '(a) (b) c d e');
+    // Setting and applying is a single action
     model.undo();
     assert.strictEqual(state(model), 'c a e b d');
-    assert.strictEqual(model.getAutoFilter(0).range, 'A1:B6');
-    model.undo();
     assert.strictEqual(model.getAutoFilter(0), undefined);
-    model.redo();
     model.redo();
     assert.strictEqual(state(model), '(a) (b) c d e');
 });

@@ -128,6 +128,34 @@
   min-width: 0;
 }
 
+.ic-auto-filter-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--palette-common-black);
+}
+
+.ic-auto-filter-card-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--palette-grey-600);
+  overflow-wrap: anywhere;
+}
+
+.ic-auto-filter-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .ic-auto-filter-values {
   display: flex;
   flex-direction: column;
@@ -153,6 +181,20 @@
 .ic-auto-filter-blanks {
   font-style: italic;
   color: var(--palette-grey-600);
+}
+
+/* A ticked value whose rows are all hidden by other filters or by hand */
+.ic-auto-filter-value-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--palette-grey-400);
+}
+
+.ic-auto-filter-value-hidden svg {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
 }
 
 .ic-auto-filter-conditions {
@@ -185,19 +227,11 @@
   gap: 8px;
 }
 
-.ic-auto-filter-pending,
 .ic-auto-filter-error {
   flex-shrink: 0;
   padding: 6px 12px;
   font-size: 12px;
   border-top: 1px solid var(--palette-grey-300);
-}
-
-.ic-auto-filter-pending {
-  color: var(--palette-grey-600);
-}
-
-.ic-auto-filter-error {
   color: var(--palette-error-main);
 }
 

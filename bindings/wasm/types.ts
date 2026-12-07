@@ -521,7 +521,17 @@ export interface SortCondition {
   descending: boolean;
 }
 
-/** The autofilter of a sheet. See setAutoFilter / applyAutoFilter / deleteAutoFilter. */
+/** One of the different values in a column of an autofilter. See getAutoFilterColumnValues. */
+export interface FilterValue {
+  /** The formatted text of the cells. Blank cells are the empty string */
+  value: string;
+  /** All the rows with this value are hidden, and not by the filter of the
+   *  column: other filters hide them or they were hidden by hand */
+  hidden: boolean;
+}
+
+/** The autofilter of a sheet. The filters are not live: setAutoFilter applies
+ *  them and applyAutoFilter applies them again after the cells change. */
 export interface AutoFilter {
   /** The range including the header row, like "B4:L28" */
   range: string;

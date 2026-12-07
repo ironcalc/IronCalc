@@ -277,6 +277,81 @@ fn reapply_shows_rows_again() {
 }
 
 #[test]
+fn column_values() {
+    let mut model = sample_model();
+    // There is no autofilter
+    assert!(model.get_auto_filter_column_values(0, 0).is_err());
+
+    let auto_filter = filter(None, vec![values(1, &["10", "20"], false)]);
+    model.set_auto_filter(0, auto_filter).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows(&model), vec![3, 5, 7]);
+
+    let column_values = |model: &Model, column: i32| -> Vec<(String, bool)> {
+        model
+            .get_auto_filter_column_values(0, column)
+            .unwrap()
+            .into_iter()
+            .map(|v| (v.value, v.hidden))
+            .collect()
+    };
+    let expect = |model: &Model, column: i32, expected: &[(&str, bool)]| {
+        let expected: Vec<(String, bool)> =
+            expected.iter().map(|(v, h)| (v.to_string(), *h)).collect();
+        assert_eq!(column_values(model, column), expected);
+    };
+
+    // The values are in the order of the column. The ones in rows that the
+    // filter of the other column hides are hidden
+    expect(
+        &model,
+        0,
+        &[
+            ("banana", true),
+            ("Apple", false),
+            ("cherry", true),
+            ("date", false),
+            ("", true),
+            ("Elder", false),
+        ],
+    );
+    // The values that the filter of the column leaves out are not hidden
+    expect(
+        &model,
+        1,
+        &[
+            ("30", false),
+            ("10", false),
+            ("", false),
+            ("20", false),
+            ("40", false),
+        ],
+    );
+
+    // A value is hidden only if all its rows are. Rows hidden by hand count
+    model.set_row_hidden(0, 3, true).unwrap();
+    assert_eq!(column_values(&model, 0)[1], ("Apple".to_string(), true));
+    assert_eq!(column_values(&model, 1)[1], ("10".to_string(), false));
+    model.set_row_hidden(0, 7, true).unwrap();
+    assert_eq!(column_values(&model, 1)[1], ("10".to_string(), true));
+    assert_eq!(column_values(&model, 1)[0], ("30".to_string(), false));
+
+    // The case is ignored: there is one "Apple", in rows 3 and 4
+    model._set("A4", "APPLE");
+    model.evaluate();
+    let names = column_values(&model, 0);
+    assert_eq!(names.len(), 5);
+    assert_eq!(names[1], ("Apple".to_string(), true));
+    model.set_row_hidden(0, 4, false).unwrap();
+    assert_eq!(column_values(&model, 0)[1], ("Apple".to_string(), false));
+
+    // wrong column or sheet
+    assert!(model.get_auto_filter_column_values(0, -1).is_err());
+    assert!(model.get_auto_filter_column_values(0, 3).is_err());
+    assert!(model.get_auto_filter_column_values(7, 0).is_err());
+}
+
+#[test]
 fn sort_ascending_and_descending() {
     let mut model = sample_model();
     let sort = |column, descending| Some(SortCondition { column, descending });

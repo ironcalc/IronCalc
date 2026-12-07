@@ -4,8 +4,11 @@ import {
   ArrowDownAZ,
   ArrowUpAZ,
   Check,
+  EyeOff,
   Funnel,
+  Pencil,
   Plus,
+  RefreshCw,
   SquareMousePointer,
   Trash2,
   X,
@@ -22,12 +25,12 @@ import { Tooltip } from "../../Tooltip/Tooltip";
 import {
   CONDITION_KINDS,
   type ConditionKind,
-  collectColumnValues,
   conditionNeedsValue,
   coveredHeaderColumns,
   dataRegionAround,
   filterRangeToString,
   fromUiCondition,
+  listColumnValues,
   parseFilterRange,
   toUiCondition,
   type UiCondition,
@@ -36,8 +39,17 @@ import "./auto-filter.css";
 
 // The column pickers do not list more columns than this
 const MAX_LISTED_COLUMNS = 500;
-// The values filter does not look at more rows than this
-const MAX_SCANNED_ROWS = 50_000;
+// The summary of a values filter does not name more values than this
+const MAX_SUMMARY_VALUES = 20;
+
+/** The filter of a column while it is being edited. Nothing changes in the
+ *  sheet until it is applied. */
+interface Draft {
+  sheet: number;
+  // The column of the filter that is being edited, `null` if it is a new one
+  original: number | null;
+  column: FilterColumn;
+}
 
 interface AutoFilterPanelProps {
   onClose: () => void;
@@ -104,8 +116,7 @@ const AutoFilterPanel = ({
   const autoFilter = model.getAutoFilter(sheet) ?? null;
   const range = autoFilter ? parseFilterRange(autoFilter.range) : null;
 
-  // The sheet whose criteria changed since they were last applied, if any
-  const [pendingSheet, setPendingSheet] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [rangeError, setRangeError] = useState("");
   // The range typed for a new filter. `null` follows the selection
@@ -130,8 +141,6 @@ const AutoFilterPanel = ({
     const timer = setTimeout(() => setHighlighted(null), 1500);
     return () => clearTimeout(timer);
   }, [focusId, focusColumn]);
-
-  const isPending = pendingSheet === sheet;
 
   const errorMessage = (e: unknown): string =>
     e instanceof Error ? e.message : `${e}`;
@@ -160,6 +169,7 @@ const AutoFilterPanel = ({
     );
   };
 
+  /** Sets the autofilter, which applies it */
   const save = (next: AutoFilter): boolean => {
     try {
       model.setAutoFilter(sheet, next);
@@ -168,7 +178,6 @@ const AutoFilterPanel = ({
       return false;
     }
     setError("");
-    setPendingSheet(sheet);
     onUpdate();
     return true;
   };
@@ -199,7 +208,7 @@ const AutoFilterPanel = ({
       setRangeError("");
       if (save({ range: candidate, columns: [] })) {
         setNewRange(null);
-        setPendingSheet(null);
+        setDraft(null);
       }
     };
     return (
@@ -294,6 +303,7 @@ const AutoFilterPanel = ({
     setRangeError("");
     // Filters and sort beyond the new width do not survive
     const newWidth = parsed.columnEnd - parsed.columnStart + 1;
+    setDraft(null);
     save({
       range: filterRangeToString(parsed),
       sort:
@@ -315,30 +325,65 @@ const AutoFilterPanel = ({
     });
   };
 
-  const setColumns = (columns: FilterColumn[]) =>
-    save({ ...autoFilter, columns });
+  // The filter that is being edited, if any. Its column might be gone if the
+  // range changed meanwhile (an undo, for instance)
+  const editing =
+    draft && draft.sheet === sheet && draft.column.column < width
+      ? draft
+      : null;
 
-  const setFilter = (index: number, filter: Filter) =>
-    setColumns(
-      autoFilter.columns.map((c, i) => (i === index ? { ...c, filter } : c)),
-    );
+  const setDraftColumn = (column: FilterColumn) => {
+    if (editing) {
+      setDraft({ ...editing, column });
+    }
+  };
+
+  const setDraftFilter = (filter: Filter) => {
+    if (editing) {
+      setDraftColumn({ ...editing.column, filter });
+    }
+  };
 
   const columnValues = (offset: number) =>
-    collectColumnValues(
-      range.rowStart + 1,
-      Math.min(range.rowEnd, range.rowStart + MAX_SCANNED_ROWS),
-      (row) =>
-        model.getFormattedCellValue(sheet, row, range.columnStart + offset),
-    );
+    model.getAutoFilterColumnValues(sheet, offset);
 
   /** A filter that shows every row: all the values of the column are ticked */
   const allValuesFilter = (offset: number): Filter => ({
     type: "Values",
-    values: columnValues(offset).values,
+    values: columnValues(offset)
+      .map((v) => v.value)
+      .filter((value) => value !== ""),
     blanks: true,
   });
 
-  const apply = () => {
+  /** Stores the filter that is being edited, and that applies it */
+  const applyDraft = () => {
+    if (!editing) {
+      return;
+    }
+    const { original, column } = editing;
+    let { filter } = column;
+    if (filter.type === "Values") {
+      // Values that are no longer in the column are dropped
+      const inColumn = new Set(
+        columnValues(column.column).map((v) => v.value.toLowerCase()),
+      );
+      filter = {
+        ...filter,
+        values: filter.values.filter((v) => inColumn.has(v.toLowerCase())),
+      };
+    }
+    const next = { column: column.column, filter };
+    const isNew = !autoFilter.columns.some((c) => c.column === original);
+    const columns = isNew
+      ? [...autoFilter.columns, next]
+      : autoFilter.columns.map((c) => (c.column === original ? next : c));
+    if (save({ ...autoFilter, columns })) {
+      setDraft(null);
+    }
+  };
+
+  const reapply = () => {
     try {
       model.applyAutoFilter(sheet);
     } catch (e) {
@@ -346,7 +391,6 @@ const AutoFilterPanel = ({
       return;
     }
     setError("");
-    setPendingSheet(null);
     onUpdate();
   };
 
@@ -358,40 +402,45 @@ const AutoFilterPanel = ({
       return;
     }
     setError("");
-    setPendingSheet(null);
+    setDraft(null);
     onUpdate();
   };
 
   const renderValues = (
-    index: number,
     column: FilterColumn,
     filter: Extract<Filter, { type: "Values" }>,
   ) => {
-    const { values, hasBlanks, truncated } = columnValues(column.column);
+    const all = columnValues(column.column);
+    const { values, blanks, truncated } = listColumnValues(all);
     const ticked = new Set(filter.values.map((v) => v.toLowerCase()));
-    // Values of the filter that are no longer in the column stay in the list
-    // so that they can be removed
-    const inColumn = new Set(values.map((v) => v.toLowerCase()));
-    const listed = [
-      ...values,
-      ...filter.values.filter((v) => !inColumn.has(v.toLowerCase())),
-    ];
     const toggle = (value: string, checked: boolean) => {
       const key = value.toLowerCase();
       const next = checked
         ? [...filter.values, value]
         : filter.values.filter((v) => v.toLowerCase() !== key);
-      setFilter(index, { ...filter, values: next });
+      setDraftFilter({ ...filter, values: next });
     };
+    // A ticked value whose rows are all hidden, by other filters or by hand,
+    // is grayed out
+    const label = (text: string, grayed: boolean, className?: string) =>
+      grayed ? (
+        <span
+          className={`ic-auto-filter-value-hidden ${className ?? ""}`}
+          title={t("auto_filter.value_hidden")}
+        >
+          {text}
+          <EyeOff aria-label={t("auto_filter.value_hidden")} />
+        </span>
+      ) : (
+        <span className={className}>{text}</span>
+      );
     return (
       <div className="ic-auto-filter-values">
         <div className="ic-auto-filter-values-actions">
           <Button
             size="xs"
             variant="ghost"
-            onClick={() =>
-              setFilter(index, { type: "Values", values: listed, blanks: true })
-            }
+            onClick={() => setDraftFilter(allValuesFilter(column.column))}
           >
             {t("auto_filter.select_all")}
           </Button>
@@ -399,32 +448,37 @@ const AutoFilterPanel = ({
             size="xs"
             variant="ghost"
             onClick={() =>
-              setFilter(index, { type: "Values", values: [], blanks: false })
+              setDraftFilter({ type: "Values", values: [], blanks: false })
             }
           >
             {t("auto_filter.clear")}
           </Button>
         </div>
         <div className="ic-auto-filter-values-list">
-          {hasBlanks || filter.blanks ? (
+          {blanks || filter.blanks ? (
             <Checkbox
               checked={filter.blanks}
-              onChange={(blanks) => setFilter(index, { ...filter, blanks })}
-              label={
-                <span className="ic-auto-filter-blanks">
-                  {t("auto_filter.blanks")}
-                </span>
+              onChange={(checked) =>
+                setDraftFilter({ ...filter, blanks: checked })
               }
+              label={label(
+                t("auto_filter.blanks"),
+                filter.blanks && blanks?.hidden === true,
+                "ic-auto-filter-blanks",
+              )}
             />
           ) : null}
-          {listed.map((value) => (
-            <Checkbox
-              key={value.toLowerCase()}
-              checked={ticked.has(value.toLowerCase())}
-              onChange={(checked) => toggle(value, checked)}
-              label={value}
-            />
-          ))}
+          {values.map(({ value, hidden }) => {
+            const checked = ticked.has(value.toLowerCase());
+            return (
+              <Checkbox
+                key={value.toLowerCase()}
+                checked={checked}
+                onChange={(next) => toggle(value, next)}
+                label={label(value, checked && hidden)}
+              />
+            );
+          })}
         </div>
         {truncated ? (
           <div className="ic-auto-filter-note">
@@ -435,13 +489,10 @@ const AutoFilterPanel = ({
     );
   };
 
-  const renderConditions = (
-    index: number,
-    filter: Extract<Filter, { type: "Custom" }>,
-  ) => {
+  const renderConditions = (filter: Extract<Filter, { type: "Custom" }>) => {
     const conditions = filter.conditions.map(toUiCondition);
     const setConditions = (next: UiCondition[]) =>
-      setFilter(index, { ...filter, conditions: next.map(fromUiCondition) });
+      setDraftFilter({ ...filter, conditions: next.map(fromUiCondition) });
     const kindOptions = CONDITION_KINDS.map((kind) => ({
       value: kind as string,
       label: t(`auto_filter.condition_${kind}`),
@@ -474,17 +525,28 @@ const AutoFilterPanel = ({
               }
             />
             {conditionNeedsValue(condition.kind) ? (
-              <CommitInput
+              <Input
+                type="text"
+                size="sm"
                 value={condition.value}
                 aria-label={t("auto_filter.value")}
                 placeholder={t("auto_filter.value")}
-                onCommit={(value) =>
+                onChange={(e) =>
                   setConditions(
                     conditions.map((c, i) =>
-                      i === conditionIndex ? { ...c, value } : c,
+                      i === conditionIndex
+                        ? { ...c, value: e.target.value }
+                        : c,
                     ),
                   )
                 }
+                onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                  if (e.key === "Enter") {
+                    applyDraft();
+                  }
+                  // The sheet must not see the keys typed here
+                  e.stopPropagation();
+                }}
               />
             ) : (
               <div className="ic-auto-filter-condition-spacer" />
@@ -515,7 +577,7 @@ const AutoFilterPanel = ({
                 { value: "or", label: t("auto_filter.match_any") },
               ]}
               onChange={(value) =>
-                setFilter(index, { ...filter, and: value === "and" })
+                setDraftFilter({ ...filter, and: value === "and" })
               }
             />
           ) : (
@@ -536,11 +598,91 @@ const AutoFilterPanel = ({
     );
   };
 
-  const renderFilter = (column: FilterColumn, index: number) => {
+  const cardProps = (column: number) => ({
+    className:
+      highlighted === column
+        ? "ic-auto-filter-card ic-auto-filter-card--highlighted"
+        : "ic-auto-filter-card",
+    ref: (element: HTMLDivElement | null) => {
+      if (element) {
+        cards.current.set(column, element);
+      } else {
+        cards.current.delete(column);
+      }
+    },
+  });
+
+  /** What a filter does, in a few words */
+  const summary = (filter: Filter): string => {
+    if (filter.type === "Values") {
+      const names = filter.values.slice(0, MAX_SUMMARY_VALUES);
+      if (filter.blanks) {
+        names.unshift(t("auto_filter.blanks"));
+      }
+      if (filter.values.length > MAX_SUMMARY_VALUES) {
+        names.push("…");
+      }
+      return names.length > 0 ? names.join(", ") : t("auto_filter.no_values");
+    }
+    return filter.conditions
+      .map(toUiCondition)
+      .map(({ kind, value }) =>
+        `${t(`auto_filter.condition_${kind}`)} ${value}`.trim(),
+      )
+      .join(
+        ` ${t(filter.and ? "auto_filter.summary_and" : "auto_filter.summary_or")} `,
+      );
+  };
+
+  /** A filter that is applied: what it does and the buttons to change it */
+  const renderFilter = (column: FilterColumn) => (
+    <div key={column.column} {...cardProps(column.column)}>
+      <div className="ic-auto-filter-card-header">
+        <div className="ic-auto-filter-card-title">
+          {columnLabel(column.column)}
+        </div>
+        <Tooltip title={t("auto_filter.edit_filter")}>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={<Pencil />}
+            aria-label={t("auto_filter.edit_filter")}
+            disabled={editing !== null}
+            onClick={() => setDraft({ sheet, original: column.column, column })}
+          />
+        </Tooltip>
+        <Tooltip title={t("auto_filter.remove_filter")}>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={<Trash2 />}
+            aria-label={t("auto_filter.remove_filter")}
+            disabled={editing !== null}
+            onClick={() =>
+              save({
+                ...autoFilter,
+                columns: autoFilter.columns.filter(
+                  (c) => c.column !== column.column,
+                ),
+              })
+            }
+          />
+        </Tooltip>
+      </div>
+      <div className="ic-auto-filter-card-summary">
+        {summary(column.filter)}
+      </div>
+    </div>
+  );
+
+  /** The filter that is being edited */
+  const renderEditor = ({ original, column }: Draft) => {
     const { filter } = column;
     // This column and the ones without a filter
     const options = columnOffsets
-      .filter((c) => c === column.column || !filteredColumns.has(c))
+      .filter(
+        (c) => c === column.column || c === original || !filteredColumns.has(c),
+      )
       .map((c) => ({ value: `${c}`, label: columnLabel(c) }));
     if (!options.some((o) => o.value === `${column.column}`)) {
       options.push({
@@ -549,56 +691,21 @@ const AutoFilterPanel = ({
       });
     }
     return (
-      <div
-        className={
-          highlighted === column.column
-            ? "ic-auto-filter-card ic-auto-filter-card--highlighted"
-            : "ic-auto-filter-card"
-        }
-        key={column.column}
-        ref={(element) => {
-          if (element) {
-            cards.current.set(column.column, element);
-          } else {
-            cards.current.delete(column.column);
-          }
-        }}
-      >
-        <div className="ic-auto-filter-card-header">
-          <Select
-            size="sm"
-            value={`${column.column}`}
-            options={options}
-            onChange={(value) => {
-              const offset = Number(value);
-              setColumns(
-                autoFilter.columns.map((c, i) =>
-                  i === index
-                    ? {
-                        column: offset,
-                        // The ticked values belong to the old column
-                        filter:
-                          c.filter.type === "Values"
-                            ? allValuesFilter(offset)
-                            : c.filter,
-                      }
-                    : c,
-                ),
-              );
-            }}
-          />
-          <Tooltip title={t("auto_filter.remove_filter")}>
-            <IconButton
-              size="sm"
-              variant="ghost"
-              icon={<Trash2 />}
-              aria-label={t("auto_filter.remove_filter")}
-              onClick={() =>
-                setColumns(autoFilter.columns.filter((_, i) => i !== index))
-              }
-            />
-          </Tooltip>
-        </div>
+      <div key={`editing-${original}`} {...cardProps(column.column)}>
+        <Select
+          size="sm"
+          value={`${column.column}`}
+          options={options}
+          onChange={(value) => {
+            const offset = Number(value);
+            setDraftColumn({
+              column: offset,
+              // The ticked values belong to the old column
+              filter:
+                filter.type === "Values" ? allValuesFilter(offset) : filter,
+            });
+          }}
+        />
         <ToggleButton
           size="xs"
           fullWidth
@@ -611,8 +718,7 @@ const AutoFilterPanel = ({
             if (type === filter.type) {
               return;
             }
-            setFilter(
-              index,
+            setDraftFilter(
               type === "Values"
                 ? allValuesFilter(column.column)
                 : {
@@ -626,8 +732,16 @@ const AutoFilterPanel = ({
           }}
         />
         {filter.type === "Values"
-          ? renderValues(index, column, filter)
-          : renderConditions(index, filter)}
+          ? renderValues(column, filter)
+          : renderConditions(filter)}
+        <div className="ic-auto-filter-card-footer">
+          <Button size="sm" variant="secondary" onClick={() => setDraft(null)}>
+            {t("auto_filter.cancel")}
+          </Button>
+          <Button size="sm" startIcon={<Check />} onClick={applyDraft}>
+            {t("auto_filter.apply")}
+          </Button>
+        </div>
       </div>
     );
   };
@@ -721,26 +835,34 @@ const AutoFilterPanel = ({
           <div className="ic-auto-filter-section-title">
             {t("auto_filter.filters")}
           </div>
-          {autoFilter.columns.length === 0 ? (
+          {autoFilter.columns.length === 0 && !editing ? (
             <div className="ic-auto-filter-note">
               {t("auto_filter.no_filters")}
             </div>
           ) : null}
-          {autoFilter.columns.map(renderFilter)}
+          {autoFilter.columns.map((column) =>
+            editing?.original === column.column
+              ? renderEditor(editing)
+              : renderFilter(column),
+          )}
+          {editing && !filteredColumns.has(editing.original ?? -1)
+            ? renderEditor(editing)
+            : null}
           <div>
             <Button
               size="sm"
               variant="secondary"
               startIcon={<Plus />}
-              disabled={freeColumns.length === 0}
+              disabled={editing !== null || freeColumns.length === 0}
               onClick={() =>
-                setColumns([
-                  ...autoFilter.columns,
-                  {
+                setDraft({
+                  sheet,
+                  original: null,
+                  column: {
                     column: freeColumns[0],
                     filter: allValuesFilter(freeColumns[0]),
                   },
-                ])
+                })
               }
             >
               {t("auto_filter.add_filter")}
@@ -752,16 +874,16 @@ const AutoFilterPanel = ({
         <div className="ic-auto-filter-error" role="alert">
           {error}
         </div>
-      ) : isPending ? (
-        <div className="ic-auto-filter-pending">{t("auto_filter.pending")}</div>
       ) : null}
       <div className="ic-auto-filter-footer">
         <Button variant="secondary" startIcon={<Trash2 />} onClick={remove}>
           {t("auto_filter.delete")}
         </Button>
-        <Button startIcon={<Check />} onClick={apply}>
-          {t("auto_filter.apply")}
-        </Button>
+        <Tooltip title={t("auto_filter.reapply_helper")}>
+          <Button startIcon={<RefreshCw />} onClick={reapply}>
+            {t("auto_filter.reapply")}
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );
