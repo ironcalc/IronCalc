@@ -2,7 +2,7 @@
 use regex_lite as regex;
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     actions::{displace_interval_for_move, interval_survives_move},
@@ -10,7 +10,8 @@ use crate::{
     constants::{LAST_COLUMN, LAST_ROW},
     expressions::utils::{number_to_column, parse_reference_a1},
     filter_types::{
-        AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
+        AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, FilterValue,
+        SortCondition,
     },
     functions::util::from_wildcard_to_regex,
     types::{ArrayKind, Cell, CellType},
@@ -263,7 +264,8 @@ impl<'a> Model<'a> {
     /// Sets the autofilter of the sheet, replacing the existing one if any.
     /// Returns the previous autofilter.
     ///
-    /// Note that this only stores the criteria, it does not hide or sort any row.
+    /// Note that this only stores the criteria, it does not hide or sort any row:
+    /// [Model::apply_auto_filter] does.
     ///
     /// See also:
     /// * [Model::apply_auto_filter]
@@ -415,6 +417,65 @@ impl<'a> Model<'a> {
             }
             if hidden_rows.contains(&row) == visible {
                 result.push((row, !visible));
+            }
+        }
+        Ok(result)
+    }
+
+    /// The different values in the data rows of a column of the autofilter, as a
+    /// values filter sees them: by their formatted text and ignoring the case.
+    /// They are in the order they first appear in the column.
+    /// `column` is the 0-based offset from the left of the range.
+    ///
+    /// A value is `hidden` if all its rows are hidden by something other than
+    /// the filter of this column: the filters of other columns or the user.
+    /// A value that the filter of this column leaves out is never `hidden`.
+    pub fn get_auto_filter_column_values(
+        &self,
+        sheet: u32,
+        column: i32,
+    ) -> Result<Vec<FilterValue>, String> {
+        let worksheet = self.workbook.worksheet(sheet)?;
+        let auto_filter = match &worksheet.auto_filter {
+            Some(auto_filter) => auto_filter,
+            None => return Err("The sheet does not have an autofilter".to_string()),
+        };
+        let range = FilterRange::parse(&auto_filter.range)?;
+        if column < 0 || column >= range.width() {
+            return Err(format!("Filter column '{column}' is out of range"));
+        }
+        let matcher = auto_filter
+            .columns
+            .iter()
+            .find(|c| c.column == column)
+            .map(|c| Matcher::new(&c.filter));
+        let hidden_rows: HashSet<i32> = worksheet
+            .rows
+            .iter()
+            .filter(|r| r.hidden)
+            .map(|r| r.r)
+            .collect();
+        let column = range.first_column + column;
+        let mut result: Vec<FilterValue> = Vec::new();
+        // Where each value is in `result`, by its text in lower case
+        let mut positions: HashMap<String, usize> = HashMap::new();
+        for row in range.first_row + 1..=range.last_row {
+            let value = self.get_formatted_cell_value(sheet, row, column)?;
+            let key = value.to_lowercase();
+            // A row that this column filters out is not hidden by the others
+            let hidden = hidden_rows.contains(&row)
+                && match &matcher {
+                    Some(matcher) => {
+                        matcher.matches(&self.get_cell_value_by_index(sheet, row, column)?, &key)
+                    }
+                    None => true,
+                };
+            match positions.get(&key).and_then(|i| result.get_mut(*i)) {
+                Some(entry) => entry.hidden = entry.hidden && hidden,
+                None => {
+                    positions.insert(key, result.len());
+                    result.push(FilterValue { value, hidden });
+                }
             }
         }
         Ok(result)

@@ -3,11 +3,11 @@ import { initSync, Model } from "@ironcalc/wasm";
 import { beforeAll, expect, test } from "vitest";
 import {
   CONDITION_KINDS,
-  collectColumnValues,
   coveredHeaderColumns,
   dataRegionAround,
   filterRangeToString,
   fromUiCondition,
+  listColumnValues,
   MAX_LISTED_VALUES,
   parseFilterRange,
   toUiCondition,
@@ -198,33 +198,32 @@ test("conditions from a file are shown in the simplest way", () => {
   });
 });
 
-test("collectColumnValues", () => {
-  const column = ["b", "A", "", "a", "10", "9", "B", ""];
-  const result = collectColumnValues(
-    1,
-    column.length,
-    (row) => column[row - 1],
-  );
-  // ignoring the case, the first spelling wins, numbers in order
-  expect(result).toEqual({
-    values: ["9", "10", "A", "b"],
-    hasBlanks: true,
+test("listColumnValues", () => {
+  const value = (text: string, hidden = false) => ({ value: text, hidden });
+  // sorted ignoring the case, numbers in order, the blanks apart
+  expect(
+    listColumnValues([
+      value("b"),
+      value("A", true),
+      value("", true),
+      value("10"),
+      value("9"),
+    ]),
+  ).toEqual({
+    values: [value("9"), value("10"), value("A", true), value("b")],
+    blanks: value("", true),
     truncated: false,
   });
 
-  expect(collectColumnValues(1, 2, () => "x")).toEqual({
-    values: ["x"],
-    hasBlanks: false,
-    truncated: false,
-  });
-  // no rows
-  expect(collectColumnValues(2, 1, () => "x")).toEqual({
+  expect(listColumnValues([])).toEqual({
     values: [],
-    hasBlanks: false,
+    blanks: null,
     truncated: false,
   });
 
-  const many = collectColumnValues(1, MAX_LISTED_VALUES + 5, (row) => `${row}`);
+  const many = listColumnValues(
+    Array.from({ length: MAX_LISTED_VALUES + 5 }, (_, i) => value(`${i}`)),
+  );
   expect(many.values.length).toBe(MAX_LISTED_VALUES);
   expect(many.truncated).toBe(true);
 });
@@ -250,12 +249,7 @@ test("a filter built with the helpers works in the model", () => {
   const range = filterRangeToString(region);
   expect(range).toBe("B2:C5");
 
-  expect(
-    collectColumnValues(region.rowStart + 1, region.rowEnd, (row) =>
-      model.getFormattedCellValue(0, row, 2),
-    ).values,
-  ).toEqual(["apple", "cherry", "pear"]);
-
+  // Setting the filter applies it
   model.setAutoFilter(0, {
     range,
     sort: { column: 0, descending: false },
@@ -270,7 +264,11 @@ test("a filter built with the helpers works in the model", () => {
       },
     ],
   });
-  model.applyAutoFilter(0);
+  expect(
+    listColumnValues(model.getAutoFilterColumnValues(0, 0)).values.map(
+      (v) => v.value,
+    ),
+  ).toEqual(["apple", "cherry", "pear"]);
   const visible = [3, 4, 5]
     .filter((row) => model.getRowHeight(0, row) > 0)
     .map((row) => model.getFormattedCellValue(0, row, 2));
@@ -286,13 +284,19 @@ test("a filter built with the helpers works in the model", () => {
       conditions: [fromUiCondition({ kind: "does_not_contain", value: "pp" })],
     };
     model.setAutoFilter(0, autoFilter);
-    model.applyAutoFilter(0);
   }
   expect(
     [3, 4, 5]
       .filter((row) => model.getRowHeight(0, row) > 0)
       .map((row) => model.getFormattedCellValue(0, row, 2)),
   ).toEqual(["cherry", "pear"]);
+  // The filter of the other column hides "apple"
+  expect(
+    model
+      .getAutoFilterColumnValues(0, 1)
+      .filter((v) => v.hidden)
+      .map((v) => v.value),
+  ).toEqual(["10"]);
 });
 
 test("coveredHeaderColumns", () => {

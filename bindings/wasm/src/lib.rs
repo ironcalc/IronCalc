@@ -1566,8 +1566,27 @@ impl Model {
         serde_wasm_bindgen::to_value(&auto_filter).map_err(|e| to_js_error(e.to_string()))
     }
 
-    /// Sets the autofilter of the sheet, replacing the existing one.
-    /// It only stores the criteria, it does not hide or sort rows.
+    /// The different values in a column of the autofilter (the first column is
+    /// 0), for a values filter
+    #[wasm_bindgen(
+        js_name = "getAutoFilterColumnValues",
+        unchecked_return_type = "FilterValue[]"
+    )]
+    pub fn get_auto_filter_column_values(
+        &self,
+        sheet: u32,
+        column: i32,
+    ) -> Result<JsValue, JsError> {
+        let values = self
+            .model
+            .get_auto_filter_column_values(sheet, column)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&values).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Sets the autofilter of the sheet, replacing the existing one, and
+    /// applies it: sorts the rows if there is a sort condition and then hides
+    /// the rows that do not satisfy the filters
     #[wasm_bindgen(js_name = "setAutoFilter")]
     pub fn set_auto_filter(
         &mut self,
@@ -1587,8 +1606,9 @@ impl Model {
         self.model.delete_auto_filter(sheet).map_err(to_js_error)
     }
 
-    /// Applies the autofilter of the sheet: sorts the rows if there is a sort
-    /// condition and then hides the rows that do not satisfy the filters
+    /// Applies the autofilter of the sheet again, after its cells have changed:
+    /// sorts the rows if there is a sort condition and then hides the rows that
+    /// do not satisfy the filters
     #[wasm_bindgen(js_name = "applyAutoFilter")]
     pub fn apply_auto_filter(&mut self, sheet: u32) -> Result<(), JsError> {
         self.model.apply_auto_filter(sheet).map_err(to_js_error)

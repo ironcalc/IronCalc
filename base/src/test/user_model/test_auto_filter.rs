@@ -83,6 +83,7 @@ fn set_undo_redo() {
     let mut model = sample_model();
     assert_eq!(model.get_auto_filter(0), Ok(None));
 
+    // Setting the filter applies it, and the subtotal is evaluated
     model
         .set_auto_filter(0, auto_filter(false, Some("20")))
         .unwrap();
@@ -90,23 +91,28 @@ fn set_undo_redo() {
         model.get_auto_filter(0),
         Ok(Some(auto_filter(false, Some("20"))))
     );
-    // Nothing is hidden until it is applied
-    assert_eq!(state(&model), INITIAL);
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
 
     // Replace it
     model.set_auto_filter(0, auto_filter(true, None)).unwrap();
     assert_eq!(model.get_auto_filter(0), Ok(Some(auto_filter(true, None))));
+    assert_eq!(state(&model), "a b c d e = 150");
 
+    // Setting and applying is a single action
     model.undo().unwrap();
     assert_eq!(
         model.get_auto_filter(0),
         Ok(Some(auto_filter(false, Some("20"))))
     );
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
     model.undo().unwrap();
     assert_eq!(model.get_auto_filter(0), Ok(None));
+    assert_eq!(state(&model), INITIAL);
     model.redo().unwrap();
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
     model.redo().unwrap();
     assert_eq!(model.get_auto_filter(0), Ok(Some(auto_filter(true, None))));
+    assert_eq!(state(&model), "a b c d e = 150");
 
     // An invalid filter is not set and leaves no history
     let mut invalid = auto_filter(true, None);
@@ -120,33 +126,33 @@ fn set_undo_redo() {
 }
 
 #[test]
-fn apply_filter_undo_redo() {
+fn reapply_undo_redo() {
     let mut model = sample_model();
     model
         .set_auto_filter(0, auto_filter(false, Some("20")))
         .unwrap();
-    model.apply_auto_filter(0).unwrap();
-    // The subtotal is evaluated
     assert_eq!(state(&model), "c (a) e (b) d = 120");
+
+    // The filter is not live: the row of "a" stays hidden
+    model.set_user_input(0, 3, 2, "100").unwrap();
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
+
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(state(&model), "c a e (b) d = 220");
 
     model.undo().unwrap();
-    assert_eq!(state(&model), INITIAL);
-    assert_eq!(
-        model.get_auto_filter(0),
-        Ok(Some(auto_filter(false, Some("20"))))
-    );
-
-    model.redo().unwrap();
     assert_eq!(state(&model), "c (a) e (b) d = 120");
+    model.redo().unwrap();
+    assert_eq!(state(&model), "c a e (b) d = 220");
 
     // Applying again changes nothing and leaves no history
     model.apply_auto_filter(0).unwrap();
     model.undo().unwrap();
-    assert_eq!(state(&model), INITIAL);
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
 }
 
 #[test]
-fn apply_sort_and_filter_undo_redo() {
+fn set_sort_and_filter_undo_redo() {
     let mut model = sample_model();
     // A row that is hidden by hand and satisfies the filter is shown
     model.set_rows_hidden(0, 6, 6, true).unwrap();
@@ -156,20 +162,61 @@ fn apply_sort_and_filter_undo_redo() {
     model
         .set_auto_filter(0, auto_filter(true, Some("20")))
         .unwrap();
-    model.apply_auto_filter(0).unwrap();
     assert_eq!(state(&model), "(a) (b) c d e = 120");
 
     model.undo().unwrap();
     assert_eq!(state(&model), "c a e b (d) = 110");
+    assert_eq!(model.get_auto_filter(0), Ok(None));
     model.redo().unwrap();
     assert_eq!(state(&model), "(a) (b) c d e = 120");
 
     // undo everything
     model.undo().unwrap();
     model.undo().unwrap();
-    model.undo().unwrap();
     assert_eq!(state(&model), INITIAL);
     assert_eq!(model.get_auto_filter(0), Ok(None));
+}
+
+#[test]
+fn rows_that_leave_the_range_are_shown() {
+    let mut model = sample_model();
+    model
+        .set_auto_filter(0, auto_filter(false, Some("30")))
+        .unwrap();
+    assert_eq!(state(&model), "(c) (a) e (b) d = 90");
+
+    // The range shrinks: "b" (row 5) is no longer in it
+    let mut smaller = auto_filter(false, Some("30"));
+    smaller.range = "A1:B4".to_string();
+    model.set_auto_filter(0, smaller).unwrap();
+    assert_eq!(state(&model), "(c) (a) e b d = 110");
+
+    model.undo().unwrap();
+    assert_eq!(state(&model), "(c) (a) e (b) d = 90");
+    model.redo().unwrap();
+    assert_eq!(state(&model), "(c) (a) e b d = 110");
+}
+
+#[test]
+fn column_values() {
+    let mut model = sample_model();
+    assert!(model.get_auto_filter_column_values(0, 0).is_err());
+    model
+        .set_auto_filter(0, auto_filter(false, Some("20")))
+        .unwrap();
+    let hidden = |model: &UserModel, column: i32| -> Vec<String> {
+        model
+            .get_auto_filter_column_values(0, column)
+            .unwrap()
+            .into_iter()
+            .filter(|v| v.hidden)
+            .map(|v| v.value)
+            .collect()
+    };
+    // The other column hides "a" and "b"
+    assert_eq!(hidden(&model, 0), vec!["a", "b"]);
+    // In the column of the filter nothing is hidden by others
+    assert!(hidden(&model, 1).is_empty());
 }
 
 #[test]
@@ -181,7 +228,6 @@ fn delete_undo_redo() {
     model
         .set_auto_filter(0, auto_filter(true, Some("20")))
         .unwrap();
-    model.apply_auto_filter(0).unwrap();
     assert_eq!(state(&model), "(a) (b) c d e = 120");
 
     // Deleting the filter shows the rows, they stay sorted
@@ -200,8 +246,7 @@ fn delete_undo_redo() {
     assert_eq!(model.get_auto_filter(0), Ok(None));
     assert_eq!(state(&model), "a b c d e = 150");
 
-    // undo delete, apply and set
-    model.undo().unwrap();
+    // undo delete and set
     model.undo().unwrap();
     model.undo().unwrap();
     assert_eq!(state(&model), INITIAL);
@@ -209,8 +254,11 @@ fn delete_undo_redo() {
 }
 
 #[test]
-fn failed_sort_leaves_no_history() {
+fn failed_sort_changes_nothing() {
     let mut model = sample_model();
+    model
+        .set_auto_filter(0, auto_filter(false, Some("20")))
+        .unwrap();
     // A merged cell that is half in the range
     model
         .merge_cells(&Area {
@@ -221,14 +269,18 @@ fn failed_sort_leaves_no_history() {
             height: 1,
         })
         .unwrap();
-    model
-        .set_auto_filter(0, auto_filter(true, Some("20")))
-        .unwrap();
-    assert!(model.apply_auto_filter(0).is_err());
-    assert_eq!(state(&model), INITIAL);
-    // The last action is still setting the filter
+    assert!(model.set_auto_filter(0, auto_filter(true, None)).is_err());
+    // The previous filter is still there
+    assert_eq!(
+        model.get_auto_filter(0),
+        Ok(Some(auto_filter(false, Some("20"))))
+    );
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
+    // The last action is still merging the cells
+    model.undo().unwrap();
     model.undo().unwrap();
     assert_eq!(model.get_auto_filter(0), Ok(None));
+    assert_eq!(state(&model), INITIAL);
 }
 
 #[test]
@@ -247,7 +299,6 @@ fn sort_undo_redo_leaves_cells_outside_of_the_range() {
     };
 
     model.set_auto_filter(0, auto_filter(true, None)).unwrap();
-    model.apply_auto_filter(0).unwrap();
     assert_eq!(state(&model), "a b c d e = 150");
     check(&model);
 
@@ -272,7 +323,6 @@ fn diffs_are_sent_to_other_clients() {
     model1
         .set_auto_filter(0, auto_filter(true, Some("20")))
         .unwrap();
-    model1.apply_auto_filter(0).unwrap();
     model2
         .apply_external_diffs(&model1.flush_send_queue())
         .unwrap();
@@ -321,10 +371,10 @@ where
     // The names in the first column. We do not look at the subtotal: a formula
     // that points to a deleted column is not restored by undo.
     let names = |model: &UserModel| state(model).split(" = ").next().map(str::to_string);
-    let initial_names = INITIAL.split(" = ").next().map(str::to_string);
 
     let mut model = sample_model();
     model.set_auto_filter(0, original.clone()).unwrap();
+    let initial_names = names(&model);
     let mut other = UserModel::from_model(new_empty_model());
     other
         .apply_external_diffs(&model.flush_send_queue())

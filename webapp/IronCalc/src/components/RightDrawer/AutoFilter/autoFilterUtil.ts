@@ -2,6 +2,7 @@ import type {
   AutoFilter,
   FilterCondition,
   FilterOperator,
+  FilterValue,
   MergedCell,
 } from "@ironcalc/wasm";
 import { columnNameFromNumber } from "@ironcalc/wasm";
@@ -288,44 +289,32 @@ export function fromUiCondition(condition: UiCondition): FilterCondition {
 }
 
 export interface ColumnValues {
-  /** The different texts in the column, sorted */
-  values: string[];
-  hasBlanks: boolean;
+  /** The different texts in the column, sorted. Blanks are not among them */
+  values: FilterValue[];
+  /** The blank cells of the column, if it has any */
+  blanks: FilterValue | null;
   /** There are more values than the ones listed */
   truncated: boolean;
 }
 
 /**
- * The different values in a column of data, as the values filter sees them:
- * by their text and ignoring the case.
- * `getText` returns the formatted text of the cell in a row.
+ * The values of a column of the autofilter (see `getAutoFilterColumnValues`)
+ * as the values filter lists them: sorted, the blanks apart and not more
+ * than `MAX_LISTED_VALUES`.
  */
-export function collectColumnValues(
-  rowStart: number,
-  rowEnd: number,
-  getText: (row: number) => string,
-): ColumnValues {
-  const seen = new Map<string, string>();
-  let hasBlanks = false;
-  let truncated = false;
-  for (let row = rowStart; row <= rowEnd; row += 1) {
-    const text = getText(row);
-    if (text === "") {
-      hasBlanks = true;
-      continue;
-    }
-    const key = text.toLowerCase();
-    if (seen.has(key)) {
-      continue;
-    }
-    if (seen.size >= MAX_LISTED_VALUES) {
-      truncated = true;
-      continue;
-    }
-    seen.set(key, text);
-  }
-  const values = [...seen.values()].sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
-  );
-  return { values, hasBlanks, truncated };
+export function listColumnValues(all: FilterValue[]): ColumnValues {
+  const blanks = all.find((v) => v.value === "") ?? null;
+  const sorted = all
+    .filter((v) => v.value !== "")
+    .sort((a, b) =>
+      a.value.localeCompare(b.value, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      }),
+    );
+  return {
+    values: sorted.slice(0, MAX_LISTED_VALUES),
+    blanks,
+    truncated: sorted.length > MAX_LISTED_VALUES,
+  };
 }
