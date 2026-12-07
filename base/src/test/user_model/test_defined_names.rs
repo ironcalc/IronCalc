@@ -1044,3 +1044,54 @@ fn defined_name_comment_survives_cut_paste_rename_and_duplicate() {
         comment: "Local rate".to_string()
     }));
 }
+
+#[test]
+fn undo_delete_rows_restores_the_names() {
+    let mut model = new_empty_user_model();
+    model
+        .new_defined_name(DefinedNameEntry::new("Total", "Sheet1!$D$2:$D$4"))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("Gone", "Sheet1!$A$3"))
+        .unwrap();
+    let before = model.get_defined_name_list();
+
+    model.delete_rows(0, 3, 1).unwrap();
+    let after = model.get_defined_name_list();
+    assert_eq!(after[0].formula, "Sheet1!$D$2:$D$3");
+    assert_eq!(after[1].formula, "#REF!");
+
+    model.undo().unwrap();
+    assert_eq!(model.get_defined_name_list(), before);
+    model.redo().unwrap();
+    assert_eq!(model.get_defined_name_list(), after);
+    model.undo().unwrap();
+    assert_eq!(model.get_defined_name_list(), before);
+}
+
+#[test]
+fn undo_delete_columns_restores_the_names() {
+    let mut model = new_empty_user_model();
+    model
+        .new_defined_name(DefinedNameEntry::new("Cols", "Sheet1!$B$1:$D$1"))
+        .unwrap();
+    let before = model.get_defined_name_list();
+
+    model.delete_columns(0, 2, 3).unwrap();
+    assert_eq!(model.get_defined_name_list()[0].formula, "#REF!");
+
+    model.undo().unwrap();
+    assert_eq!(model.get_defined_name_list(), before);
+}
+
+#[test]
+fn insert_rows_moves_the_names_and_undo_moves_them_back() {
+    let mut model = new_empty_user_model();
+    model
+        .new_defined_name(DefinedNameEntry::new("Total", "Sheet1!$D$2:$D$4"))
+        .unwrap();
+    model.insert_rows(0, 3, 1).unwrap();
+    assert_eq!(model.get_defined_name_list()[0].formula, "Sheet1!$D$2:$D$5");
+    model.undo().unwrap();
+    assert_eq!(model.get_defined_name_list()[0].formula, "Sheet1!$D$2:$D$4");
+}
