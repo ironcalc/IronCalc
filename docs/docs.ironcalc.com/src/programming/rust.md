@@ -1,13 +1,15 @@
 ---
 layout: doc
-outline: deep
-lang: en-US
+outline: false
+aside: false
+# This page moved. It stays here only so old links keep working: it forwards
+# the reader to the new address.
+head:
+  - - meta
+    - http-equiv: refresh
+      content: 0; url=https://ironcalc.dev/rust
 ---
 
 # Rust
 
-The Rust API documentation might be found [here](https://docs.rs/ironcalc/latest/ironcalc/)
-
-::: warning
-**Note:** This page is in construction 🚧
-:::
+This page has moved to [the Rust documentation on ironcalc.dev](https://ironcalc.dev/rust). If you are not redirected automatically, follow the link.

@@ -90,8 +90,11 @@ Incorrect range operator in a formula (e.g., missing a colon between cell refere
 
 ### **`#SPILL!`**
 
-A cell in a formula will overwrite content in other cells.
-This cannot happen right now in IronCalc as formulas don't spill yet.
+A formula that returns several values (a dynamic array) has to write them into neighbouring cells. This error appears when one of those cells already has content, or when the results would go past the edge of the sheet. Clear the cells in the way or move the formula.
+
+### **`#CALC!`**
+
+An array calculation could not be completed. In IronCalc this happens when a formula produces an empty array, or when a `LAMBDA` is returned without being called. For example, `=LAMBDA(x, x+1)` gives `#CALC!`, while `=LAMBDA(x, x+1)(2)` gives `3`.
 
 ### **`#CIRC!`**
 
@@ -113,7 +116,7 @@ IronCalc doesn't support any of those at the moment.
 General formula issue, like syntax errors or invalid references.
 In general, Excel does not let you enter incorrect formulas, but IronCalc will.
 
-This will make your workbook imcompatible with Excel.
+This will make your workbook incompatible with Excel.
 
 Typical examples might be an incomplete formula, such as `=A1+`, or a function call with too few arguments, such as `=FV(1,2)`.
 

@@ -8,6 +8,8 @@ lang: en-US
 
 A **theme** is a coordinated set of colors for text, background, accents, and hyperlinks that defines the overall look of your workbook. Theme colors are also available wherever you pick a color, such as font, fill, borders, or conditional formatting, so changing the theme updates everything that uses a theme color.
 
+<video src="./themes.webm" autoplay loop muted playsinline controls aria-label="Switching between themes from the toolbar"></video>
+
 ## How to Use It
 
 1. Click the **Themes** icon in the toolbar.
@@ -16,8 +18,6 @@ A **theme** is a coordinated set of colors for text, background, accents, and hy
 
 2. In the menu, click any theme to apply it to the workbook. The small swatches next to each name preview its accent colors.
 3. To create or edit a custom theme, click **Manage Themes**. A drawer will open on the right side of the screen.
-
-![Themes drawer](./themes02.png)
 
 4. In the drawer, click a theme to select and apply it.
 5. With a theme selected, click the **pencil button** to customize it.

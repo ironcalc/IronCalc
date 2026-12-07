@@ -212,11 +212,71 @@ table {
  * Component: Images
  * -------------------------------------------------------------------------- */
 
-.vp-doc img {
+.vp-doc img,
+.vp-doc video {
   display: block;
   margin: 0 auto;
-  border: 2px solid var(--vp-c-divider);
-  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  max-height: 300px;
+  width: 100%;
+}
+
+/* ----------------------------------------------------------------------------
+ * Branding downloads on the home page
+ * -------------------------------------------------------------------------- */
+
+.brand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.brand-tile {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--vp-c-bg-soft);
+}
+
+.brand-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+  padding: 24px;
+  background: #ffffff;
+}
+
+.brand-preview.dark {
+  background: #272525;
+}
+
+/* Logos keep their own proportions: no border, shadow or full width */
+.vp-doc .brand-preview img {
+  width: auto;
+  max-width: 100%;
+  max-height: 56px;
+  margin: 0 auto;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.vp-doc .brand-preview.icon img {
+  max-height: 72px;
+}
+
+.brand-info {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.brand-name {
+  font-weight: 600;
+}
+
+.brand-links a {
+  margin-right: 12px;
 }

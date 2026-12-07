@@ -8,6 +8,8 @@ lang: en-US
 
 **Conditional formatting** automatically changes the appearance of cells based on their values or formulas, making it easy to highlight trends, outliers, and patterns at a glance.
 
+<video src="./conditional-formatting.webm" autoplay loop muted playsinline controls aria-label="Adding a color scale, data bars and icons to a table"></video>
+
 ## Opening the Conditional Formatting Drawer
 
 Click the **Conditional Formatting** button in the toolbar.

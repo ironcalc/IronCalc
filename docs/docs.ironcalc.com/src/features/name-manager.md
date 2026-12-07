@@ -8,15 +8,14 @@ lang: en-US
 
 The **Name Manager** lets you assign custom names to specific cells or ranges, making them easier to reference in formulas.
 
+<video src="./name-manager.webm" autoplay loop muted playsinline controls aria-label="Creating a named range from a selection"></video>
+
 ## How to Use It
 
 1. Click the **Named Ranges** dropdown on the left side of the formula bar.
-![Named Ranges dropdown](./named-ranges01.png)
 
 2. In the menu, click **Manage Named Ranges**. A drawer will open on the right side of the screen.
 3. In the footer of the drawer, click **Add New**.
-
-![Named Ranges drawer](./named-ranges02.png)
 
 4. Enter a name to identify the range.
 5. Set the scope:

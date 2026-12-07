@@ -11,7 +11,7 @@ lang: en-US
 CELL returns information about the formatting, location, or contents of a cell. The type of information to return is specified by the *info_type* argument.
 
 ::: tip Language note
-The *info_type* argument is **always in English**, regardless of the workbook's locale or the user's display language. See [Regional Settings](/features/regional-settings.md) for more details.
+The *info_type* argument is **always in English**, regardless of the workbook's locale or the user's display language. See [Settings](/features/settings.md) for more details.
 :::
 
 ## Usage

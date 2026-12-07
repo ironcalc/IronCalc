@@ -42,62 +42,68 @@ export default defineConfig({
         text: "Web Application",
         collapsed: true,
         items: [
-          { text: "About the web application", link: "/web-application/about" },
-          { text: "Importing Files", link: "/web-application/importing-files" },
-          { text: "Sharing Files", link: "/web-application/sharing-files" },
-          { text: "Language selector", link: "/web-application/language-selector" },
-          { text: "Managing Workbooks", link: "/web-application/managing-workbooks" },
-          { text: "Templates", link: "/web-application/templates" },
+        { text: "About the web application", link: "/web-application/about" },
+        { text: "Templates", link: "/web-application/templates" },
+        { text: "Importing Files", link: "/web-application/importing-files" },
+        { text: "Exporting Files", link: "/web-application/exporting-files" },
+        { text: "Sharing Files", link: "/web-application/sharing-files" },
+        { text: "Managing Workbooks", link: "/web-application/managing-workbooks" },
+        { text: "Language selector", link: "/web-application/language-selector" },
+        { text: "Appearance", link: "/web-application/appearance" },
         ],
       },
       {
-        text: "Features",
+        text: "Spreadsheet Widget",
         collapsed: true,
         items: [
-          { text: "Formatting Values", link: "/features/formatting-values" },
-          {
-            text: "Name Manager",
-            link: "/features/name-manager",
-          },
-          { text: "Using Styles", link: "/features/using-styles" },
-          { text: "Cell Styles", link: "/features/cell-styles" },
-          { text: "Themes", link: "/features/themes" },
-          { text: "Conditional Formatting", link: "/features/conditional-formatting" },
-          { text: "Keyboard Shortcuts", link: "/features/keyboard-shortcuts" },
-          {
-            text: "Error Types",
-            link: "/features/error-types",
-          },
-          {
-            text: "Value Types",
-            link: "/features/value-types",
-          },
-          {
-            text: "Optional Arguments",
-            link: "/features/optional-arguments",
-          },
-          {
-            text: "Units",
-            link: "/features/units",
-          },		  
-          {
-            text: "Serial Numbers",
-            link: "/features/serial-numbers",
-          },
-          {
-            text: "Regional Settings",
-            link: "/features/regional-settings",
-          },
-          {
-            text: "Unsupported Features",
-            link: "/features/unsupported-features",
-          },
+        {
+          text: "Working with Data",
+          collapsed: true,
+          items: [
+            { text: "Formatting Values", link: "/features/formatting-values" },
+            { text: "Working with Sheets", link: "/features/working-with-sheets" },
+            { text: "Merge Cells", link: "/features/merge-cells" },
+            { text: "Links", link: "/features/links" },
+            { text: "Name Manager", link: "/features/name-manager" },
+            { text: "Keyboard Shortcuts", link: "/features/keyboard-shortcuts" },
+          ],
+        },
+        {
+          text: "Styling",
+          collapsed: true,
+          items: [
+            { text: "Using Styles", link: "/features/using-styles" },
+            { text: "Cell Styles", link: "/features/cell-styles" },
+            { text: "Themes", link: "/features/themes" },
+            { text: "Conditional Formatting", link: "/features/conditional-formatting" },
+          ],
+        },
+        {
+          text: "Settings",
+          collapsed: true,
+          items: [
+            { text: "Settings", link: "/features/settings" },
+            { text: "Languages", link: "/features/languages" },
+          ],
+        },
+        { text: "Unsupported Features", link: "/features/unsupported-features" },
         ],
       },
       {
-        text: "Functions",
+        text: "Formulas and Functions",
         collapsed: true,
         items: [
+          {
+            text: "Concepts",
+            collapsed: false,
+            items: [
+            { text: "Value Types", link: "/features/value-types" },
+            { text: "Error Types", link: "/features/error-types" },
+            { text: "Optional Arguments", link: "/features/optional-arguments" },
+            { text: "Serial Numbers", link: "/features/serial-numbers" },
+            { text: "Units", link: "/features/units" },
+            ],
+          },
           {
             text: "Lookup and reference",
             collapsed: true,
@@ -1514,6 +1520,10 @@ export default defineConfig({
                 link: "/functions/math_and_trigonometry/degrees",
               },
               {
+                text: "ECMA.CEILING",
+                link: "/functions/math_and_trigonometry/ecma.ceiling",
+              },
+              {
                 text: "EVEN",
                 link: "/functions/math_and_trigonometry/even",
               },
@@ -2023,27 +2033,20 @@ export default defineConfig({
         ],
       },
       {
-        text: "Desktop App",
+        text: "Other Apps",
         collapsed: true,
         items: [
-          {
-            text: "About Desktop app",
-            link: "/desktop/about",
-          },
-        ],
-      },
-      {
-        text: "Tironcalc",
-        collapsed: true,
-        items: [
-          {
-            text: "About Tironcalc",
-            link: "/tironcalc/about",
-          },
-          {
-            text: "Installing and basic usage",
-            link: "/tironcalc/installing",
-          },
+        { text: "Hamilton", link: "/hamilton/about" },
+        {
+          text: "TironCalc",
+          collapsed: true,
+          items: [
+            { text: "About TironCalc", link: "/tironcalc/about" },
+            { text: "Installing TironCalc", link: "/tironcalc/installing" },
+            { text: "Using TironCalc", link: "/tironcalc/using-tironcalc" },
+          ],
+        },
+        { text: "Desktop App", link: "/desktop/about" },
         ],
       },
       {
@@ -2055,16 +2058,24 @@ export default defineConfig({
             link: "/programming/about",
           },
           {
+            text: "Embedding IronCalc",
+            link: "/programming/embedding",
+          },
+          {
             text: "Rust",
-            link: "/programming/rust",
+            link: "https://ironcalc.dev/rust",
           },
           {
             text: "Python",
-            link: "/programming/python-bindings",
+            link: "https://ironcalc.dev/python",
           },
           {
             text: "JavaScript",
-            link: "/programming/javascript-bindings",
+            link: "https://ironcalc.dev/wasm",
+          },
+          {
+            text: "Node.js",
+            link: "https://ironcalc.dev/nodejs",
           },
         ],
       },
@@ -2089,7 +2100,7 @@ export default defineConfig({
     ],
 
     editLink: {
-      pattern: "https://github.com/ironcalc/ironcalc/edit/main/docs/src/:path",
+      pattern: "https://github.com/ironcalc/ironcalc/edit/main/docs/docs.ironcalc.com/src/:path",
       text: "Edit on GitHub",
     },
 

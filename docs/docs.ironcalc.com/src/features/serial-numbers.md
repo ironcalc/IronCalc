@@ -6,7 +6,9 @@ lang: en-US
 
 # Serial numbers and date systems
 
-**Note**:	For convenience, dates presented on this page are formatted in accordance with the ISO 8601 international standard. IronCalc can recognize and display dates in other formats.
+::: info
+For convenience, dates presented on this page are formatted in accordance with the ISO 8601 international standard. IronCalc can recognize and display dates in other formats.
+:::
 
 IronCalc stores dates and times as positive numbers, referred to as *serial numbers*. Serial numbers can be formatted to display the date and time.
 
@@ -75,8 +77,10 @@ Criteria matching. A criterion like ">1/3/1900" is parsed as a date through the 
 - [SUMIF](/functions/math_and_trigonometry/sumif), [SUMIFS](/functions/math_and_trigonometry/sumifs), [COUNTIF](/functions/statistical/countif), [COUNTIFS](/functions/statistical/countifs), [AVERAGEIF](/functions/statistical/averageif), [AVERAGEIFS](/functions/statistical/averageifs), [MINIFS](/functions/statistical/minifs), [MAXIFS](/functions/statistical/maxifs)
 - [DAVERAGE](/functions/database/daverage), [DCOUNT](/functions/database/dcount), [DCOUNTA](/functions/database/dcounta), [DGET](/functions/database/dget), [DMAX](/functions/database/dmax), [DMIN](/functions/database/dmin), [DPRODUCT](/functions/database/dproduct), [DSTDEV](/functions/database/dstdev), [DSTDEVP](/functions/database/dstdevp), [DSUM](/functions/database/dsum), [DVAR](/functions/database/dvar), [DVARP](/functions/database/dvarp)
 
-**Note**: A #VALUE! error is reported if a date-formatted cell contains an invalid serial number for that date system. For instance trying to format as date a cell that has the 3,000,000 will result in a #VALUE! error. A similar thing will happen if you use the [`TEXT`](/functions/text/text) function to format an invalid date. Functions that take serial numbers as inputs would normally return #NUM! for invalid dates
+::: info
+A #VALUE! error is reported if a date-formatted cell contains an invalid serial number for that date system. For instance trying to format as date a cell that has the 3,000,000 will result in a #VALUE! error. A similar thing will happen if you use the [`TEXT`](/functions/text/text) function to format an invalid date. Functions that take serial numbers as inputs would normally return #NUM! for invalid dates.
+:::
 
 The last valid date is 9999-12-31. In the Excel 1900 and LibreOffice system that is the serial number 2,958,465. For the Excel 1904 system that is 2,957,003.
 Negative numbers are only supported by the LibreOffice/IronCalc system.
-In the IronCalc system the first valid date is 1582-15-10 (the Gregorian epoch). It corresponds with teh serial number -115,858. Smaller serial numbers are formatted as #VALUE!
+In the IronCalc system the first valid date is 1582-10-15 (the Gregorian epoch). It corresponds with the serial number -115,858. Smaller serial numbers are formatted as #VALUE!
