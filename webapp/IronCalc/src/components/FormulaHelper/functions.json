@@ -1952,6 +1952,17 @@
     "description": "Like DVAR, but assumes the matched records represent the whole population rather than a sample. Use it when your filter captures every relevant record.",
     "examples": ["=DVARP(A1:D100, \"Score\", G1:G2)."]
   },
+  "ecma.ceiling": {
+    "tier": 0,
+    "category": 8,
+    "tags": [],
+    "args": [
+      ["number", "number", "Value to round up"],
+      ["significance", "number", "Multiple to round up to"]
+    ],
+    "description": "Rounds a number up to the nearest multiple of significance. In IronCalc it behaves exactly like CEILING and is provided for compatibility with the ECMA name of the function.",
+    "examples": ["=ECMA.CEILING(4.3, 0.5) returns 4.5."]
+  },
   "edate": {
     "tier": 0,
     "category": 2,
