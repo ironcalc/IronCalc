@@ -459,13 +459,19 @@ fn test_trend_shape_mismatch_is_ref_error() {
 #[test]
 fn test_linest_collinear_column_gets_zero() {
     let mut model = new_empty_model();
-    // x2 = 2·x1, so only one of them carries information: y = 2·x1 + 1
+    // x2 = 2·x1, so only one of them carries information: y = 2·x1 + 1 = x2 + 1
     model._set("A1", "=LINEST({3;5;7},{1,2;2,4;3,6})");
+    // Same columns in the other order
+    model._set("A2", "=LINEST({3;5;7},{2,1;4,2;6,3})");
     model.evaluate();
-    // Output order is {m2, m1, b}; the redundant column is dropped
-    assert_eq!(model._get_text("A1"), "0");
-    assert_eq!(model._get_text("B1"), "2");
+    // Output order is {m2, m1, b}. Like Excel, the larger column (2·x1) is kept and
+    // the other one dropped, whatever their order
+    assert_eq!(model._get_text("A1"), "1");
+    assert_eq!(model._get_text("B1"), "0");
     assert_eq!(model._get_text("C1"), "1");
+    assert_eq!(model._get_text("A2"), "0");
+    assert_eq!(model._get_text("B2"), "1");
+    assert_eq!(model._get_text("C2"), "1");
 }
 
 #[test]

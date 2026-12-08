@@ -5,67 +5,141 @@ use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
 
-// ─── Matrix helpers ──────────────────────────────────────────────────────────
+// ─── Least squares solver ────────────────────────────────────────────────────
 
-/// A column is collinear, and removed from the model, when what is left of it after taking
-/// out the previous columns is at most this fraction of its original size.
-const COLLINEARITY_TOLERANCE: f64 = 1e-12;
+/// A column is removed from the model as collinear when what is left of it, once the
+/// columns chosen before it are taken out, is at most this fraction of its own size.
+const COLLINEARITY_TOLERANCE: f64 = 5e-7;
 
-/// Solution of the normal equations (D'D)·β = D'y.
-struct NormalSolution {
-    /// Coefficients in internal order, 0 for the removed columns
+/// Least squares solution of D·β ≈ y.
+struct LeastSquares {
+    /// Coefficient of each column of D, 0 for the columns not in the model
     beta: Vec<f64>,
-    /// Diagonal of (D'D)⁻¹ over the kept columns, 0 for the removed ones
-    inverse_diagonal: Vec<f64>,
-    /// Number of columns kept in the model
+    /// (D'D)⁻¹ over the columns in the model, 0 in the rows and columns of the others
+    inverse: Vec<Vec<f64>>,
+    /// Number of columns in the model (degrees of freedom)
     kept: usize,
+    /// Residual sum of squares
+    ss_res: f64,
 }
 
-/// Gauss-Jordan elimination on the augmented matrix [D'D | D'y | I].
-/// Like Excel, a column that is a linear combination of the previous ones (collinear)
-/// is removed from the model: its coefficient and its standard error are 0.
-fn solve_normal_equations(dtd: &[Vec<f64>], dty: &[f64]) -> NormalSolution {
-    let k = dtd.len();
-    let width = 2 * k + 1;
-    let mut m: Vec<Vec<f64>> = (0..k)
-        .map(|i| {
-            let mut row = dtd[i].clone();
-            row.push(dty[i]);
-            row.extend((0..k).map(|j| if i == j { 1.0 } else { 0.0 }));
-            row
-        })
-        .collect();
-    let mut is_kept = vec![false; k];
+/// Solves the least squares problem with a Householder QR decomposition of the design
+/// matrix, given by its `columns`:
+/// * With `intercept_first` the first column (the intercept) always goes first. After that
+///   the column with the largest part left goes next (column pivoting).
+/// * A column whose part left is at most `COLLINEARITY_TOLERANCE` times its own size
+///   (`sizes`) is removed: its coefficient and its standard error are 0 and it does not
+///   count in the degrees of freedom.
+/// * A column of size 0 (all zeros, or constant once centered) is never removed.
+//    It stays in the model with coefficient 0, counts in the degrees of freedom and
+///   takes a component of y into the regression sum of squares.
+fn least_squares(
+    mut columns: Vec<Vec<f64>>,
+    sizes: &[f64],
+    mut y: Vec<f64>,
+    intercept_first: bool,
+) -> LeastSquares {
+    let n = y.len();
+    let k = columns.len();
+    let mut remaining: Vec<usize> = (0..k).collect();
+    // Columns in the order they enter the decomposition: order[t] is the column of row t of R
+    let mut order: Vec<usize> = Vec::with_capacity(k);
 
-    for col in 0..k {
-        // D'D is symmetric and positive semi-definite, so the diagonal is a safe pivot.
-        // Columns are not swapped, so the intercept (the first column) is never removed.
-        let pivot = m[col][col];
-        if pivot <= COLLINEARITY_TOLERANCE * dtd[col][col] {
-            continue;
-        }
-        is_kept[col] = true;
+    for row in 0..n {
+        let part_left = |column: &[f64]| norm(&column[row..]);
+        let next = if intercept_first && row == 0 {
+            0
+        } else {
+            remaining.retain(|&j| {
+                let size = sizes[j];
+                !(size > 0.0 && part_left(&columns[j]) <= COLLINEARITY_TOLERANCE * size)
+            });
+            // The first column with the largest part left
+            let mut best: Option<(usize, f64)> = None;
+            for &j in &remaining {
+                let left = part_left(&columns[j]);
+                if best.is_none_or(|(_, best_left)| left > best_left) {
+                    best = Some((j, left));
+                }
+            }
+            match best {
+                Some((j, _)) => j,
+                None => break,
+            }
+        };
+        remaining.retain(|&j| j != next);
+        order.push(next);
 
-        for val in &mut m[col][col..width] {
-            *val /= pivot;
-        }
-        let pivot_row: Vec<f64> = m[col][col..width].to_vec();
-        for (row, mrow) in m.iter_mut().enumerate() {
-            if row != col {
-                let factor = mrow[col];
-                for (offset, &v) in pivot_row.iter().enumerate() {
-                    mrow[col + offset] -= factor * v;
+        // Householder reflection H = I - 2vv'/v'v that zeroes columns[next] below `row`.
+        // Taking the sign of 0 as negative, which matters for the constant columns.
+        let s = norm(&columns[next][row..]);
+        if s > 0.0 {
+            let mut v = columns[next][row..].to_vec();
+            v[0] += if v[0] > 0.0 { s } else { -s };
+            let vv = dot(&v, &v);
+            for column in columns.iter_mut().chain(std::iter::once(&mut y)) {
+                let factor = 2.0 * dot(&v, &column[row..]) / vv;
+                for (value, vi) in column[row..].iter_mut().zip(&v) {
+                    *value -= factor * vi;
                 }
             }
         }
+        if remaining.is_empty() {
+            break;
+        }
     }
 
-    let kept_or_zero = |i: usize, value: f64| if is_kept[i] { value } else { 0.0 };
-    NormalSolution {
-        beta: (0..k).map(|i| kept_or_zero(i, m[i][k])).collect(),
-        inverse_diagonal: (0..k).map(|i| kept_or_zero(i, m[i][k + 1 + i])).collect(),
-        kept: is_kept.iter().filter(|&&kept| kept).count(),
+    // R is upper triangular: R[r][t] = columns[order[t]][r]. Columns with a zero on the
+    // diagonal stay out of the solution.
+    let kept = order.len();
+    let pivots: Vec<usize> = (0..kept).filter(|&t| columns[order[t]][t] != 0.0).collect();
+    let r = |row: usize, t: usize| columns[order[t]][row];
+
+    // Back substitution R·β = Q'y
+    let mut beta = vec![0.0; k];
+    for (i, &t) in pivots.iter().enumerate().rev() {
+        let rest: f64 = pivots[i + 1..]
+            .iter()
+            .map(|&u| r(t, u) * beta[order[u]])
+            .sum();
+        beta[order[t]] = (y[t] - rest) / r(t, t);
     }
+
+    // R⁻¹ over the pivots, then (D'D)⁻¹ = R⁻¹R⁻ᵀ
+    let m = pivots.len();
+    let mut r_inverse = vec![vec![0.0; m]; m];
+    for i in (0..m).rev() {
+        let diagonal = r(pivots[i], pivots[i]);
+        r_inverse[i][i] = 1.0 / diagonal;
+        for c in i + 1..m {
+            let sum: f64 = (i + 1..=c)
+                .map(|u| r(pivots[i], pivots[u]) * r_inverse[u][c])
+                .sum();
+            r_inverse[i][c] = -sum / diagonal;
+        }
+    }
+    let mut inverse = vec![vec![0.0; k]; k];
+    for a in 0..m {
+        for b in 0..m {
+            inverse[order[pivots[a]]][order[pivots[b]]] =
+                (0..m).map(|c| r_inverse[a][c] * r_inverse[b][c]).sum();
+        }
+    }
+
+    LeastSquares {
+        beta,
+        inverse,
+        kept,
+        ss_res: y[kept.min(n)..].iter().map(|v| v * v).sum(),
+    }
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+fn norm(a: &[f64]) -> f64 {
+    dot(a, a).sqrt()
 }
 
 // ─── Data collection ─────────────────────────────────────────────────────────
@@ -214,7 +288,7 @@ impl<'a> Model<'a> {
     }
 
     /// Collect all values from a node as a 2D matrix (rows × cols).
-    /// Every value must be a number: Excel returns #VALUE! for text, booleans
+    /// Every value must be a number: returns #VALUE! for text, booleans
     /// and empty cells in known_y's, known_x's and new_x's.
     fn collect_matrix_from_node(
         &mut self,
@@ -276,7 +350,7 @@ impl<'a> Model<'a> {
 
 /// Result of the core linear regression.
 struct RegResult {
-    /// Coefficients in Excel output order: [β_p, β_{p-1}, ..., β_1, β_0]
+    /// Coefficients in output order: [β_p, β_{p-1}, ..., β_1, β_0]
     /// (last x column first, intercept last, or omitted if const=FALSE)
     coeffs: Vec<f64>,
     /// Standard errors in the same order (only if stats=TRUE)
@@ -291,7 +365,6 @@ struct RegResult {
 
 /// Core linear regression for any number of predictors.
 /// Design matrix columns: [1, x_1, x_2, ..., x_p] (or [x_1, ..., x_p] if !const_term).
-/// Returns coefficients in internal order: [β_0, β_1, ..., β_p] (intercept first if const).
 fn linear_regression(
     y: &[f64],
     x: &[Vec<f64>],
@@ -306,40 +379,61 @@ fn linear_regression(
         return None;
     }
 
-    // Build D'D (k×k) and D'Y (k×1)
-    let mut dtd = vec![vec![0.0_f64; k]; k];
-    let mut dty = vec![0.0_f64; k];
-
-    for i in 0..n {
-        // Build design row d[i]: length k
-        let d: Vec<f64> = if const_term {
-            let mut row = vec![1.0_f64];
-            row.extend_from_slice(&x[i]);
-            row
-        } else {
-            x[i].clone()
-        };
-
-        for r in 0..k {
-            dty[r] += d[r] * y[i];
-            for c in 0..k {
-                dtd[r][c] += d[r] * d[c];
+    // With an intercept the x columns are centered on their means. That does not change the
+    // fit, only the intercept (recovered below), and loses much less precision with values
+    // like years or dates. A constant column is exactly 0 once centered.
+    let raw_columns: Vec<Vec<f64>> = (0..p)
+        .map(|j| x.iter().map(|row| row[j]).collect())
+        .collect();
+    let means: Vec<f64> = if const_term {
+        raw_columns
+            .iter()
+            .map(|column| column.iter().sum::<f64>() / n as f64)
+            .collect()
+    } else {
+        vec![0.0; p]
+    };
+    let x_columns: Vec<Vec<f64>> = raw_columns
+        .into_iter()
+        .zip(&means)
+        .map(|(column, &mean)| {
+            if !const_term {
+                column
+            } else if column.iter().all(|&v| v == column[0]) {
+                vec![0.0; n]
+            } else {
+                column.iter().map(|v| v - mean).collect()
             }
-        }
-    }
+        })
+        .collect();
+    let sizes: Vec<f64> = std::iter::repeat_n(0.0, const_term as usize)
+        .chain(x_columns.iter().map(|column| norm(column)))
+        .collect();
+    let columns: Vec<Vec<f64>> = std::iter::repeat_n(vec![1.0; n], const_term as usize)
+        .chain(x_columns)
+        .collect();
 
-    // Solve (D'D) β = D'Y
-    let solution = solve_normal_equations(&dtd, &dty);
-    // beta[0] = β_0 (intercept if const), beta[1..] = β_1..β_p
-    let beta = solution.beta;
+    let solution = least_squares(columns, &sizes, y.to_vec(), const_term);
+    // beta[0] = intercept of the centered model (if const), beta[1..] = β_1..β_p
+    let beta = &solution.beta;
 
-    // Excel output order: reverse x coefficients, intercept last.
-    // When const=FALSE the intercept is forced to 0, but Excel still outputs a
+    // Intercept of the original model: β_0 = β_0c - Σ β_j·x̄_j, that is c·β with
+    // c = [1, -x̄_1, ..., -x̄_p]
+    let intercept_weights: Vec<f64> = std::iter::once(1.0)
+        .chain(means.iter().map(|mean| -mean))
+        .collect();
+    let intercept = if const_term {
+        dot(&intercept_weights, beta)
+    } else {
+        0.0
+    };
+
+    // Output order: reverse x coefficients, intercept last.
+    // When const=FALSE the intercept is forced to 0, but we still output a
     // p+1 wide array with 0 in the intercept column.
     let coeffs: Vec<f64> = {
-        let x_part: Vec<f64> = beta[const_term as usize..].iter().rev().cloned().collect();
-        let mut out = x_part;
-        out.push(if const_term { beta[0] } else { 0.0 });
+        let mut out: Vec<f64> = beta[const_term as usize..].iter().rev().cloned().collect();
+        out.push(intercept);
         out
     };
 
@@ -356,35 +450,15 @@ fn linear_regression(
         });
     }
 
-    // Compute fitted values and residuals
-    let fitted: Vec<f64> = (0..n)
-        .map(|i| {
-            let d: Vec<f64> = if const_term {
-                let mut row = vec![1.0_f64];
-                row.extend_from_slice(&x[i]);
-                row
-            } else {
-                x[i].clone()
-            };
-            d.iter().zip(beta.iter()).map(|(di, bi)| di * bi).sum()
-        })
-        .collect();
-
-    let ss_res: f64 = y
-        .iter()
-        .zip(fitted.iter())
-        .map(|(yi, fi)| (yi - fi).powi(2))
-        .sum();
+    let ss_res = solution.ss_res;
     // Each column removed for collinearity adds one degree of freedom
     let df = n as f64 - solution.kept as f64;
 
-    let (mean_y, ss_tot) = if const_term {
+    let ss_tot: f64 = if const_term {
         let mean = y.iter().sum::<f64>() / n as f64;
-        let ss_tot: f64 = y.iter().map(|yi| (yi - mean).powi(2)).sum();
-        (mean, ss_tot)
+        y.iter().map(|yi| (yi - mean).powi(2)).sum()
     } else {
-        let ss_tot: f64 = y.iter().map(|yi| yi.powi(2)).sum();
-        (0.0, ss_tot)
+        y.iter().map(|yi| yi.powi(2)).sum()
     };
 
     let ss_reg = ss_tot - ss_res;
@@ -395,7 +469,7 @@ fn linear_regression(
     };
     let r_sq = r_sq.clamp(0.0, 1.0);
 
-    // With no degrees of freedom left the fit is exact: Excel reports 0 errors
+    // With no degrees of freedom left the fit is exact
     let var_y = if df > 0.0 { ss_res / df } else { 0.0 };
     let se_y = var_y.sqrt();
 
@@ -408,27 +482,35 @@ fn linear_regression(
         f64::NAN
     };
 
-    // Standard errors: sqrt(se_y² · (D'D)^{-1}_{j,j})
-    let se_beta: Vec<f64> = solution
-        .inverse_diagonal
-        .iter()
-        .map(|inv_jj| (var_y * inv_jj).sqrt())
+    // Standard errors: sqrt(se_y² · (D'D)⁻¹_{j,j}) for the slopes. The intercept is c·β,
+    // so its variance is se_y² · c'(D'D)⁻¹c.
+    let inverse = &solution.inverse;
+    let se_beta: Vec<f64> = (0..k)
+        .map(|j| {
+            let variance = if const_term && j == 0 {
+                let quadratic_form: f64 = (0..k)
+                    .map(|r| intercept_weights[r] * dot(&inverse[r], &intercept_weights))
+                    .sum();
+                // Rounding can make it slightly negative when the true value is 0
+                var_y * quadratic_form.max(0.0)
+            } else {
+                var_y * inverse[j][j]
+            };
+            variance.sqrt()
+        })
         .collect();
 
     // Reorder standard errors to match coefficients output order.
     // const=FALSE: intercept se is #N/A (represented as NaN here).
     let std_errors: Vec<f64> = {
-        let x_part: Vec<f64> = se_beta[const_term as usize..]
+        let mut out: Vec<f64> = se_beta[const_term as usize..]
             .iter()
             .rev()
             .cloned()
             .collect();
-        let mut out = x_part;
         out.push(if const_term { se_beta[0] } else { f64::NAN });
         out
     };
-
-    let _ = mean_y;
 
     Some(RegResult {
         coeffs,
@@ -735,7 +817,7 @@ fn eval_bool_arg(
     };
     let value = match model.evaluate_node_in_context(node, cell) {
         CalcResult::EmptyArg => return Ok(BoolArg::Single(default)),
-        // A multi-cell range: Excel only looks at its top-left cell
+        // A multi-cell range: we only look at its top-left cell
         CalcResult::Range { left, .. } => model.evaluate_cell(left),
         // An array constant with several values: the function is computed once per value
         CalcResult::Array(array)
@@ -755,7 +837,7 @@ fn eval_bool_arg(
 }
 
 /// Computes `compute` with the values of the boolean arguments `flags`.
-/// When some of them are array constants Excel lifts the function over them: the result has
+/// When some of them are array constants we lifts the function over them: the result has
 /// the broadcast shape of those arrays, and each element is the top-left value of the result
 /// computed with the values at that position. Positions beyond a shorter array are #N/A.
 fn lift_bool_args(
@@ -908,7 +990,7 @@ fn transpose(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
         .collect()
 }
 
-/// Excel treats an empty argument, as in `TREND(y, , new_x)`, as if it had been omitted.
+/// We treat an empty argument, as in `TREND(y, , new_x)`, as if it had been omitted.
 fn non_empty_arg(arg: Option<&Node>) -> Option<&Node> {
     arg.filter(|node| !matches!(node, Node::EmptyArgKind))
 }
@@ -921,7 +1003,7 @@ fn non_numeric_error(cell: CellReferenceIndex) -> CalcResult {
     )
 }
 
-/// Reconstruct internal beta vector [β_0, β_1, ..., β_p] from Excel-order coefficients.
+/// Reconstruct internal beta vector [β_0, β_1, ..., β_p] from the coefficients.
 fn reconstruct_beta(coeffs: &[f64], const_term: bool, p: usize) -> Vec<f64> {
     // coeffs is: [β_p, β_{p-1}, ..., β_1, β_0] (if const) or [β_p, ..., β_1]
     let mut beta = vec![0.0_f64; p + const_term as usize];
