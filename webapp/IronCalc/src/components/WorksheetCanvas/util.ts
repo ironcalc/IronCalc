@@ -1,20 +1,26 @@
 import { defaultThemeVariables } from "../../theme/theme";
 
-// Flips the HSL lightness of a "#RRGGBB" color and keeps its hue: black turns
-// white, dark blue turns light blue, mid-lightness colors (yellow, red) stay.
-// Used for text on unfilled cells in dark mode, where files from Excel store
-// an explicit black that would vanish against the dark background.
-export function flipLightness(color: string): string {
+// Half brightness: enough for 4.5:1 contrast with pure blue in dark mode
+const DARK_MODE_MIN_LUMINANCE = 128;
+
+// Dark mode color for text and borders on unfilled cells, keeping the hue:
+// flip the HSL lightness, then mix with white if still too dark
+export function darkModeColor(color: string): string {
   if (!/^#[0-9a-f]{6}$/i.test(color)) {
     return color;
   }
-  const [r, g, b] = [1, 3, 5].map((i) =>
-    Number.parseInt(color.slice(i, i + 2), 16),
-  );
-  // In HSL, L' = 1 - L moves every channel by the same amount
-  const shift = 255 - Math.max(r, g, b) - Math.min(r, g, b);
-  return `#${[r, g, b]
-    .map((c) => (c + shift).toString(16).padStart(2, "0"))
+  let rgb = [1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16));
+  // L' = 1 - L shifts every channel equally
+  const shift = 255 - Math.max(...rgb) - Math.min(...rgb);
+  rgb = rgb.map((c) => c + shift);
+  // Mixing with white by t gives luminance y + t * (255 - y)
+  const y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  if (y < DARK_MODE_MIN_LUMINANCE) {
+    const t = (DARK_MODE_MIN_LUMINANCE - y) / (255 - y);
+    rgb = rgb.map((c) => Math.round(c + t * (255 - c)));
+  }
+  return `#${rgb
+    .map((c) => c.toString(16).padStart(2, "0"))
     .join("")}`.toUpperCase();
 }
 

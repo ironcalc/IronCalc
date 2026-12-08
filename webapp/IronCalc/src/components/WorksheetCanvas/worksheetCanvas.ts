@@ -35,7 +35,7 @@ import { FrameCells } from "./frameCells";
 import { attachOutlineHandle } from "./outlineHandle";
 import {
   computeWrappedLines,
-  flipLightness,
+  darkModeColor,
   hexToRGBA10Percent,
   readThemeFromCSS,
   type Theme,
@@ -672,7 +672,7 @@ export default class WorksheetCanvas {
         color = this.resolveColor(style.font.color);
         // Fills keep their light-theme colors, so only unfilled text adapts
         if (!style.fill.color && !isLightColor(this.theme.backgroundColor)) {
-          color = flipLightness(color);
+          color = darkModeColor(color);
         }
       }
       font = style.font.b ? `bold ${font}` : `400 ${font}`;
@@ -1319,7 +1319,7 @@ export default class WorksheetCanvas {
   }
 
   // The color of a border line: the theme's text color when it has none, and
-  // in dark mode its lightness is flipped like text (see getFontStyle) unless
+  // in dark mode it is converted like text (see getFontStyle) unless
   // it touches a fill, whose light-theme colors it has to stand out against
   private getBorderColor(color: Color, nextToFill: boolean): string {
     const resolved = this.resolveColor(color);
@@ -1329,7 +1329,7 @@ export default class WorksheetCanvas {
     if (nextToFill || isLightColor(this.theme.backgroundColor)) {
       return resolved;
     }
-    return flipLightness(resolved);
+    return darkModeColor(resolved);
   }
 
   // Draws the left border of cell (row, column) from (x, y) to (x, y + height)
