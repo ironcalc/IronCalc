@@ -285,3 +285,37 @@ fn test_replace_basic() {
     assert_eq!(model._get_text("A2"), "start-hello");
     assert_eq!(model._get_text("A3"), "hello-end");
 }
+
+// ── FIND / SEARCH ─────────────────────────────────────────────────────────────
+
+#[test]
+fn test_find_empty_text_after_the_end() {
+    // FIND finds "" at any position up to one past the end of the text
+    let mut model = new_empty_model();
+    model._set("A1", "=FIND(\"\", \"\")");
+    model._set("A2", "=FIND(\"\", \"abc\", 4)");
+    model._set("A3", "=FIND(\"\", \"abc\", 3)");
+    model._set("A4", "=FIND(\"\", \"abc\", 5)");
+    model._set("A5", "=FIND(\"\", B1)");
+    model._set("A6", "=FIND(\"\", \"\u{65E5}\u{672C}\", 3)");
+    model._set("A7", "=FIND(\"\", \"\u{65E5}\u{672C}\", 4)");
+    model._set("A8", "=FIND(\"\", TRUE, 5)");
+    model._set("A9", "=FIND(\"\", 123, 4.9)");
+    // SEARCH does not
+    model._set("A10", "=SEARCH(\"\", \"\")");
+    model._set("A11", "=SEARCH(\"\", \"abc\", 4)");
+    model._set("A12", "=SEARCH(\"\", \"abc\", 3)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1");
+    assert_eq!(model._get_text("A2"), "4");
+    assert_eq!(model._get_text("A3"), "3");
+    assert_eq!(model._get_text("A4"), "#VALUE!");
+    assert_eq!(model._get_text("A5"), "1");
+    assert_eq!(model._get_text("A6"), "3");
+    assert_eq!(model._get_text("A7"), "#VALUE!");
+    assert_eq!(model._get_text("A8"), "5");
+    assert_eq!(model._get_text("A9"), "4");
+    assert_eq!(model._get_text("A10"), "#VALUE!");
+    assert_eq!(model._get_text("A11"), "#VALUE!");
+    assert_eq!(model._get_text("A12"), "3");
+}
