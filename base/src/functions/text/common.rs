@@ -158,7 +158,13 @@ fn find_element(
         return Err(Error::VALUE);
     }
     let start_num = start_num as usize;
-    if start_num > within_text.len() {
+    let length = within_text.chars().count();
+    // FIND finds "" right after the end of the text too, as in Excel:
+    // FIND("", "abc", 4) is 4 and FIND("", "") is 1. SEARCH does not.
+    if !is_search && find_text.is_empty() && start_num == length + 1 {
+        return Ok(ArrayNode::Number(start_num as f64));
+    }
+    if start_num > length {
         return Err(Error::VALUE);
     }
     let position = if is_search {
