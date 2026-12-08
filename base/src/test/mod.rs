@@ -152,6 +152,7 @@ mod test_language;
 mod test_language_switch;
 mod test_ln;
 mod test_locale;
+mod test_locale_en_gb;
 mod test_log;
 mod test_log10;
 mod test_mixed_range_shape;

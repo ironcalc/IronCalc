@@ -255,6 +255,11 @@ fn test_currency() {
     let locale = get_default_locale();
     assert_eq!(format_number(123.1, "$#,##0", locale).text, "$123");
     assert_eq!(format_number(123.1, "#,##0 €", locale).text, "123 €");
+    assert_eq!(format_number(123.1, "£#,##0", locale).text, "£123");
+    assert_eq!(
+        format_number(-1234.5, "£#,##0.00", locale).text,
+        "-£1,234.50"
+    );
 }
 
 #[test]
