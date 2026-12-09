@@ -172,6 +172,18 @@ fn add_implicit_intersection_to_ranges(node: &mut Node, add: bool) {
                 }
             }
         }
+        // What two references share is a range like any other
+        Node::OpIntersectKind { .. } => {
+            if add {
+                *node = Node::ImplicitIntersection {
+                    automatic: true,
+                    child: Box::new(node.clone()),
+                }
+            }
+        }
+        // A union is not a range: it has no cell to intersect with. It only
+        // means something to the function it is an argument of.
+        Node::OpUnionKind(_) => {}
 
         // operations
         Node::UnaryKind { right, .. } => add_implicit_intersection(right, add),
@@ -275,6 +287,8 @@ pub fn remove_redundant_implicit_intersection(node: &mut Node, add: bool) {
         | Node::ReferenceKind { .. }
         | Node::RangeKind { .. }
         | Node::OpRangeKind { .. }
+        | Node::OpIntersectKind { .. }
+        | Node::OpUnionKind(_)
         | Node::DefinedNameKind { .. }
         | Node::NamedVariableKind { .. }
         | Node::TableNameKind(_)
@@ -416,7 +430,7 @@ pub(crate) fn run_static_analysis_on_node(node: &Node) -> StaticResult {
                 StaticResult::Range(row2 - row1, column2 - column1)
             }
         }
-        Node::OpRangeKind { .. } => {
+        Node::OpRangeKind { .. } | Node::OpIntersectKind { .. } | Node::OpUnionKind(_) => {
             // TODO: We could do a bit better here
             StaticResult::Unknown
         }

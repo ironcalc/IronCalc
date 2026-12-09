@@ -1,4 +1,5 @@
 use super::{
+    intersection_operand_needs_parentheses, range_operand_needs_parentheses,
     stringify::{defined_name_to_string, stringify_reference, DisplaceData},
     ArrayNode, Node, Reference,
 };
@@ -376,11 +377,40 @@ fn to_string_moved(
             );
             format!("{s1}:{s2}")
         }
-        OpRangeKind { left, right } => format!(
-            "{}:{}",
-            to_string_moved(left, move_context, locale, language),
-            to_string_moved(right, move_context, locale, language),
-        ),
+        OpRangeKind { left, right } => {
+            let end = |node: &Node| {
+                let s = to_string_moved(node, move_context, locale, language);
+                if range_operand_needs_parentheses(node) {
+                    format!("({s})")
+                } else {
+                    s
+                }
+            };
+            format!("{}:{}", end(left), end(right))
+        }
+        OpIntersectKind { left, right } => {
+            let operand = |node: &Node, is_right: bool| {
+                let s = to_string_moved(node, move_context, locale, language);
+                if intersection_operand_needs_parentheses(node, is_right) {
+                    format!("({s})")
+                } else {
+                    s
+                }
+            };
+            format!("{} {}", operand(left, false), operand(right, true))
+        }
+        OpUnionKind(areas) => {
+            let separator = if locale.numbers.symbols.decimal == "." {
+                ","
+            } else {
+                ";"
+            };
+            let areas: Vec<String> = areas
+                .iter()
+                .map(|area| to_string_moved(area, move_context, locale, language))
+                .collect();
+            format!("({})", areas.join(separator))
+        }
         OpConcatenateKind { left, right } => format!(
             "{}&{}",
             to_string_moved(left, move_context, locale, language),

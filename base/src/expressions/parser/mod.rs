@@ -60,6 +60,69 @@ pub mod stringify;
 #[cfg(test)]
 mod tests;
 
+/// True for a node that can stand for a reference: what the space
+/// (intersection) operator takes on its left.
+fn is_reference_node(node: &Node) -> bool {
+    match node {
+        Node::ReferenceKind { .. }
+        | Node::RangeKind { .. }
+        | Node::OpRangeKind { .. }
+        | Node::OpIntersectKind { .. }
+        | Node::OpUnionKind(_)
+        | Node::DefinedNameKind { .. }
+        | Node::TableNameKind(_)
+        | Node::NamedVariableKind { .. }
+        | Node::SpillRangeOperator { .. }
+        // what is left of a reference whose cells were deleted
+        | Node::WrongReferenceKind { .. }
+        | Node::WrongRangeKind { .. }
+        | Node::ErrorKind(token::Error::REF) => true,
+        Node::FunctionKind { kind, .. } => {
+            kind.returns_reference() || matches!(kind, Function::Index)
+        }
+        _ => false,
+    }
+}
+
+/// True if an operand of the intersection operator has to be written in
+/// parentheses to be read back as it is. `(A1 B1) C1` is written `A1 B1 C1`,
+/// but `A1 (B1 C1)` keeps its parentheses, and so does anything that is not
+/// plainly a reference.
+pub(crate) fn intersection_operand_needs_parentheses(node: &Node, is_right: bool) -> bool {
+    match node {
+        Node::ReferenceKind { .. }
+        | Node::RangeKind { .. }
+        | Node::WrongReferenceKind { .. }
+        | Node::WrongRangeKind { .. }
+        | Node::OpRangeKind { .. }
+        | Node::DefinedNameKind { .. }
+        | Node::TableNameKind(_)
+        | Node::NamedVariableKind { .. }
+        | Node::FunctionKind { .. }
+        | Node::NamedFunctionKind { .. }
+        | Node::ErrorKind(_)
+        // a union is always written in its own parentheses
+        | Node::OpUnionKind(_) => false,
+        Node::OpIntersectKind { .. } => is_right,
+        _ => true,
+    }
+}
+
+/// True if an end of the range operator has to be written in parentheses:
+/// `(A1 B1):C1` is not `A1 B1:C1`.
+pub(crate) fn range_operand_needs_parentheses(node: &Node) -> bool {
+    matches!(node, Node::OpIntersectKind { .. })
+}
+
+/// Adds an area to a union. The areas of a union in it are added one by one:
+/// `((A1,B1),C1)` is the union of three areas.
+fn push_area(areas: &mut Vec<Node>, node: Node) {
+    match node {
+        Node::OpUnionKind(inner) => areas.extend(inner),
+        node => areas.push(node),
+    }
+}
+
 pub(crate) fn parse_range(formula: &str) -> Result<(i32, i32, i32, i32), String> {
     let mut lexer = lexer::Lexer::new(
         formula,
@@ -189,6 +252,14 @@ pub enum Node {
         left: Box<Node>,
         right: Box<Node>,
     },
+    /// `A1:C5 B2:D8`, the space operator: the cells both references share
+    OpIntersectKind {
+        left: Box<Node>,
+        right: Box<Node>,
+    },
+    /// `(A1:A5,C1:C5)`, the comma operator: several references taken as one.
+    /// It always has at least two areas, and none of them is a union
+    OpUnionKind(Vec<Node>),
     OpConcatenateKind {
         left: Box<Node>,
         right: Box<Node>,
@@ -659,7 +730,7 @@ impl<'a> Parser<'a> {
             next_token = self.lexer.peek_token();
         }
 
-        let mut t = self.parse_range();
+        let mut t = self.parse_intersection();
         if let Node::ParseErrorKind { .. } = t {
             return t;
         }
@@ -679,6 +750,65 @@ impl<'a> Parser<'a> {
             next_token = self.lexer.peek_token();
         }
         t
+    }
+
+    // The intersection operator is the space between two references:
+    // `A1:C5 B2:D8`. Only `:` binds tighter.
+    //
+    // A space is that operator only where a reference ends and what follows
+    // can start another one, which was a syntax error before. Anywhere else
+    // it is just a space: `A1 +A2`, `SUM(A1, A2 )`, `IF(A1 =1, 2)`
+    fn parse_intersection(&mut self) -> Node {
+        let mut t = self.parse_range();
+        if let Node::ParseErrorKind { .. } = t {
+            return t;
+        }
+        while is_reference_node(&t) && self.lexer.has_whitespace_ahead() {
+            if !matches!(
+                self.lexer.peek_token(),
+                TokenType::Reference { .. }
+                    | TokenType::Range { .. }
+                    | TokenType::StructuredReference { .. }
+                    | TokenType::Ident(_)
+                    | TokenType::QualifiedIdent { .. }
+                    | TokenType::LeftParenthesis
+                    // `A1:A4 #REF!`, after the cells of a reference are deleted
+                    | TokenType::Error(token::Error::REF)
+            ) {
+                break;
+            }
+            let p = self.parse_range();
+            if let Node::ParseErrorKind { .. } = p {
+                return p;
+            }
+            t = Node::OpIntersectKind {
+                left: Box::new(t),
+                right: Box::new(p),
+            };
+        }
+        t
+    }
+
+    // The union operator is the comma (the argument separator of the locale)
+    // between references: `(A1:A5,C1:C5)`. It binds less than anything else,
+    // and it is only read inside parentheses: `=A1,B1` is an error.
+    // `first` is what was parsed before the separator, if there is one.
+    fn parse_union(&mut self, first: Node) -> Node {
+        let separator = self.get_argument_separator_token();
+        if self.lexer.peek_token() != separator {
+            return first;
+        }
+        let mut areas = Vec::new();
+        push_area(&mut areas, first);
+        while self.lexer.peek_token() == separator {
+            self.lexer.advance_token();
+            let p = self.parse_expr();
+            if let Node::ParseErrorKind { .. } = p {
+                return p;
+            }
+            push_area(&mut areas, p);
+        }
+        Node::OpUnionKind(areas)
     }
 
     fn parse_range(&mut self) -> Node {
@@ -808,6 +938,11 @@ impl<'a> Parser<'a> {
         match next_token {
             TokenType::LeftParenthesis => {
                 let t = self.parse_expr();
+                if let Node::ParseErrorKind { .. } = t {
+                    return t;
+                }
+                // `(A1,C1:C3)` is a union of references
+                let t = self.parse_union(t);
                 if let Node::ParseErrorKind { .. } = t {
                     return t;
                 }

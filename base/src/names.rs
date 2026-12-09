@@ -267,6 +267,7 @@ fn has_unqualified_reference(node: &Node) -> bool {
         }
         Node::WrongReferenceKind { .. } | Node::WrongRangeKind { .. } => true,
         Node::OpRangeKind { left, right }
+        | Node::OpIntersectKind { left, right }
         | Node::OpConcatenateKind { left, right }
         | Node::OpSumKind { left, right, .. }
         | Node::OpProductKind { left, right, .. }
@@ -274,6 +275,7 @@ fn has_unqualified_reference(node: &Node) -> bool {
         | Node::CompareKind { left, right, .. } => {
             has_unqualified_reference(left) || has_unqualified_reference(right)
         }
+        Node::OpUnionKind(areas) => areas.iter().any(has_unqualified_reference),
         Node::UnaryKind { right, .. } => has_unqualified_reference(right),
         Node::ImplicitIntersection { child, .. } | Node::SpillRangeOperator { child } => {
             has_unqualified_reference(child)

@@ -730,6 +730,19 @@ impl<'a> Model<'a> {
                 CalcResult::new_error(Error::REF, cell, "Wrong reference".to_string())
             }
             OpRangeKind { left, right } => self.get_range(left, right, cell),
+            // TODO: the cells both references share
+            OpIntersectKind { .. } => CalcResult::new_error(
+                Error::NIMPL,
+                cell,
+                "The intersection operator is not implemented yet".to_string(),
+            ),
+            // A union of references is not a value. It only means something
+            // to a function that takes references.
+            OpUnionKind(_) => CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "A union of references is not a value".to_string(),
+            ),
             WrongRangeKind { .. } => {
                 CalcResult::new_error(Error::REF, cell, "Wrong range".to_string())
             }
