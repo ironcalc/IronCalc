@@ -21,13 +21,8 @@ impl<'a> Model<'a> {
             }
             CalcResult::Array(arr) => match self.values_from_array(arr) {
                 Ok(v) => v.into_iter().flatten().collect::<Vec<_>>(),
-                Err(e) => {
-                    return Err(CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        format!("{:?}", e),
-                    ))
-                }
+                // An error in the array is the result
+                Err(e) => return Err(CalcResult::new_error(e, cell, "Error in array".to_string())),
             },
             CalcResult::Number(n) => vec![n],
             CalcResult::EmptyCell | CalcResult::EmptyArg => vec![],

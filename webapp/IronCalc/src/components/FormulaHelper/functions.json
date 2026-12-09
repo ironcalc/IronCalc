@@ -113,6 +113,33 @@
     "description": "Returns a cell address as a text string given a row number and column number. Use it to build dynamic cell references you can then pass to INDIRECT - for instance, constructing a reference from a formula-driven row and column.",
     "examples": ["=ADDRESS(2, 3) returns \"$C$2\"."]
   },
+  "aggregate": {
+    "tier": 0,
+    "category": 8,
+    "tags": [],
+    "args": [
+      [
+        "function_num",
+        "integer",
+        "Function code from 1 to 19 (e.g. 9 = SUM, 1 = AVERAGE, 14 = LARGE)"
+      ],
+      [
+        "options",
+        "integer",
+        "What to leave out, from 0 to 7 (e.g. 5 = hidden rows, 6 = error values, 7 = both)"
+      ],
+      ["ref1", "range", "First range to include, or the array for codes 14-19"],
+      [
+        "...",
+        "range",
+        "Additional ranges, or k for codes 14-19 (LARGE, SMALL, percentiles and quartiles)"
+      ]
+    ],
+    "description": "Applies one of 19 aggregation functions (SUM, AVERAGE, LARGE, MEDIAN, etc.) while optionally leaving out hidden rows, error values and nested subtotals. Use it instead of SUBTOTAL when your data contains errors, or when you need a function SUBTOTAL does not offer.",
+    "examples": [
+      "=AGGREGATE(9, 6, A2:A100) sums the range, leaving out error values."
+    ]
+  },
   "amordegrc": {
     "tier": 0,
     "category": 4,

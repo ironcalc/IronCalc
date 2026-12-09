@@ -870,14 +870,17 @@ impl<'a> Model<'a> {
             error @ CalcResult::Error { .. } => return error,
             CalcResult::Array(array) => match self.values_from_array(array) {
                 Ok(v) => v,
-                Err(e) => {
+                // An error in the array is the result
+                Err(error) => {
                     return CalcResult::Error {
-                        error: Error::VALUE,
+                        error,
                         origin: cell,
-                        message: format!("Unsupported array argument: {}", e),
+                        message: "Error in array".to_string(),
                     }
                 }
             },
+            // A reference to an empty cell has no numbers
+            CalcResult::EmptyCell => vec![],
             CalcResult::Range { left, right } => match self.values_from_range(left, right) {
                 Ok(v) => v,
                 Err(e) => return e,
@@ -981,14 +984,17 @@ impl<'a> Model<'a> {
             error @ CalcResult::Error { .. } => return error,
             CalcResult::Array(array) => match self.values_from_array(array) {
                 Ok(v) => v,
-                Err(e) => {
+                // An error in the array is the result
+                Err(error) => {
                     return CalcResult::Error {
-                        error: Error::VALUE,
+                        error,
                         origin: cell,
-                        message: format!("Unsupported array argument: {}", e),
+                        message: "Error in array".to_string(),
                     }
                 }
             },
+            // A reference to an empty cell has no numbers
+            CalcResult::EmptyCell => vec![],
             CalcResult::Range { left, right } => match self.values_from_range(left, right) {
                 Ok(v) => v,
                 Err(e) => return e,
