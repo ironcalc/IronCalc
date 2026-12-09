@@ -526,6 +526,17 @@ export interface CfRating {
   show_value: boolean;
 }
 
+/**
+ * The unformatted value of a cell, see `Model.getCellValue`. An error is
+ * given by its code in English, like "#N/A".
+ */
+export type CellValue =
+  | { type: "number"; value: number }
+  | { type: "text"; value: string }
+  | { type: "boolean"; value: boolean }
+  | { type: "error"; value: string }
+  | { type: "empty" };
+
 export interface ExtendedCellStyle {
   style: CellStyle;
   icon: CfIcon | null;
