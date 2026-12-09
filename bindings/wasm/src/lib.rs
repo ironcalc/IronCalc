@@ -725,7 +725,7 @@ impl Model {
     /// `formula` cell is set like `setCellText`, `setCellNumber`,
     /// `setCellBoolean` or `setCellFormula` sets it. The cells are set in order.
     ///
-    /// All the cells are checked before any is set. If one cannot be set,
+    /// All the cells are checked first. If one of them cannot be set,
     /// because the entry is malformed or the cell cannot be written to, nothing
     /// is changed and this throws an error whose message starts with
     /// "Cell <index>:", `index` being its position in `cells`.
