@@ -545,11 +545,12 @@ impl<'a> UserModel<'a> {
     /// storing it: the cell and the model are left as they are. The formula is read in English
     /// with the "en" locale (`,` between arguments, `.` for decimals) whatever the language and
     /// locale of the model, with or without the leading "=". It reads the values of the last
-    /// evaluation, so evaluate the model first. A result that is an array or a range gives its
+    /// evaluation; a cell that was not evaluated yet is evaluated in a copy of the workbook,
+    /// never in the model. A result that is an array or a range gives its
     /// top-left value, which is what the cell would show. A formula that does not parse is an
     /// error.
     pub fn evaluate_formula(
-        &mut self,
+        &self,
         sheet: u32,
         row: i32,
         column: i32,
@@ -561,20 +562,24 @@ impl<'a> UserModel<'a> {
         if !is_valid_row(row) {
             return Err("Invalid row".to_string());
         }
+        // Evaluating can store values in the model (a cell that was not evaluated yet is
+        // evaluated when the formula reads it), so it runs on a copy of the workbook. The
+        // model itself is never changed, whatever the evaluation does.
+        let mut model = Model::from_workbook(self.model.workbook.clone(), "en")?;
         let context = CellReferenceRC {
-            sheet: self.model.workbook.worksheet(sheet)?.get_name(),
+            sheet: model.workbook.worksheet(sheet)?.get_name(),
             row,
             column,
         };
         let formula = formula.trim();
         let body = formula.strip_prefix('=').unwrap_or(formula);
-        let node = self.model.parse_internal_formula(body, &context);
+        let node = model.parse_internal_formula(body, &context);
         if let Node::ParseErrorKind { message, .. } = &node {
             return Err(message.clone());
         }
         let cell = CellReferenceIndex { sheet, row, column };
-        let result = match self.model.evaluate_node_in_context(&node, cell) {
-            CalcResult::Range { left, .. } => self.model.evaluate_cell(left),
+        let result = match model.evaluate_node_in_context(&node, cell) {
+            CalcResult::Range { left, .. } => model.evaluate_cell(left),
             result => result,
         };
         Ok(match result {

@@ -266,13 +266,13 @@ impl Model {
     /// cell and the workbook are left as they are. The formula is read in
     /// English with the "en" locale (`,` between arguments, `.` for decimals)
     /// whatever the language and locale of the model, with or without the
-    /// leading "=". It reads the values of the last evaluation, so call
-    /// `evaluate` first after a change made while evaluation is paused. A
+    /// leading "=". It never changes the model: a cell not evaluated yet, after
+    /// a change made while evaluation is paused, is evaluated in a copy. A
     /// result that is an array or a range gives its top-left value. A formula
     /// that does not parse throws.
     #[wasm_bindgen(js_name = "evaluateFormula", unchecked_return_type = "CellValue")]
     pub fn evaluate_formula(
-        &mut self,
+        &self,
         sheet: u32,
         row: i32,
         column: i32,
