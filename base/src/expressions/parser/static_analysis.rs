@@ -590,8 +590,17 @@ fn static_analysis_indirect(_args: &[Node]) -> StaticResult {
     StaticResult::Unknown
 }
 
-fn static_analysis_index(_args: &[Node]) -> StaticResult {
-    // INDEX has two forms, but they are indistinguishable at parse time.
+fn static_analysis_index(args: &[Node]) -> StaticResult {
+    // With a row and a column that are both written as numbers, and neither
+    // is 0 (the whole column or row), INDEX gives a single cell:
+    // `INDEX(A1:C5,3,1)` or `INDEX((A1:A5,C1:C5),3,1,2)`
+    let is_position = |node: &Node| matches!(node, Node::NumberKind(f) if *f >= 1.0);
+    if let (Some(row), Some(column)) = (args.get(1), args.get(2)) {
+        if is_position(row) && is_position(column) {
+            return StaticResult::Scalar;
+        }
+    }
+    // Otherwise INDEX has two forms that are indistinguishable at parse time.
     StaticResult::Unknown
 }
 

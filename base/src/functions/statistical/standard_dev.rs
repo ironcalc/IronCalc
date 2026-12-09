@@ -7,6 +7,9 @@ use crate::{
 
 impl<'a> Model<'a> {
     pub(crate) fn fn_stdev_p(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -98,6 +101,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_stdev_s(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }

@@ -12,10 +12,16 @@ use std::f64::consts::PI;
 
 impl<'a> Model<'a> {
     pub(crate) fn fn_min(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         self.min_or_max(args, cell, f64::min)
     }
 
     pub(crate) fn fn_max(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         self.min_or_max(args, cell, f64::max)
     }
 
@@ -494,6 +500,9 @@ impl<'a> Model<'a> {
     ///   referenced cell and errors are propagated.
     /// - **Args evaluating to CalcResult::Error**: Errors are propagated.
     pub(crate) fn fn_product(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }

@@ -483,3 +483,192 @@ fn defined_name_that_is_a_union() {
     assert_eq!(model._get_text("G9"), "4");
     assert_eq!(model._get_text("G10"), "#VALUE!");
 }
+
+// INDEX picks an area of a union with its fourth argument
+#[test]
+fn index_of_a_union() {
+    let mut model = model_with_grid();
+    // B2:B5 is 1, 5, 9, 13 and D2:E5 starts at 3
+    model._set("G1", "=INDEX((B2:B5,D2:E5),3,1,1)");
+    model._set("G2", "=INDEX((B2:B5,D2:E5),3,1,2)");
+    model._set("G3", "=INDEX((B2:B5,D2:E5),3,2,2)");
+    // without it, the first area
+    model._set("G4", "=INDEX((B2:B5,D2:E5),2,1)");
+    model._set("G5", "=INDEX((B2:B5,D2:E5),2)");
+    // there is no third area, and a range has only one
+    model._set("G6", "=INDEX((B2:B5,D2:E5),1,1,3)");
+    model._set("G7", "=INDEX(B2:B5,1,1,2)");
+    model._set("G8", "=INDEX(B2:B5,2,1,1)");
+    model._set("G9", "=INDEX((B2:B5,D2:E5),1,1,0)");
+    // a row of the area is a range
+    model._set("G10", "=SUM(INDEX((B2:B5,D2:E5),2,0,2))");
+    // the column 2 is not in the first area
+    model._set("G11", "=INDEX((B2:B5,D2:E5),1,2,1)");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "9");
+    assert_eq!(model._get_text("G2"), "11");
+    assert_eq!(model._get_text("G3"), "12");
+    assert_eq!(model._get_text("G4"), "5");
+    assert_eq!(model._get_text("G5"), "5");
+    assert_eq!(model._get_text("G6"), "#REF!");
+    assert_eq!(model._get_text("G7"), "#REF!");
+    assert_eq!(model._get_text("G8"), "5");
+    assert_eq!(model._get_text("G9"), "#VALUE!");
+    assert_eq!(model._get_text("G10"), "15");
+    assert_eq!(model._get_text("G11"), "#REF!");
+}
+
+// The functions that take a list of references take a union as one of them.
+// (B2:B5,D2:D5) is 1, 5, 9, 13 and 3, 7, 11, 15
+#[test]
+fn functions_of_a_list_of_references() {
+    let mut model = model_with_grid();
+    for (row, function) in [
+        "SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S",
+        "STDEV.P", "VAR.S", "VAR.P",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let row = row + 1;
+        // the union, and the same areas as two arguments
+        model._set(&format!("G{row}"), &format!("={function}((B2:B5,D2:D5))"));
+        model._set(&format!("H{row}"), &format!("={function}(B2:B5,D2:D5)"));
+        // with other arguments around it
+        model._set(
+            &format!("I{row}"),
+            &format!("={function}(C2,(B2:B5,D2:D5),E5)"),
+        );
+        model._set(
+            &format!("J{row}"),
+            &format!("={function}(C2,B2:B5,D2:D5,E5)"),
+        );
+    }
+    model.evaluate();
+    for row in 1..=12 {
+        let union = model._get_text(&format!("G{row}"));
+        assert!(!union.starts_with('#'), "G{row} is {union}");
+        assert_eq!(union, model._get_text(&format!("H{row}")), "row {row}");
+        assert_eq!(
+            model._get_text(&format!("I{row}")),
+            model._get_text(&format!("J{row}")),
+            "row {row}"
+        );
+    }
+    assert_eq!(model._get_text("G1"), "64");
+    assert_eq!(model._get_text("G2"), "8");
+    assert_eq!(model._get_text("G3"), "8");
+    assert_eq!(model._get_text("G4"), "8");
+    assert_eq!(model._get_text("G5"), "15");
+    assert_eq!(model._get_text("G6"), "1");
+    assert_eq!(model._get_text("G8"), "8");
+}
+
+// A cell that is in two areas counts twice
+#[test]
+fn areas_that_overlap() {
+    let mut model = model_with_grid();
+    model._set("G1", "=COUNT((B2:B4,B3:B5))");
+    model._set("G2", "=AVERAGE((B2:B4,B3:B5))");
+    model._set("G3", "=PRODUCT((B2,B2,B3))");
+    model._set("G4", "=LARGE((B2:B4,B3:B5),2)");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "6");
+    // (1+5+9 + 5+9+13)/6
+    assert_eq!(model._get_text("G2"), "7");
+    assert_eq!(model._get_text("G3"), "5");
+    assert_eq!(model._get_text("G4"), "9");
+}
+
+// The functions of an array and a number take a union as the array
+#[test]
+fn functions_of_an_array() {
+    let mut model = model_with_grid();
+    // (B2:B5,D2:D5) is 1, 3, 5, 7, 9, 11, 13, 15, as B7:B14
+    for (i, value) in [1, 5, 9, 13, 3, 7, 11, 15].iter().enumerate() {
+        model._set(&format!("B{}", i + 7), &value.to_string());
+    }
+    for (row, (function, k)) in [
+        ("LARGE", "1"),
+        ("LARGE", "3"),
+        ("SMALL", "1"),
+        ("SMALL", "4"),
+        ("PERCENTILE.INC", "0.3"),
+        ("PERCENTILE.EXC", "0.3"),
+        ("QUARTILE.INC", "1"),
+        ("QUARTILE.EXC", "3"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let row = row + 1;
+        model._set(
+            &format!("G{row}"),
+            &format!("={function}((B2:B5,D2:D5),{k})"),
+        );
+        model._set(&format!("H{row}"), &format!("={function}(B7:B14,{k})"));
+    }
+    // k out of range is the error of the function
+    model._set("G9", "=LARGE((B2:B5,D2:D5),9)");
+    model.evaluate();
+    for row in 1..=8 {
+        let union = model._get_text(&format!("G{row}"));
+        assert!(!union.starts_with('#'), "G{row} is {union}");
+        assert_eq!(union, model._get_text(&format!("H{row}")), "row {row}");
+    }
+    assert_eq!(model._get_text("G1"), "15");
+    assert_eq!(model._get_text("G2"), "11");
+    assert_eq!(model._get_text("G3"), "1");
+    assert_eq!(model._get_text("G4"), "7");
+    assert_eq!(model._get_text("G9"), "#NUM!");
+}
+
+// What gives a union can be the argument: a name, or what a union shares
+// with a reference
+#[test]
+fn functions_of_what_gives_a_union() {
+    let mut model = model_with_grid();
+    model
+        .new_defined_name(DefinedNameEntry::new(
+            "multi",
+            "Sheet1!$B$2:$B$5,Sheet1!$D$2:$D$5",
+        ))
+        .unwrap();
+    model._set("G1", "=AVERAGE(multi)");
+    model._set("G2", "=MAX(multi)");
+    model._set("G3", "=LARGE(multi,2)");
+    model._set("G4", "=QUARTILE.INC(multi,4)");
+    // B3:B4 and D3:D4, which is 5, 9, 7, 11
+    model._set("G5", "=AVERAGE(multi B3:E4)");
+    model._set("G6", "=SMALL(multi B3:E4,2)");
+    model._set("G7", "=COUNT((multi,multi))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "8");
+    assert_eq!(model._get_text("G2"), "15");
+    assert_eq!(model._get_text("G3"), "13");
+    assert_eq!(model._get_text("G4"), "15");
+    assert_eq!(model._get_text("G5"), "8");
+    assert_eq!(model._get_text("G6"), "7");
+    assert_eq!(model._get_text("G7"), "16");
+}
+
+// An error in a union is the error of the function
+#[test]
+fn functions_of_a_union_with_errors() {
+    let mut model = model_with_grid();
+    model.add_sheet("Other").unwrap();
+    model._set("D3", "=1/0");
+    model._set("G1", "=AVERAGE((B2:B5,D2:D5))");
+    model._set("G2", "=LARGE((B2:B5,D2:D5),1)");
+    // COUNT does not mind
+    model._set("G3", "=COUNT((B2:B5,D2:D5))");
+    // the areas are not in one sheet
+    model._set("G4", "=AVERAGE((B2:B5,Other!A1))");
+    model._set("G5", "=LARGE((B2:B5,Other!A1),1)");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "#DIV/0!");
+    assert_eq!(model._get_text("G2"), "#DIV/0!");
+    assert_eq!(model._get_text("G3"), "7");
+    assert_eq!(model._get_text("G4"), "#VALUE!");
+    assert_eq!(model._get_text("G5"), "#VALUE!");
+}

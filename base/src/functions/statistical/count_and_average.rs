@@ -202,6 +202,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_average(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -327,6 +330,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_count(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -374,6 +380,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_counta(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -572,6 +581,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_median(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -849,7 +861,13 @@ impl<'a> Model<'a> {
         if args.len() != 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let values = match self.evaluate_node_in_context(&args[0], cell) {
+        // The array can be a union of references, `(A1:A3,C1:C3)`
+        let values = match self.evaluate_node_or_union(&args[0], cell) {
+            CalcResult::Union(areas) => match self.values_from_union(&areas) {
+                Ok(v) => v,
+                Err(e) => return e,
+            },
+            error @ CalcResult::Error { .. } => return error,
             CalcResult::Array(array) => match self.values_from_array(array) {
                 Ok(v) => v,
                 Err(e) => {
@@ -954,7 +972,13 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let values = match self.evaluate_node_in_context(&args[0], cell) {
+        // The array can be a union of references, `(A1:A3,C1:C3)`
+        let values = match self.evaluate_node_or_union(&args[0], cell) {
+            CalcResult::Union(areas) => match self.values_from_union(&areas) {
+                Ok(v) => v,
+                Err(e) => return e,
+            },
+            error @ CalcResult::Error { .. } => return error,
             CalcResult::Array(array) => match self.values_from_array(array) {
                 Ok(v) => v,
                 Err(e) => {
