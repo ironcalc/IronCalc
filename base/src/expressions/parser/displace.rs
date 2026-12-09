@@ -511,6 +511,11 @@ pub(crate) fn displaced_node(node: &Node, displacement: &Displacement) -> Option
             let (left, right) = displaced_pair(left, right, displacement)?;
             Some(OpRangeKind { left, right })
         }
+        OpIntersectKind { left, right } => {
+            let (left, right) = displaced_pair(left, right, displacement)?;
+            Some(OpIntersectKind { left, right })
+        }
+        OpUnionKind(areas) => Some(OpUnionKind(displaced_list(areas, displacement)?)),
         OpConcatenateKind { left, right } => {
             let (left, right) = displaced_pair(left, right, displacement)?;
             Some(OpConcatenateKind { left, right })

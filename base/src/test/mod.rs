@@ -167,5 +167,6 @@ mod test_spill_functions;
 mod test_today;
 mod test_trigonometric_reciprocals;
 mod test_types;
+mod test_union_intersection;
 mod text_functions;
 mod user_model;

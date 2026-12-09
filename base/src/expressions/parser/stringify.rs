@@ -1,4 +1,7 @@
-use super::{super::utils::quote_name, Node, Reference};
+use super::{
+    super::utils::quote_name, intersection_operand_needs_parentheses,
+    range_operand_needs_parentheses, Node, Reference,
+};
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::parser::move_formula::to_string_array_node;
 use crate::expressions::parser::static_analysis::remove_redundant_implicit_intersection;
@@ -253,6 +256,7 @@ fn visit_names(
             }
         }
         Node::OpRangeKind { left, right }
+        | Node::OpIntersectKind { left, right }
         | Node::OpConcatenateKind { left, right }
         | Node::OpSumKind { left, right, .. }
         | Node::OpProductKind { left, right, .. }
@@ -260,6 +264,11 @@ fn visit_names(
         | Node::CompareKind { left, right, .. } => {
             visit_names(left, bound, visit);
             visit_names(right, bound, visit);
+        }
+        Node::OpUnionKind(areas) => {
+            for area in areas {
+                visit_names(area, bound, visit);
+            }
         }
         Node::UnaryKind { right, .. } => visit_names(right, bound, visit),
         Node::ImplicitIntersection { child, .. } | Node::SpillRangeOperator { child } => {
@@ -908,25 +917,64 @@ fn stringify(
             );
             format!("{s1}:{s2}")
         }
-        OpRangeKind { left, right } => format!(
-            "{}:{}",
-            stringify(
-                left,
-                context,
-                displace_data,
-                export_to_excel,
-                locale,
-                language
-            ),
-            stringify(
-                right,
-                context,
-                displace_data,
-                export_to_excel,
-                locale,
-                language
-            )
-        ),
+        OpRangeKind { left, right } => {
+            let end = |node: &Node| {
+                let s = stringify(
+                    node,
+                    context,
+                    displace_data,
+                    export_to_excel,
+                    locale,
+                    language,
+                );
+                if range_operand_needs_parentheses(node) {
+                    format!("({s})")
+                } else {
+                    s
+                }
+            };
+            format!("{}:{}", end(left), end(right))
+        }
+        OpIntersectKind { left, right } => {
+            let operand = |node: &Node, is_right: bool| {
+                let s = stringify(
+                    node,
+                    context,
+                    displace_data,
+                    export_to_excel,
+                    locale,
+                    language,
+                );
+                if intersection_operand_needs_parentheses(node, is_right) {
+                    format!("({s})")
+                } else {
+                    s
+                }
+            };
+            format!("{} {}", operand(left, false), operand(right, true))
+        }
+        // A union is always written in parentheses, also where it needs none
+        OpUnionKind(areas) => {
+            let separator = if locale.numbers.symbols.decimal == "." {
+                ","
+            } else {
+                ";"
+            };
+            let areas: Vec<String> = areas
+                .iter()
+                .map(|area| {
+                    stringify(
+                        area,
+                        context,
+                        displace_data,
+                        export_to_excel,
+                        locale,
+                        language,
+                    )
+                })
+                .collect();
+            format!("({})", areas.join(separator))
+        }
         OpConcatenateKind { left, right } => format!(
             "{}&{}",
             stringify(
@@ -1075,6 +1123,7 @@ fn stringify(
                 | DefinedNameKind { .. }
                 | TableNameKind(_)
                 | NamedVariableKind { .. }
+                | OpUnionKind(_)
                 | WrongRangeKind { .. } => stringify(
                     left,
                     context,
@@ -1084,6 +1133,7 @@ fn stringify(
                     language,
                 ),
                 OpRangeKind { .. }
+                | OpIntersectKind { .. }
                 | OpConcatenateKind { .. }
                 | OpProductKind { .. }
                 | OpPowerKind { .. }
@@ -1120,6 +1170,7 @@ fn stringify(
                 | DefinedNameKind { .. }
                 | TableNameKind(_)
                 | NamedVariableKind { .. }
+                | OpUnionKind(_)
                 | WrongRangeKind { .. } => stringify(
                     right,
                     context,
@@ -1129,6 +1180,7 @@ fn stringify(
                     language,
                 ),
                 OpRangeKind { .. }
+                | OpIntersectKind { .. }
                 | OpConcatenateKind { .. }
                 | OpProductKind { .. }
                 | OpPowerKind { .. }
@@ -1244,6 +1296,8 @@ fn stringify(
                     | WrongReferenceKind { .. }
                     | WrongRangeKind { .. }
                     | OpRangeKind { .. }
+                    | OpIntersectKind { .. }
+                    | OpUnionKind(_)
                     | OpProductKind { .. }
                     | FunctionKind { .. }
                     | NamedFunctionKind { .. }
@@ -1455,7 +1509,10 @@ fn stringify(
                 | EmptyArgKind => true,
                 // A negative number prints with a leading minus.
                 NumberKind(f) => f >= 0.0,
+                // a union is written in its own parentheses
+                OpUnionKind(_) => true,
                 OpRangeKind { .. }
+                | OpIntersectKind { .. }
                 | OpConcatenateKind { .. }
                 | OpProductKind { .. }
                 | OpPowerKind { .. }
@@ -1509,9 +1566,14 @@ pub(crate) fn rename_sheet_in_node(node: &mut Node, sheet_index: u32, new_name: 
         }
 
         // Go next level
-        Node::OpRangeKind { left, right } => {
+        Node::OpRangeKind { left, right } | Node::OpIntersectKind { left, right } => {
             rename_sheet_in_node(left, sheet_index, new_name);
             rename_sheet_in_node(right, sheet_index, new_name);
+        }
+        Node::OpUnionKind(areas) => {
+            for area in areas {
+                rename_sheet_in_node(area, sheet_index, new_name);
+            }
         }
         Node::OpConcatenateKind { left, right } => {
             rename_sheet_in_node(left, sheet_index, new_name);
@@ -1620,9 +1682,14 @@ pub(crate) fn rename_defined_name_in_node(
             }
         }
         // Go next level
-        Node::OpRangeKind { left, right } => {
+        Node::OpRangeKind { left, right } | Node::OpIntersectKind { left, right } => {
             rename_defined_name_in_node(left, name, scope, new_name);
             rename_defined_name_in_node(right, name, scope, new_name);
+        }
+        Node::OpUnionKind(areas) => {
+            for area in areas {
+                rename_defined_name_in_node(area, name, scope, new_name);
+            }
         }
         Node::OpConcatenateKind { left, right } => {
             rename_defined_name_in_node(left, name, scope, new_name);
