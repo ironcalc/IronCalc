@@ -115,6 +115,44 @@ pub struct FmtSettings {
     pub number_example: String,
 }
 
+/// A union of references where a value is expected
+fn not_a_value(cell: CellReferenceIndex) -> CalcResult {
+    CalcResult::new_error(
+        Error::VALUE,
+        cell,
+        "A union of references is not a value".to_string(),
+    )
+}
+
+/// One area is a range, more than one are a union. All of them have to be in
+/// the same sheet.
+fn references_result(mut areas: Vec<Range>, cell: CellReferenceIndex) -> CalcResult {
+    let sheet = match areas.first() {
+        Some(area) => area.left.sheet,
+        None => {
+            return CalcResult::new_error(Error::VALUE, cell, "Expected a reference".to_string())
+        }
+    };
+    if areas
+        .iter()
+        .any(|area| area.left.sheet != sheet || area.right.sheet != sheet)
+    {
+        return CalcResult::new_error(
+            Error::VALUE,
+            cell,
+            "The references of a union have to be in the same sheet".to_string(),
+        );
+    }
+    if areas.len() == 1 {
+        let area = areas.remove(0);
+        return CalcResult::Range {
+            left: area.left,
+            right: area.right,
+        };
+    }
+    CalcResult::Union(areas)
+}
+
 /// The top left element of an array, which is what the implicit intersection
 /// operator makes of it.
 fn top_left_of_array(array: &[Vec<ArrayNode>], cell: CellReferenceIndex) -> CalcResult {
@@ -433,33 +471,91 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// The reference a node stands for, as a `Range` (also for a single cell)
+    /// or as a `Union`. Like [`Model::evaluate_node_with_reference`], that
+    /// knows nothing of unions and gives `#VALUE!` for them.
+    pub(crate) fn evaluate_reference_or_union(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        match node {
+            Node::OpUnionKind(areas) => self.get_union(areas, cell),
+            Node::OpIntersectKind { left, right } => self.get_intersection(left, right, cell),
+            // A defined name may stand for a union
+            Node::DefinedNameKind { name, scope, .. } => {
+                if let Ok(Some(ParsedDefinedName::Formula(formula))) =
+                    self.get_parsed_defined_name(name, *scope)
+                {
+                    return self.evaluate_reference_or_union(&formula, cell);
+                }
+                self.evaluate_node_with_reference(node, cell)
+            }
+            Node::NamedVariableKind { .. } => self.variable_value(node, cell),
+            _ => self.evaluate_node_with_reference(node, cell),
+        }
+    }
+
+    /// The areas of a reference: one for a range, several for a union.
+    /// `Err` is the error to return if it is not a reference.
+    fn get_areas(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> Result<Vec<Range>, CalcResult> {
+        match self.evaluate_reference_or_union(node, cell) {
+            CalcResult::Range { left, right } => Ok(vec![Range { left, right }]),
+            CalcResult::Union(areas) => Ok(areas),
+            error @ CalcResult::Error { .. } => Err(error),
+            _ => Err(CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "Expected a reference".to_string(),
+            )),
+        }
+    }
+
+    /// `(area1,area2,...)`: several references taken as one.
+    ///
+    /// All of them have to be in the same sheet, or it is `#VALUE!`.
+    fn get_union(&mut self, nodes: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        let mut areas: Vec<Range> = Vec::new();
+        for node in nodes {
+            match self.get_areas(node, cell) {
+                Ok(a) => areas.extend(a),
+                Err(error) => return error,
+            }
+        }
+        references_result(areas, cell)
+    }
+
     /// `left right`: the cells that two references share, which is a range
     /// like any other. `A1:C5 B2:D8` is `B2:C5`.
     ///
     /// It is `#NULL!` if they share none, and `#VALUE!` if they are in
     /// different sheets or if one of them is not a reference.
+    ///
+    /// If one of them is a union, it is what each of its areas shares with
+    /// the other: `(A1:A9,C1:C9) A5:C5` is `(A5,C5)`.
     fn get_intersection(
         &mut self,
         left: &Node,
         right: &Node,
         cell: CellReferenceIndex,
     ) -> CalcResult {
-        let left_result = self.evaluate_node_with_reference(left, cell);
-        let right_result = self.evaluate_node_with_reference(right, cell);
-        match (left_result, right_result) {
-            (
-                CalcResult::Range {
-                    left: left1,
-                    right: right1,
-                },
-                CalcResult::Range {
-                    left: left2,
-                    right: right2,
-                },
-            ) => {
-                if left1.sheet != right1.sheet
-                    || left2.sheet != right2.sheet
-                    || left1.sheet != left2.sheet
+        let left_areas = self.get_areas(left, cell);
+        let right_areas = self.get_areas(right, cell);
+        let (left_areas, right_areas) = match (left_areas, right_areas) {
+            (Ok(l), Ok(r)) => (l, r),
+            // an error on the left comes first
+            (Err(error), _) | (_, Err(error)) => return error,
+        };
+        let mut areas = Vec::new();
+        for a in &left_areas {
+            for b in &right_areas {
+                if a.left.sheet != a.right.sheet
+                    || b.left.sheet != b.right.sheet
+                    || a.left.sheet != b.left.sheet
                 {
                     return CalcResult::new_error(
                         Error::VALUE,
@@ -468,43 +564,42 @@ impl<'a> Model<'a> {
                     );
                 }
                 // The first row and column that are in both, and the last ones
-                let row1 = left1.row.min(right1.row).max(left2.row.min(right2.row));
-                let row2 = left1.row.max(right1.row).min(left2.row.max(right2.row));
-                let column1 = left1
+                let row1 = a.left.row.min(a.right.row).max(b.left.row.min(b.right.row));
+                let row2 = a.left.row.max(a.right.row).min(b.left.row.max(b.right.row));
+                let column1 = a
+                    .left
                     .column
-                    .min(right1.column)
-                    .max(left2.column.min(right2.column));
-                let column2 = left1
+                    .min(a.right.column)
+                    .max(b.left.column.min(b.right.column));
+                let column2 = a
+                    .left
                     .column
-                    .max(right1.column)
-                    .min(left2.column.max(right2.column));
-                if row1 > row2 || column1 > column2 {
-                    return CalcResult::new_error(
-                        Error::NULL,
-                        cell,
-                        "The references do not intersect".to_string(),
-                    );
-                }
-                CalcResult::Range {
-                    left: CellReferenceIndex {
-                        sheet: left1.sheet,
-                        row: row1,
-                        column: column1,
-                    },
-                    right: CellReferenceIndex {
-                        sheet: left1.sheet,
-                        row: row2,
-                        column: column2,
-                    },
+                    .max(a.right.column)
+                    .min(b.left.column.max(b.right.column));
+                if row1 <= row2 && column1 <= column2 {
+                    areas.push(Range {
+                        left: CellReferenceIndex {
+                            sheet: a.left.sheet,
+                            row: row1,
+                            column: column1,
+                        },
+                        right: CellReferenceIndex {
+                            sheet: a.left.sheet,
+                            row: row2,
+                            column: column2,
+                        },
+                    });
                 }
             }
-            (error @ CalcResult::Error { .. }, _) | (_, error @ CalcResult::Error { .. }) => error,
-            _ => CalcResult::new_error(
-                Error::VALUE,
-                cell,
-                "The intersection operator takes two references".to_string(),
-            ),
         }
+        if areas.is_empty() {
+            return CalcResult::new_error(
+                Error::NULL,
+                cell,
+                "The references do not intersect".to_string(),
+            );
+        }
+        references_result(areas, cell)
     }
 
     fn get_range(&mut self, left: &Node, right: &Node, cell: CellReferenceIndex) -> CalcResult {
@@ -764,7 +859,26 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// The value of a node.
+    ///
+    /// A union of references is not a value, so it is `#VALUE!` here. A
+    /// function that can take a union asks for it with
+    /// [`Model::evaluate_node_or_union`].
     pub(crate) fn evaluate_node_in_context(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        match self.evaluate_node_or_union(node, cell) {
+            CalcResult::Union(_) => not_a_value(cell),
+            result => result,
+        }
+    }
+
+    /// Like [`Model::evaluate_node_in_context`], but a union of references,
+    /// `(A1:B2,D6:E7)`, is returned as [`CalcResult::Union`]: for the
+    /// arguments of the functions that can take one.
+    pub(crate) fn evaluate_node_or_union(
         &mut self,
         node: &Node,
         cell: CellReferenceIndex,
@@ -805,13 +919,7 @@ impl<'a> Model<'a> {
             }
             OpRangeKind { left, right } => self.get_range(left, right, cell),
             OpIntersectKind { left, right } => self.get_intersection(left, right, cell),
-            // A union of references is not a value. It only means something
-            // to a function that takes references.
-            OpUnionKind(_) => CalcResult::new_error(
-                Error::VALUE,
-                cell,
-                "A union of references is not a value".to_string(),
-            ),
+            OpUnionKind(areas) => self.get_union(areas, cell),
             WrongRangeKind { .. } => {
                 CalcResult::new_error(Error::REF, cell, "Wrong range".to_string())
             }
@@ -915,7 +1023,8 @@ impl<'a> Model<'a> {
                             right: range.right,
                         },
                         ParsedDefinedName::Formula(formula) => {
-                            self.evaluate_node_in_context(&formula, cell)
+                            // the name may stand for a union
+                            self.evaluate_node_or_union(&formula, cell)
                         }
                         ParsedDefinedName::InvalidDefinedNameFormula => CalcResult::new_error(
                             Error::NAME,
@@ -1256,7 +1365,8 @@ impl<'a> Model<'a> {
                 return self.set_cells_with_result(cell_reference, cell, &CalcResult::Number(0.0));
             }
             // CalcResult::Array is handled before this match (see above); it always returns early.
-            CalcResult::Array(_) | CalcResult::Lambda(_) => {
+            // A union never gets here: as a value it is #VALUE!
+            CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
                 debug_assert!(false, "Unexpected array result in non-array formula");
                 return Err("Unexpected array result in non-array formula".to_string());
             }
@@ -1767,7 +1877,10 @@ impl<'a> Model<'a> {
                     CalcResult::String(s) => ArrayNode::String(s),
                     CalcResult::Error { error, .. } => ArrayNode::Error(error),
                     CalcResult::EmptyCell | CalcResult::EmptyArg => ArrayNode::Empty,
-                    CalcResult::Range { .. } | CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                    CalcResult::Range { .. }
+                    | CalcResult::Array(_)
+                    | CalcResult::Lambda(_)
+                    | CalcResult::Union(_) => {
                         // This should never happen, but we need to handle it anyway
                         debug_assert!(false, "Unexpected array result in non-array formula");
                         ArrayNode::Error(Error::NIMPL)

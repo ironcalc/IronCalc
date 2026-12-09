@@ -119,7 +119,9 @@ impl<'a> Model<'a> {
                                 CalcResult::Range { .. }
                                 | CalcResult::String { .. }
                                 | CalcResult::EmptyCell => {}
-                                CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                                CalcResult::Array(_)
+                                | CalcResult::Lambda(_)
+                                | CalcResult::Union(_) => {
                                     return CalcResult::Error {
                                         error: Error::NIMPL,
                                         origin: cell,
@@ -166,7 +168,7 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
-                CalcResult::Lambda(_) => {
+                CalcResult::Lambda(_) | CalcResult::Union(_) => {
                     return CalcResult::Error {
                         error: Error::NIMPL,
                         origin: cell,

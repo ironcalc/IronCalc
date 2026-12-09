@@ -373,7 +373,9 @@ impl<'a> Model<'a> {
                                 error @ CalcResult::Error { .. } => return error,
                                 CalcResult::EmptyCell | CalcResult::EmptyArg => {}
                                 CalcResult::Range { .. } => {}
-                                CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                                CalcResult::Array(_)
+                                | CalcResult::Lambda(_)
+                                | CalcResult::Union(_) => {
                                     return CalcResult::Error {
                                         error: Error::NIMPL,
                                         origin: cell,
@@ -403,7 +405,7 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
-                CalcResult::Lambda(_) => {
+                CalcResult::Lambda(_) | CalcResult::Union(_) => {
                     return CalcResult::Error {
                         error: Error::NIMPL,
                         origin: cell,
@@ -493,7 +495,10 @@ impl<'a> Model<'a> {
                         };
                     }
                     CalcResult::EmptyCell | CalcResult::EmptyArg => 0.0,
-                    CalcResult::Error { .. } | CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                    CalcResult::Error { .. }
+                    | CalcResult::Array(_)
+                    | CalcResult::Lambda(_)
+                    | CalcResult::Union(_) => {
                         unreachable!()
                     }
                 };
@@ -1093,7 +1098,9 @@ impl<'a> Model<'a> {
                                 }
                                 error @ CalcResult::Error { .. } => return error,
                                 CalcResult::EmptyArg | CalcResult::Range { .. } => {}
-                                CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                                CalcResult::Array(_)
+                                | CalcResult::Lambda(_)
+                                | CalcResult::Union(_) => {
                                     return CalcResult::Error {
                                         error: Error::NIMPL,
                                         origin: cell,
@@ -1148,7 +1155,7 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
-                CalcResult::Lambda(_) => {
+                CalcResult::Lambda(_) | CalcResult::Union(_) => {
                     return CalcResult::Error {
                         error: Error::NIMPL,
                         origin: cell,
@@ -1277,11 +1284,13 @@ impl<'a> Model<'a> {
                 }
             }
             CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
-            CalcResult::Array(_) | CalcResult::Lambda(_) => CalcResult::Error {
-                error: Error::NIMPL,
-                origin: cell,
-                message: "Arrays not supported yet".to_string(),
-            },
+            CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
+                CalcResult::Error {
+                    error: Error::NIMPL,
+                    origin: cell,
+                    message: "Arrays not supported yet".to_string(),
+                }
+            }
         }
     }
 

@@ -543,9 +543,9 @@ fn test_parser_trailing_tokens_are_an_error() {
         row: 1,
         column: 1,
     };
-    // `A1 A2` is not one of them: the space between two references is the
-    // intersection operator
-    for formula in ["1+1 2", "SUM(1,2))", "1,2", "A1,A2", "1 A2", "(1+1 2)"] {
+    // `A1 A2` and `1,2` are not among them: the space between two references
+    // is the intersection operator, and the comma is the union operator
+    for formula in ["1+1 2", "SUM(1,2))", "1,2)", "1,", "1 A2", "(1+1 2)"] {
         let t = parser.parse(formula, &cell_reference);
         match &t {
             Node::ParseErrorKind { formula: f, .. } => assert_eq!(f, formula),

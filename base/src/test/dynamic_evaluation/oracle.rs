@@ -73,6 +73,7 @@ fn describe(result: &CalcResult) -> String {
         CalcResult::Error { error, .. } => format!("{error:?}"),
         CalcResult::EmptyCell | CalcResult::EmptyArg => "empty".to_string(),
         CalcResult::Range { .. } => "range".to_string(),
+        CalcResult::Union(areas) => format!("union of {} areas", areas.len()),
         CalcResult::Array(a) => format!("array {}x{}", a.len(), a.first().map_or(0, |r| r.len())),
         CalcResult::Lambda(_) => "lambda".to_string(),
     }

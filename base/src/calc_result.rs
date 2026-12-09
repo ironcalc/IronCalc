@@ -22,6 +22,12 @@ pub(crate) enum CalcResult {
         left: CellReferenceIndex,
         right: CellReferenceIndex,
     },
+    /// `(A1:B2,D6:E7)`: several ranges of the same sheet taken as one
+    /// reference. There are always at least two of them, they are kept in the
+    /// order they were written and a cell that is in two of them counts twice.
+    ///
+    /// It is not a value: only a function that takes references can use it.
+    Union(Vec<Range>),
     EmptyCell,
     EmptyArg,
     Array(Vec<Vec<ArrayNode>>),

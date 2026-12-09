@@ -184,7 +184,7 @@ impl<'a> Model<'a> {
                             }
                         }
                         CalcResult::EmptyCell | CalcResult::EmptyArg => result.push(0.0),
-                        CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                        CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
                             return Err(CalcResult::Error {
                                 error: Error::NIMPL,
                                 origin: cell,
@@ -444,7 +444,7 @@ impl<'a> Model<'a> {
                         | CalcResult::Number(_)
                         | CalcResult::Boolean(_)
                         | CalcResult::Error { .. } => counta += 1,
-                        CalcResult::Array(_) | CalcResult::Lambda(_) => {
+                        CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
                             return CalcResult::Error {
                                 error: Error::NIMPL,
                                 origin: cell,

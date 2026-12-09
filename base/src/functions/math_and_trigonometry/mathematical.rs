@@ -95,7 +95,7 @@ impl<'a> Model<'a> {
                 error @ CalcResult::Error { .. } => return error,
                 // An argument left out, as in `MAX(,-1)`, counts as 0
                 CalcResult::EmptyArg => result = pick(0.0, result),
-                CalcResult::EmptyCell | CalcResult::Lambda(_) => {}
+                CalcResult::EmptyCell | CalcResult::Lambda(_) | CalcResult::Union(_) => {}
             };
         }
         if result.is_nan() || result.is_infinite() {
@@ -260,6 +260,55 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// The sum of the numbers in a range. Text and booleans are not counted.
+    fn sum_of_range(
+        &mut self,
+        left: CellReferenceIndex,
+        right: CellReferenceIndex,
+        cell: CellReferenceIndex,
+    ) -> Result<f64, CalcResult> {
+        let mut result = 0.0;
+        if left.sheet != right.sheet {
+            return Err(CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "Ranges are in different sheets".to_string(),
+            ));
+        }
+        // TODO: We should do this for all functions that run through ranges
+        // Running cargo test for the ironcalc takes around .8 seconds with this speedup
+        // and ~ 3.5 seconds without it. Note that once properly in place sheet.dimension should be almost a noop
+        let row1 = left.row;
+        let mut row2 = right.row;
+        let column1 = left.column;
+        let mut column2 = right.column;
+        match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
+            Ok((r, c)) => {
+                row2 = r;
+                column2 = c;
+            }
+            Err(message) => return Err(CalcResult::new_error(Error::ERROR, cell, message)),
+        }
+        for row in row1..row2 + 1 {
+            for column in column1..(column2 + 1) {
+                match self.evaluate_cell(CellReferenceIndex {
+                    sheet: left.sheet,
+                    row,
+                    column,
+                }) {
+                    CalcResult::Number(value) => {
+                        result += value;
+                    }
+                    error @ CalcResult::Error { .. } => return Err(error),
+                    _ => {
+                        // We ignore booleans and strings
+                    }
+                }
+            }
+        }
+        Ok(result)
+    }
+
     /// SUM(number1, [number2], ...)
     ///
     /// The SUM function adds values. You can add individual values, cell references or ranges or a mix of all three.
@@ -303,44 +352,18 @@ impl<'a> Model<'a> {
                 _ => arg,
             };
 
-            match self.evaluate_node_in_context(arg, cell) {
-                CalcResult::Range { left, right } => {
-                    if left.sheet != right.sheet {
-                        return CalcResult::new_error(
-                            Error::VALUE,
-                            cell,
-                            "Ranges are in different sheets".to_string(),
-                        );
-                    }
-                    // TODO: We should do this for all functions that run through ranges
-                    // Running cargo test for the ironcalc takes around .8 seconds with this speedup
-                    // and ~ 3.5 seconds without it. Note that once properly in place sheet.dimension should be almost a noop
-                    let row1 = left.row;
-                    let mut row2 = right.row;
-                    let column1 = left.column;
-                    let mut column2 = right.column;
-                    match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
-                        Ok((r, c)) => {
-                            row2 = r;
-                            column2 = c;
-                        }
-                        Err(message) => return CalcResult::new_error(Error::ERROR, cell, message),
-                    }
-                    for row in row1..row2 + 1 {
-                        for column in column1..(column2 + 1) {
-                            match self.evaluate_cell(CellReferenceIndex {
-                                sheet: left.sheet,
-                                row,
-                                column,
-                            }) {
-                                CalcResult::Number(value) => {
-                                    result += value;
-                                }
-                                error @ CalcResult::Error { .. } => return error,
-                                _ => {
-                                    // We ignore booleans and strings
-                                }
-                            }
+            // SUM takes a union of references, `SUM((A1:A3,C1:C3))`
+            match self.evaluate_node_or_union(arg, cell) {
+                CalcResult::Range { left, right } => match self.sum_of_range(left, right, cell) {
+                    Ok(value) => result += value,
+                    Err(error) => return error,
+                },
+                // each area is added, a cell that is in two of them twice
+                CalcResult::Union(areas) => {
+                    for area in areas {
+                        match self.sum_of_range(area.left, area.right, cell) {
+                            Ok(value) => result += value,
+                            Err(error) => return error,
                         }
                     }
                 }

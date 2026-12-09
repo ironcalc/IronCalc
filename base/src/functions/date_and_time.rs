@@ -1244,11 +1244,13 @@ impl<'a> Model<'a> {
                 cell,
                 "Invalid weekend".to_string(),
             )),
-            CalcResult::Array(_) | CalcResult::Lambda(_) => Err(CalcResult::Error {
-                error: Error::VALUE,
-                origin: cell,
-                message: "Invalid weekend".to_string(),
-            }),
+            CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
+                Err(CalcResult::Error {
+                    error: Error::VALUE,
+                    origin: cell,
+                    message: "Invalid weekend".to_string(),
+                })
+            }
         }
     }
 
@@ -1481,13 +1483,14 @@ impl<'a> Model<'a> {
                 message: "Invalid date".to_string(),
             },
             err @ CalcResult::Error { .. } => err,
-            CalcResult::Range { .. } | CalcResult::Array(_) | CalcResult::Lambda(_) => {
-                CalcResult::Error {
-                    error: Error::NIMPL,
-                    origin: cell,
-                    message: "Arrays not supported yet".to_string(),
-                }
-            }
+            CalcResult::Range { .. }
+            | CalcResult::Array(_)
+            | CalcResult::Lambda(_)
+            | CalcResult::Union(_) => CalcResult::Error {
+                error: Error::NIMPL,
+                origin: cell,
+                message: "Arrays not supported yet".to_string(),
+            },
             CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Error {
                 error: Error::VALUE,
                 origin: cell,

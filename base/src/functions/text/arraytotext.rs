@@ -51,7 +51,7 @@ impl<'a> Model<'a> {
                 return CalcResult::String(String::new());
             }
             error @ CalcResult::Error { .. } => return error,
-            CalcResult::Lambda(_) => {
+            CalcResult::Lambda(_) | CalcResult::Union(_) => {
                 return CalcResult::new_error(
                     Error::VALUE,
                     cell,
