@@ -114,6 +114,18 @@ pub(crate) fn range_operand_needs_parentheses(node: &Node) -> bool {
     matches!(node, Node::OpIntersectKind { .. })
 }
 
+/// Postfix percent binds more tightly than the binary value operators.
+fn percentage_operand_needs_parentheses(node: &Node) -> bool {
+    matches!(
+        node,
+        Node::CompareKind { .. }
+            | Node::OpConcatenateKind { .. }
+            | Node::OpSumKind { .. }
+            | Node::OpProductKind { .. }
+            | Node::OpPowerKind { .. }
+    )
+}
+
 /// Adds an area to a union. The areas of a union in it are added one by one:
 /// `((A1,B1),C1)` is the union of three areas.
 fn push_area(areas: &mut Vec<Node>, node: Node) {

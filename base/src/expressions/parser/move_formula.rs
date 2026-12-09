@@ -1,5 +1,6 @@
 use super::{
-    intersection_operand_needs_parentheses, range_operand_needs_parentheses,
+    intersection_operand_needs_parentheses, percentage_operand_needs_parentheses,
+    range_operand_needs_parentheses,
     stringify::{defined_name_to_string, stringify_reference, DisplaceData},
     ArrayNode, Node, Reference,
 };
@@ -533,10 +534,14 @@ fn to_string_moved(
                     format!("-{x}")
                 }
             }
-            OpUnary::Percentage => format!(
-                "{}%",
-                to_string_moved(right, move_context, locale, language)
-            ),
+            OpUnary::Percentage => {
+                let operand = to_string_moved(right, move_context, locale, language);
+                if percentage_operand_needs_parentheses(right) {
+                    format!("({operand})%")
+                } else {
+                    format!("{operand}%")
+                }
+            }
         },
         ErrorKind(kind) => kind.to_localized_error_string(language),
         ParseErrorKind { formula, .. } => formula.to_string(),
