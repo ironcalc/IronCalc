@@ -1209,9 +1209,11 @@ impl<'a> Model<'a> {
                 text.elem(i, j),
                 old_text.elem(i, j),
                 new_text.elem(i, j),
-                instance_num
-                    .as_ref()
-                    .map(|n| self.text_number(n.elem(i, j))),
+                instance_num.as_ref().map(|n| match n.elem(i, j) {
+                    // Excel rejects a boolean instance_num, unlike LEFT, MID or FIND
+                    ArrayNode::Boolean(_) => Err(Error::VALUE),
+                    node => self.text_number(node),
+                }),
             )
         })
     }
