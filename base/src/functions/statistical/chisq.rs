@@ -3,7 +3,10 @@ use statrs::distribution::{ChiSquared, Continuous, ContinuousCDF};
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
-    calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
+    calc_result::{CalcResult, Range},
+    expressions::parser::Node,
+    expressions::token::Error,
+    model::Model,
 };
 const MAX_DEGREES_OF_FREEDOM: f64 = 10_000_000_000.0;
 
@@ -255,6 +258,19 @@ impl<'a> Model<'a> {
         }
 
         CalcResult::Number(x)
+    }
+
+    /// The values of every area of a union of references, one area after the
+    /// other. See [`Model::values_from_range`].
+    pub(crate) fn values_from_union(
+        &mut self,
+        areas: &[Range],
+    ) -> Result<Vec<Option<f64>>, CalcResult> {
+        let mut values = Vec::new();
+        for area in areas {
+            values.extend(self.values_from_range(area.left, area.right)?);
+        }
+        Ok(values)
     }
 
     pub(crate) fn values_from_range(

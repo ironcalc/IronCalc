@@ -496,6 +496,63 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// The arguments of a function that takes a list of references, with
+    /// every union of references among them replaced by its areas: for
+    /// `SUM((A1:A3,C1:C3),E1)` they are `A1:A3`, `C1:C3` and `E1`. So a
+    /// function that already goes through its arguments takes unions too.
+    ///
+    /// An argument that is not a union is left as it is, and it is not
+    /// evaluated here.
+    pub(crate) fn union_areas_as_arguments<'n>(
+        &mut self,
+        args: &'n [Node],
+        cell: CellReferenceIndex,
+    ) -> Cow<'n, [Node]> {
+        if !args.iter().any(|arg| self.may_be_union(arg)) {
+            return Cow::Borrowed(args);
+        }
+        let mut expanded = Vec::with_capacity(args.len() + 1);
+        for arg in args {
+            if self.may_be_union(arg) {
+                if let CalcResult::Union(areas) = self.evaluate_reference_or_union(arg, cell) {
+                    for area in areas {
+                        expanded.push(Node::RangeKind {
+                            sheet_name: None,
+                            sheet_index: area.left.sheet,
+                            absolute_row1: true,
+                            absolute_column1: true,
+                            row1: area.left.row,
+                            column1: area.left.column,
+                            absolute_row2: true,
+                            absolute_column2: true,
+                            row2: area.right.row,
+                            column2: area.right.column,
+                        });
+                    }
+                    continue;
+                }
+            }
+            // Not a union after all, or an error that the function will find
+            expanded.push(arg.clone());
+        }
+        Cow::Owned(expanded)
+    }
+
+    /// True if a node is written as something that can give a union: a union,
+    /// an intersection (of a union), or a defined name that is one of them.
+    fn may_be_union(&self, node: &Node) -> bool {
+        match node {
+            Node::OpUnionKind(_) | Node::OpIntersectKind { .. } => true,
+            Node::DefinedNameKind { name, scope, .. } => matches!(
+                self.get_parsed_defined_name(name, *scope),
+                Ok(Some(ParsedDefinedName::Formula(
+                    Node::OpUnionKind(_) | Node::OpIntersectKind { .. }
+                )))
+            ),
+            _ => false,
+        }
+    }
+
     /// The areas of a reference: one for a range, several for a union.
     /// `Err` is the error to return if it is not a reference.
     fn get_areas(
