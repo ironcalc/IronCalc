@@ -1,11 +1,16 @@
+use std::cmp::Ordering;
+
 use crate::{
     calc_result::CalcResult,
     expressions::{
-        parser::{parse_range, Node},
+        parser::{parse_range, ArrayNode, Node},
         token::Error,
         types::CellReferenceIndex,
     },
-    functions::Function,
+    functions::{
+        statistical::{mode_functions::find_modes, percentile::percentile_inc_impl},
+        Function,
+    },
     model::Model,
 };
 
@@ -19,10 +24,116 @@ use crate::{
 /// If you try to hide rows in a table with filtered rows they will behave as if filtered
 /// // Also subtotals ignore subtotals
 ///
-#[derive(PartialEq)]
-enum SubTotalMode {
-    Full,
-    SkipHidden,
+/// The function that SUBTOTAL or AGGREGATE applies to the values
+#[derive(Clone, Copy, PartialEq)]
+enum Aggregation {
+    Average,
+    Count,
+    CountA,
+    Max,
+    Min,
+    Product,
+    StdevS,
+    StdevP,
+    Sum,
+    VarS,
+    VarP,
+    Median,
+    ModeSngl,
+    Large,
+    Small,
+    PercentileInc,
+    QuartileInc,
+    PercentileExc,
+    QuartileExc,
+}
+
+impl Aggregation {
+    /// The function of a `function_num` of AGGREGATE (1 to 19). Those of
+    /// SUBTOTAL are the first eleven.
+    fn from_function_num(function_num: i32) -> Option<Aggregation> {
+        Some(match function_num {
+            1 => Aggregation::Average,
+            2 => Aggregation::Count,
+            3 => Aggregation::CountA,
+            4 => Aggregation::Max,
+            5 => Aggregation::Min,
+            6 => Aggregation::Product,
+            7 => Aggregation::StdevS,
+            8 => Aggregation::StdevP,
+            9 => Aggregation::Sum,
+            10 => Aggregation::VarS,
+            11 => Aggregation::VarP,
+            12 => Aggregation::Median,
+            13 => Aggregation::ModeSngl,
+            14 => Aggregation::Large,
+            15 => Aggregation::Small,
+            16 => Aggregation::PercentileInc,
+            17 => Aggregation::QuartileInc,
+            18 => Aggregation::PercentileExc,
+            19 => Aggregation::QuartileExc,
+            _ => return None,
+        })
+    }
+
+    /// The functions of the form `AGGREGATE(function_num, options, array, k)`
+    fn takes_k(self) -> bool {
+        matches!(
+            self,
+            Aggregation::Large
+                | Aggregation::Small
+                | Aggregation::PercentileInc
+                | Aggregation::QuartileInc
+                | Aggregation::PercentileExc
+                | Aggregation::QuartileExc
+        )
+    }
+}
+
+/// The cells with a formula that is itself a subtotal, that are left out
+#[derive(Clone, Copy, PartialEq)]
+enum Nested {
+    Keep,
+    /// SUBTOTAL leaves out the cells that are a SUBTOTAL
+    Subtotal,
+    /// AGGREGATE leaves out those that are a SUBTOTAL or an AGGREGATE
+    SubtotalAndAggregate,
+}
+
+/// What SUBTOTAL or AGGREGATE leave out of their references, and what they
+/// take that is not a reference.
+struct Rules {
+    /// Rows that the filter of a table hides
+    skip_filtered: bool,
+    /// Rows hidden by hand, or in a collapsed group. A hidden column is never
+    /// left out.
+    skip_hidden: bool,
+    /// Error values. If they are not left out, the first one is the result.
+    skip_errors: bool,
+    nested: Nested,
+    /// What is done with an argument that is not a reference
+    other: OtherArguments,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum OtherArguments {
+    /// SUBTOTAL takes a number
+    Values,
+    /// The references of AGGREGATE: anything else is `#VALUE!`
+    Refuse,
+    /// The array of `AGGREGATE(function_num, options, array, k)`. Only the
+    /// errors can be left out of an array: it has no rows to hide.
+    Array,
+}
+
+/// What [`Model::aggregation_values`] finds in the arguments
+#[derive(Default)]
+struct Collected {
+    numbers: Vec<f64>,
+    /// How many are not empty, for COUNTA
+    not_empty: usize,
+    /// The first error value, unless they are left out
+    error: Option<CalcResult>,
 }
 
 #[derive(PartialEq, Debug)]
@@ -79,7 +190,11 @@ impl<'a> Model<'a> {
     }
 
     // FIXME(TD): This is too much
-    fn cell_is_subtotal(&self, sheet_index: u32, row: i32, column: i32) -> bool {
+    /// True if the formula of the cell is one of the functions of `nested`
+    fn cell_is_nested(&self, sheet_index: u32, row: i32, column: i32, nested: Nested) -> bool {
+        if nested == Nested::Keep {
+            return false;
+        }
         let cell = match self.workbook.worksheets[sheet_index as usize].cell(row, column) {
             Some(c) => c,
             None => {
@@ -89,115 +204,329 @@ impl<'a> Model<'a> {
 
         match cell.get_formula() {
             Some(f) => {
-                let node: &Node = &self.parsed_formulas[sheet_index as usize][f as usize].0;
-                matches!(
-                    node,
+                let mut node: &Node = &self.parsed_formulas[sheet_index as usize][f as usize].0;
+                // The `@` that an imported formula may get
+                if let Node::ImplicitIntersection {
+                    automatic: true,
+                    child,
+                } = node
+                {
+                    node = child;
+                }
+                match node {
                     Node::FunctionKind {
                         kind: Function::Subtotal,
-                        args: _
-                    }
-                )
+                        ..
+                    } => true,
+                    Node::FunctionKind {
+                        kind: Function::Aggregate,
+                        ..
+                    } => nested == Nested::SubtotalAndAggregate,
+                    _ => false,
+                }
             }
             None => false,
         }
     }
 
-    fn subtotal_get_values(
+    /// The values of the arguments of SUBTOTAL or AGGREGATE, without what the
+    /// rules leave out. Both functions, with every `function_num`, get their
+    /// values here.
+    fn aggregation_values(
         &mut self,
         args: &[Node],
         cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> Result<Vec<f64>, CalcResult> {
-        let mut result: Vec<f64> = Vec::new();
+        rules: &Rules,
+    ) -> Result<Collected, CalcResult> {
+        let mut collected = Collected::default();
         for arg in args {
-            match arg {
-                Node::FunctionKind {
-                    kind: Function::Subtotal,
-                    args: _,
-                } => {
-                    // skip
+            if rules.other == OtherArguments::Values
+                && matches!(
+                    arg,
+                    Node::FunctionKind {
+                        kind: Function::Subtotal,
+                        ..
+                    }
+                )
+            {
+                // SUBTOTAL skips a SUBTOTAL that is an argument
+                continue;
+            }
+            match self.evaluate_reference_or_union(arg, cell) {
+                CalcResult::Range { left, right } => {
+                    self.aggregation_values_of_range(left, right, cell, rules, &mut collected)?;
+                }
+                CalcResult::Union(areas) => {
+                    for area in areas {
+                        self.aggregation_values_of_range(
+                            area.left,
+                            area.right,
+                            cell,
+                            rules,
+                            &mut collected,
+                        )?;
+                    }
+                }
+                error @ CalcResult::Error { .. } => match rules.other {
+                    OtherArguments::Values => {
+                        collected.not_empty += 1;
+                        collected.error.get_or_insert(error);
+                    }
+                    OtherArguments::Refuse | OtherArguments::Array => return Err(error),
+                },
+                CalcResult::Array(array) if rules.other == OtherArguments::Array => {
+                    for node in array.into_iter().flatten() {
+                        match node {
+                            ArrayNode::Number(value) => {
+                                collected.numbers.push(value);
+                                collected.not_empty += 1;
+                            }
+                            ArrayNode::Error(error) => {
+                                if !rules.skip_errors {
+                                    collected.not_empty += 1;
+                                    collected.error.get_or_insert(CalcResult::new_error(
+                                        error,
+                                        cell,
+                                        "Error in array".to_string(),
+                                    ));
+                                }
+                            }
+                            ArrayNode::Boolean(_) | ArrayNode::String(_) => {
+                                collected.not_empty += 1;
+                            }
+                            ArrayNode::Empty => {}
+                        }
+                    }
+                }
+                CalcResult::Number(value) if rules.other != OtherArguments::Refuse => {
+                    collected.numbers.push(value);
+                    collected.not_empty += 1;
+                }
+                CalcResult::String(_) | CalcResult::Boolean(_)
+                    if rules.other == OtherArguments::Values =>
+                {
+                    collected.not_empty += 1;
+                }
+                CalcResult::EmptyCell | CalcResult::EmptyArg
+                    if rules.other == OtherArguments::Values =>
+                {
+                    collected.numbers.push(0.0);
+                }
+                CalcResult::Array(_) | CalcResult::Lambda(_)
+                    if rules.other == OtherArguments::Values =>
+                {
+                    return Err(CalcResult::Error {
+                        error: Error::NIMPL,
+                        origin: cell,
+                        message: "Arrays not supported yet".to_string(),
+                    });
                 }
                 _ => {
-                    match self.evaluate_node_with_reference(arg, cell) {
-                        CalcResult::String(_) | CalcResult::Boolean(_) => {
-                            // Skip
-                        }
-                        CalcResult::Number(f) => result.push(f),
-                        error @ CalcResult::Error { .. } => {
-                            return Err(error);
-                        }
-                        CalcResult::Range { left, right } => {
-                            if left.sheet != right.sheet {
-                                return Err(CalcResult::new_error(
-                                    Error::VALUE,
-                                    cell,
-                                    "Ranges are in different sheets".to_string(),
-                                ));
-                            }
-                            let row1 = left.row;
-                            let mut row2 = right.row;
-                            let column1 = left.column;
-                            let mut column2 = right.column;
+                    return Err(CalcResult::new_error(
+                        Error::VALUE,
+                        cell,
+                        "Expected a reference".to_string(),
+                    ));
+                }
+            }
+        }
+        Ok(collected)
+    }
 
-                            match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
-                                Ok((r, c)) => {
-                                    row2 = r;
-                                    column2 = c;
-                                }
-                                Err(message) => {
-                                    return Err(CalcResult::new_error(Error::ERROR, cell, message))
-                                }
-                            }
+    fn aggregation_values_of_range(
+        &mut self,
+        left: CellReferenceIndex,
+        right: CellReferenceIndex,
+        cell: CellReferenceIndex,
+        rules: &Rules,
+        collected: &mut Collected,
+    ) -> Result<(), CalcResult> {
+        if left.sheet != right.sheet {
+            return Err(CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "Ranges are in different sheets".to_string(),
+            ));
+        }
+        let row1 = left.row;
+        let column1 = left.column;
+        let (row2, column2) = self
+            .clip_to_used_area(left.sheet, row1, column1, right.row, right.column)
+            .map_err(|message| CalcResult::new_error(Error::ERROR, cell, message))?;
 
-                            for row in row1..=row2 {
-                                let cell_status = self
-                                    .cell_hidden_status(left.sheet, row, column1)
-                                    .map_err(|message| {
-                                        CalcResult::new_error(Error::ERROR, cell, message)
-                                    })?;
-                                if cell_status == CellTableStatus::Filtered {
-                                    continue;
-                                }
-                                if mode == SubTotalMode::SkipHidden
-                                    && cell_status == CellTableStatus::Hidden
-                                {
-                                    continue;
-                                }
-                                for column in column1..=column2 {
-                                    if self.cell_is_subtotal(left.sheet, row, column) {
-                                        continue;
-                                    }
-                                    match self.evaluate_cell(CellReferenceIndex {
-                                        sheet: left.sheet,
-                                        row,
-                                        column,
-                                    }) {
-                                        CalcResult::Number(value) => {
-                                            result.push(value);
-                                        }
-                                        error @ CalcResult::Error { .. } => return Err(error),
-                                        _ => {
-                                            // We ignore booleans and strings
-                                        }
-                                    }
-                                }
-                            }
+        for row in row1..=row2 {
+            let skip_row = match self
+                .cell_hidden_status(left.sheet, row, column1)
+                .map_err(|message| CalcResult::new_error(Error::ERROR, cell, message))?
+            {
+                CellTableStatus::Normal => false,
+                CellTableStatus::Filtered => rules.skip_filtered,
+                CellTableStatus::Hidden => rules.skip_hidden,
+            };
+            if skip_row {
+                continue;
+            }
+            for column in column1..=column2 {
+                if self.cell_is_nested(left.sheet, row, column, rules.nested) {
+                    continue;
+                }
+                match self.evaluate_cell(CellReferenceIndex {
+                    sheet: left.sheet,
+                    row,
+                    column,
+                }) {
+                    CalcResult::Number(value) => {
+                        collected.numbers.push(value);
+                        collected.not_empty += 1;
+                    }
+                    error @ CalcResult::Error { .. } => {
+                        if !rules.skip_errors {
+                            collected.not_empty += 1;
+                            collected.error.get_or_insert(error);
                         }
-                        CalcResult::EmptyCell | CalcResult::EmptyArg => result.push(0.0),
-                        CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
-                            return Err(CalcResult::Error {
-                                error: Error::NIMPL,
-                                origin: cell,
-                                message: "Arrays not supported yet".to_string(),
-                            })
-                        }
+                    }
+                    CalcResult::EmptyCell | CalcResult::EmptyArg => {}
+                    _ => {
+                        // Text and booleans count only for COUNTA
+                        collected.not_empty += 1;
                     }
                 }
             }
         }
-        Ok(result)
+        Ok(())
     }
 
+    /// Applies the function to the values. `k` is the second argument of the
+    /// functions that have one: LARGE, SMALL, the percentiles and quartiles.
+    fn aggregation_result(
+        &self,
+        aggregation: Aggregation,
+        collected: Collected,
+        k: f64,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        let Collected {
+            numbers: mut values,
+            not_empty,
+            error,
+        } = collected;
+        // The functions that count do not mind the errors
+        match aggregation {
+            Aggregation::Count => return CalcResult::Number(values.len() as f64),
+            Aggregation::CountA => return CalcResult::Number(not_empty as f64),
+            _ => {}
+        }
+        if let Some(error) = error {
+            return error;
+        }
+        let new_error =
+            |error: Error, message: &str| CalcResult::new_error(error, cell, message.to_string());
+        let count = values.len();
+        let n = count as f64;
+        let sum: f64 = values.iter().sum();
+        let ascending = |a: &f64, b: &f64| a.partial_cmp(b).unwrap_or(Ordering::Equal);
+        let result = match aggregation {
+            Aggregation::Count | Aggregation::CountA => n,
+            Aggregation::Sum => sum,
+            Aggregation::Average => {
+                if count == 0 {
+                    return new_error(Error::DIV, "Division by 0!");
+                }
+                sum / n
+            }
+            // As MAX, MIN and PRODUCT with no numbers
+            Aggregation::Max => values.iter().copied().reduce(f64::max).unwrap_or(0.0),
+            Aggregation::Min => values.iter().copied().reduce(f64::min).unwrap_or(0.0),
+            Aggregation::Product => {
+                if count == 0 {
+                    0.0
+                } else {
+                    values.iter().product()
+                }
+            }
+            Aggregation::VarS | Aggregation::StdevS | Aggregation::VarP | Aggregation::StdevP => {
+                let sample = matches!(aggregation, Aggregation::VarS | Aggregation::StdevS);
+                let divisor = if sample { n - 1.0 } else { n };
+                if count == 0 || (sample && count < 2) {
+                    return new_error(Error::DIV, "Division by 0!");
+                }
+                let average = sum / n;
+                let mut variance = 0.0;
+                for value in &values {
+                    variance += (value - average).powi(2) / divisor;
+                }
+                if matches!(aggregation, Aggregation::StdevS | Aggregation::StdevP) {
+                    variance.sqrt()
+                } else {
+                    variance
+                }
+            }
+            Aggregation::Median => {
+                if count == 0 {
+                    return new_error(Error::NUM, "No numeric values");
+                }
+                values.sort_by(ascending);
+                if count % 2 == 1 {
+                    values[count / 2]
+                } else {
+                    (values[count / 2 - 1] + values[count / 2]) / 2.0
+                }
+            }
+            Aggregation::ModeSngl => {
+                let (modes, max_count) = find_modes(&values);
+                match modes.first() {
+                    Some(mode) if max_count >= 2 => *mode,
+                    _ => return new_error(Error::NA, "No value appears more than once"),
+                }
+            }
+            Aggregation::Large | Aggregation::Small => {
+                // As LARGE and SMALL: k is compared with 1 and with the count
+                // before it is rounded, up for LARGE and down for SMALL
+                if k.is_nan() || k < 1.0 || k > n {
+                    return new_error(Error::NUM, "k is out of range");
+                }
+                values.sort_by(ascending);
+                if aggregation == Aggregation::Large {
+                    values[count - k.ceil() as usize]
+                } else {
+                    values[k.trunc() as usize - 1]
+                }
+            }
+            Aggregation::PercentileInc | Aggregation::QuartileInc => {
+                let k = if aggregation == Aggregation::QuartileInc {
+                    k.floor() / 4.0
+                } else {
+                    k
+                };
+                if count == 0 || !(0.0..=1.0).contains(&k) {
+                    return new_error(Error::NUM, "k is out of range");
+                }
+                values.sort_by(ascending);
+                percentile_inc_impl(&values, k)
+            }
+            Aggregation::PercentileExc | Aggregation::QuartileExc => {
+                let k = if aggregation == Aggregation::QuartileExc {
+                    k.floor() / 4.0
+                } else {
+                    k
+                };
+                // NaN fails the first test
+                if count == 0 || !(k > 0.0 && k < 1.0) || k < 1.0 / (n + 1.0) || k > n / (n + 1.0) {
+                    return new_error(Error::NUM, "k is out of range");
+                }
+                values.sort_by(ascending);
+                let rank = k * (n + 1.0) - 1.0;
+                let low = rank.floor() as usize;
+                let high = (low + 1).min(count - 1);
+                values[low] + (rank - rank.floor()) * (values[high] - values[low])
+            }
+        };
+        CalcResult::Number(result)
+    }
+
+    /// SUBTOTAL(function_num, ref1, [ref2], ...)
+    ///
+    /// `function_num` is 1 to 11, or 101 to 111 to leave out the hidden rows.
     pub(crate) fn fn_subtotal(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
@@ -206,441 +535,108 @@ impl<'a> Model<'a> {
             Ok(f) => f.trunc() as i32,
             Err(s) => return s,
         };
-        match value {
-            1 => self.subtotal_average(&args[1..], cell, SubTotalMode::Full),
-            2 => self.subtotal_count(&args[1..], cell, SubTotalMode::Full),
-            3 => self.subtotal_counta(&args[1..], cell, SubTotalMode::Full),
-            4 => self.subtotal_max(&args[1..], cell, SubTotalMode::Full),
-            5 => self.subtotal_min(&args[1..], cell, SubTotalMode::Full),
-            6 => self.subtotal_product(&args[1..], cell, SubTotalMode::Full),
-            7 => self.subtotal_stdevs(&args[1..], cell, SubTotalMode::Full),
-            8 => self.subtotal_stdevp(&args[1..], cell, SubTotalMode::Full),
-            9 => self.subtotal_sum(&args[1..], cell, SubTotalMode::Full),
-            10 => self.subtotal_vars(&args[1..], cell, SubTotalMode::Full),
-            11 => self.subtotal_varp(&args[1..], cell, SubTotalMode::Full),
-            101 => self.subtotal_average(&args[1..], cell, SubTotalMode::SkipHidden),
-            102 => self.subtotal_count(&args[1..], cell, SubTotalMode::SkipHidden),
-            103 => self.subtotal_counta(&args[1..], cell, SubTotalMode::SkipHidden),
-            104 => self.subtotal_max(&args[1..], cell, SubTotalMode::SkipHidden),
-            105 => self.subtotal_min(&args[1..], cell, SubTotalMode::SkipHidden),
-            106 => self.subtotal_product(&args[1..], cell, SubTotalMode::SkipHidden),
-            107 => self.subtotal_stdevs(&args[1..], cell, SubTotalMode::SkipHidden),
-            108 => self.subtotal_stdevp(&args[1..], cell, SubTotalMode::SkipHidden),
-            109 => self.subtotal_sum(&args[1..], cell, SubTotalMode::SkipHidden),
-            110 => self.subtotal_vars(&args[1..], cell, SubTotalMode::SkipHidden),
-            111 => self.subtotal_varp(&args[1..], cell, SubTotalMode::SkipHidden),
-            _ => CalcResult::new_error(
-                Error::VALUE,
-                cell,
-                format!("Invalid value for SUBTOTAL: {value}"),
-            ),
-        }
-    }
-
-    fn subtotal_vars(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
+        let (function_num, skip_hidden) = match value {
+            1..=11 => (value, false),
+            101..=111 => (value - 100, true),
+            _ => (0, false),
         };
-        let mut result = 0.0;
-        let l = values.len();
-        for value in &values {
-            result += value;
-        }
-        if l < 2 {
-            return CalcResult::Error {
-                error: Error::DIV,
-                origin: cell,
-                message: "Division by 0!".to_string(),
-            };
-        }
-        // average
-        let average = result / (l as f64);
-        let mut result = 0.0;
-        for value in &values {
-            result += (value - average).powi(2) / (l as f64 - 1.0)
-        }
-
-        CalcResult::Number(result)
-    }
-
-    fn subtotal_varp(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = 0.0;
-        let l = values.len();
-        for value in &values {
-            result += value;
-        }
-        if l == 0 {
-            return CalcResult::Error {
-                error: Error::DIV,
-                origin: cell,
-                message: "Division by 0!".to_string(),
-            };
-        }
-        // average
-        let average = result / (l as f64);
-        let mut result = 0.0;
-        for value in &values {
-            result += (value - average).powi(2) / (l as f64)
-        }
-        CalcResult::Number(result)
-    }
-
-    fn subtotal_stdevs(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = 0.0;
-        let l = values.len();
-        for value in &values {
-            result += value;
-        }
-        if l < 2 {
-            return CalcResult::Error {
-                error: Error::DIV,
-                origin: cell,
-                message: "Division by 0!".to_string(),
-            };
-        }
-        // average
-        let average = result / (l as f64);
-        let mut result = 0.0;
-        for value in &values {
-            result += (value - average).powi(2) / (l as f64 - 1.0)
-        }
-
-        CalcResult::Number(result.sqrt())
-    }
-
-    fn subtotal_stdevp(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = 0.0;
-        let l = values.len();
-        for value in &values {
-            result += value;
-        }
-        if l == 0 {
-            return CalcResult::Error {
-                error: Error::DIV,
-                origin: cell,
-                message: "Division by 0!".to_string(),
-            };
-        }
-        // average
-        let average = result / (l as f64);
-        let mut result = 0.0;
-        for value in &values {
-            result += (value - average).powi(2) / (l as f64)
-        }
-        CalcResult::Number(result.sqrt())
-    }
-
-    fn subtotal_counta(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let mut counta = 0;
-        for arg in args {
-            match arg {
-                Node::FunctionKind {
-                    kind: Function::Subtotal,
-                    args: _,
-                } => {
-                    // skip
-                }
-                _ => {
-                    match self.evaluate_node_with_reference(arg, cell) {
-                        CalcResult::EmptyCell | CalcResult::EmptyArg => {
-                            // skip
-                        }
-                        CalcResult::Range { left, right } => {
-                            if left.sheet != right.sheet {
-                                return CalcResult::new_error(
-                                    Error::VALUE,
-                                    cell,
-                                    "Ranges are in different sheets".to_string(),
-                                );
-                            }
-                            let row1 = left.row;
-                            let mut row2 = right.row;
-                            let column1 = left.column;
-                            let mut column2 = right.column;
-
-                            match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
-                                Ok((r, c)) => {
-                                    row2 = r;
-                                    column2 = c;
-                                }
-                                Err(message) => {
-                                    return CalcResult::new_error(Error::ERROR, cell, message)
-                                }
-                            }
-
-                            for row in row1..=row2 {
-                                let cell_status = match self
-                                    .cell_hidden_status(left.sheet, row, column1)
-                                {
-                                    Ok(s) => s,
-                                    Err(message) => {
-                                        return CalcResult::new_error(Error::ERROR, cell, message);
-                                    }
-                                };
-                                if cell_status == CellTableStatus::Filtered {
-                                    continue;
-                                }
-                                if mode == SubTotalMode::SkipHidden
-                                    && cell_status == CellTableStatus::Hidden
-                                {
-                                    continue;
-                                }
-                                for column in column1..=column2 {
-                                    if self.cell_is_subtotal(left.sheet, row, column) {
-                                        continue;
-                                    }
-                                    match self.evaluate_cell(CellReferenceIndex {
-                                        sheet: left.sheet,
-                                        row,
-                                        column,
-                                    }) {
-                                        CalcResult::EmptyCell | CalcResult::EmptyArg => {
-                                            // skip
-                                        }
-                                        _ => counta += 1,
-                                    }
-                                }
-                            }
-                        }
-                        CalcResult::String(_)
-                        | CalcResult::Number(_)
-                        | CalcResult::Boolean(_)
-                        | CalcResult::Error { .. } => counta += 1,
-                        CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
-                            return CalcResult::Error {
-                                error: Error::NIMPL,
-                                origin: cell,
-                                message: "Arrays not supported yet".to_string(),
-                            }
-                        }
-                    }
-                }
+        let aggregation = match Aggregation::from_function_num(function_num) {
+            Some(aggregation) => aggregation,
+            None => {
+                return CalcResult::new_error(
+                    Error::VALUE,
+                    cell,
+                    format!("Invalid value for SUBTOTAL: {value}"),
+                )
             }
+        };
+        let rules = Rules {
+            skip_filtered: true,
+            skip_hidden,
+            skip_errors: false,
+            nested: Nested::Subtotal,
+            other: OtherArguments::Values,
+        };
+        match self.aggregation_values(&args[1..], cell, &rules) {
+            Ok(collected) => self.aggregation_result(aggregation, collected, 0.0, cell),
+            Err(error) => error,
         }
-        CalcResult::Number(counta as f64)
     }
 
-    fn subtotal_count(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let mut count = 0;
-        for arg in args {
-            match arg {
-                Node::FunctionKind {
-                    kind: Function::Subtotal,
-                    args: _,
-                } => {
-                    // skip
-                }
-                _ => {
-                    match self.evaluate_node_with_reference(arg, cell) {
-                        CalcResult::Range { left, right } => {
-                            if left.sheet != right.sheet {
-                                return CalcResult::new_error(
-                                    Error::VALUE,
-                                    cell,
-                                    "Ranges are in different sheets".to_string(),
-                                );
-                            }
-                            let row1 = left.row;
-                            let mut row2 = right.row;
-                            let column1 = left.column;
-                            let mut column2 = right.column;
-
-                            match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
-                                Ok((r, c)) => {
-                                    row2 = r;
-                                    column2 = c;
-                                }
-                                Err(message) => {
-                                    return CalcResult::new_error(Error::ERROR, cell, message)
-                                }
-                            }
-
-                            for row in row1..=row2 {
-                                let cell_status = match self
-                                    .cell_hidden_status(left.sheet, row, column1)
-                                {
-                                    Ok(s) => s,
-                                    Err(message) => {
-                                        return CalcResult::new_error(Error::ERROR, cell, message);
-                                    }
-                                };
-                                if cell_status == CellTableStatus::Filtered {
-                                    continue;
-                                }
-                                if mode == SubTotalMode::SkipHidden
-                                    && cell_status == CellTableStatus::Hidden
-                                {
-                                    continue;
-                                }
-                                for column in column1..=column2 {
-                                    if self.cell_is_subtotal(left.sheet, row, column) {
-                                        continue;
-                                    }
-                                    if let CalcResult::Number(_) =
-                                        self.evaluate_cell(CellReferenceIndex {
-                                            sheet: left.sheet,
-                                            row,
-                                            column,
-                                        })
-                                    {
-                                        count += 1;
-                                    }
-                                }
-                            }
-                        }
-                        // This hasn't been tested
-                        CalcResult::Number(_) => count += 1,
-                        _ => {}
-                    }
-                }
+    /// AGGREGATE(function_num, options, ref1, [ref2], ...)
+    /// AGGREGATE(function_num, options, array, k)
+    ///
+    /// `function_num` is 1 to 19; from 14 on it is the second form. `options`
+    /// is 0 to 7 and says what is left out of the references:
+    ///
+    /// | options | hidden rows | errors | nested SUBTOTAL and AGGREGATE |
+    /// |---------|-------------|--------|-------------------------------|
+    /// | 0       |             |        | yes                           |
+    /// | 1       | yes         |        | yes                           |
+    /// | 2       |             | yes    | yes                           |
+    /// | 3       | yes         | yes    | yes                           |
+    /// | 4       |             |        |                               |
+    /// | 5       | yes         |        |                               |
+    /// | 6       |             | yes    |                               |
+    /// | 7       | yes         | yes    |                               |
+    pub(crate) fn fn_aggregate(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        if args.len() < 3 {
+            return CalcResult::new_args_number_error(cell);
+        }
+        let not_a_value =
+            |message: &str| CalcResult::new_error(Error::VALUE, cell, message.to_string());
+        let function_num = match self.get_number(&args[0], cell) {
+            Ok(f) => f.trunc(),
+            Err(s) => return s,
+        };
+        // Omitted, or an empty cell, is 0
+        let options = match self.get_number(&args[1], cell) {
+            Ok(f) => f.trunc(),
+            Err(s) => return s,
+        };
+        let aggregation = if (1.0..=19.0).contains(&function_num) {
+            Aggregation::from_function_num(function_num as i32)
+        } else {
+            None
+        };
+        let aggregation = match aggregation {
+            Some(aggregation) => aggregation,
+            None => return not_a_value("function_num must be between 1 and 19"),
+        };
+        if !(0.0..=7.0).contains(&options) {
+            return not_a_value("options must be between 0 and 7");
+        }
+        let options = options as i32;
+        let skip_hidden = options % 2 == 1;
+        let mut rules = Rules {
+            // A row that a filter hides is a hidden row
+            skip_filtered: skip_hidden,
+            skip_hidden,
+            skip_errors: matches!(options, 2 | 3 | 6 | 7),
+            nested: if options < 4 {
+                Nested::SubtotalAndAggregate
+            } else {
+                Nested::Keep
+            },
+            other: OtherArguments::Refuse,
+        };
+        let (references, k) = if aggregation.takes_k() {
+            if args.len() != 4 {
+                return not_a_value("Expected an array and k");
             }
-        }
-        CalcResult::Number(count as f64)
-    }
-
-    fn subtotal_average(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = 0.0;
-        let l = values.len();
-        for value in values {
-            result += value;
-        }
-        if l == 0 {
-            return CalcResult::Error {
-                error: Error::DIV,
-                origin: cell,
-                message: "Division by 0!".to_string(),
+            // An error in k does not get through: it is #VALUE!
+            let k = match self.get_number(&args[3], cell) {
+                Ok(k) => k,
+                Err(_) => return not_a_value("k must be a number"),
             };
-        }
-        CalcResult::Number(result / (l as f64))
-    }
-
-    fn subtotal_sum(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
+            rules.other = OtherArguments::Array;
+            (&args[2..3], k)
+        } else {
+            (&args[2..], 0.0)
         };
-        let mut result = 0.0;
-        for value in values {
-            result += value;
+        match self.aggregation_values(references, cell, &rules) {
+            Ok(collected) => self.aggregation_result(aggregation, collected, k, cell),
+            Err(error) => error,
         }
-        CalcResult::Number(result)
-    }
-
-    fn subtotal_product(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        if values.is_empty() {
-            // as PRODUCT
-            return CalcResult::Number(0.0);
-        }
-        let mut result = 1.0;
-        for value in values {
-            result *= value;
-        }
-        CalcResult::Number(result)
-    }
-
-    fn subtotal_max(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = f64::NAN;
-        for value in values {
-            result = value.max(result);
-        }
-        if result.is_nan() {
-            return CalcResult::Number(0.0);
-        }
-        CalcResult::Number(result)
-    }
-
-    fn subtotal_min(
-        &mut self,
-        args: &[Node],
-        cell: CellReferenceIndex,
-        mode: SubTotalMode,
-    ) -> CalcResult {
-        let values = match self.subtotal_get_values(args, cell, mode) {
-            Ok(s) => s,
-            Err(s) => return s,
-        };
-        let mut result = f64::NAN;
-        for value in values {
-            result = value.min(result);
-        }
-        if result.is_nan() {
-            return CalcResult::Number(0.0);
-        }
-        CalcResult::Number(result)
     }
 }
