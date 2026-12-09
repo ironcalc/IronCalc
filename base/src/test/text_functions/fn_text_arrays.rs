@@ -121,6 +121,26 @@ fn substitute() {
 }
 
 #[test]
+fn substitute_boolean_instance() {
+    let mut model = model_with_texts();
+    model._set("E1", "TRUE");
+    model._set("A3", "=SUBSTITUTE(\"a-b-c\", \"-\", \"+\", TRUE)");
+    model._set("A4", "=SUBSTITUTE(\"a-b-c\", \"-\", \"+\", FALSE)");
+    model._set("A5", "=SUBSTITUTE(\"a-b-c\", \"-\", \"+\", E1)");
+    model._set("A6", "=SUBSTITUTE(\"a-b-c\", \"-\", \"+\", {TRUE,2})");
+    model._set("A7", "=SUBSTITUTE(\"a-b-c\", \"\", \"+\", TRUE)");
+    model._set("A8", "=SUBSTITUTE(\"a-b-c\", \"-\", \"+\", \"1\")");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A3"), "#VALUE!");
+    assert_eq!(model._get_text("A4"), "#VALUE!");
+    assert_eq!(model._get_text("A5"), "#VALUE!");
+    assert_eq!(row(&model, 6, 3), ["#VALUE!", "a-b+c", ""]);
+    assert_eq!(model._get_text("A7"), "#VALUE!");
+    assert_eq!(model._get_text("A8"), "a+b-c");
+}
+
+#[test]
 fn replace() {
     let mut model = model_with_texts();
     model._set("A3", "=REPLACE(A1:C1, 1, 1, \"Z\")");
