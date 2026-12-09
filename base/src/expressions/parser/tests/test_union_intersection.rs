@@ -142,9 +142,7 @@ fn a_space_is_not_always_an_operator() {
 #[test]
 fn not_everything_can_be_intersected() {
     let mut parser = new_parser(sheets(), vec![], HashMap::new());
-    for formula in [
-        "1 A2", "A1 2", "\"a\" A1", "A1 \"a\"", "A1 A2 3", "A1 +", "A1,A2",
-    ] {
+    for formula in ["1 A2", "A1 2", "\"a\" A1", "A1 \"a\"", "A1 A2 3", "A1 +"] {
         let t = parser.parse(formula, &cell_a1());
         assert!(
             matches!(t, Node::ParseErrorKind { .. }),
@@ -299,5 +297,39 @@ fn moved_formula() {
             get_default_language(),
         );
         assert_eq!(t, expected, "{formula}");
+    }
+}
+
+// A union needs no parentheses at the top level of a formula. It is written
+// back with them.
+#[test]
+fn union_at_the_top_level() {
+    let mut parser = new_parser(sheets(), vec![], HashMap::new());
+    for (formula, expected) in [
+        ("A1,B1", "(A1,B1)"),
+        ("A1:B2,D6:E7", "(A1:B2,D6:E7)"),
+        (
+            "Sheet2!$A$1:$B$2,Sheet2!$D$6:$E$7",
+            "(Sheet2!$A$1:$B$2,Sheet2!$D$6:$E$7)",
+        ),
+        // the space binds tighter than the comma
+        ("A1:A5,A6:A10 A4:A8", "(A1:A5,A6:A10 A4:A8)"),
+        ("SUM(A1,B1),C1", "(SUM(A1,B1),C1)"),
+        ("(A1,B1),C1", "(A1,B1,C1)"),
+        ("1,2", "(1,2)"),
+    ] {
+        let t = parser.parse(formula, &cell_a1());
+        assert!(
+            matches!(t, Node::OpUnionKind(_)),
+            "Expected a union in {formula}, got {t:?}"
+        );
+        assert_eq!(to_english_localized_string(&t, &cell_a1()), expected);
+    }
+    for formula in ["A1,", ",A1", "A1,,B1", "A1,B1)"] {
+        let t = parser.parse(formula, &cell_a1());
+        assert!(
+            matches!(t, Node::ParseErrorKind { .. }),
+            "Expected an error in {formula}, got {t:?}"
+        );
     }
 }

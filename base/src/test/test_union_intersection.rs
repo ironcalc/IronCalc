@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use crate::model::DefinedNameEntry;
 use crate::test::util::new_empty_model;
 
 #[test]
@@ -29,13 +30,22 @@ fn union_in_a_cell() {
     assert_eq!(model._get_text("A2"), "#VALUE!");
 }
 
+// A union needs no parentheses in a cell, but it is still not a value
 #[test]
-fn a_comma_without_parentheses_is_an_error() {
+fn union_without_parentheses() {
     let mut model = new_empty_model();
+    model._set("B1", "1");
+    model._set("C1", "2");
     model._set("A1", "=B1,C1");
+    model._set("A2", "=B1:B5,C6:C10 C4:C8");
+    model._set("A3", "=SUM(B1,C1),5");
     model.evaluate();
-    assert_eq!(model._get_text("A1"), "#ERROR!");
-    assert_eq!(model._get_formula("A1"), "=B1,C1");
+    assert_eq!(model._get_text("A1"), "#VALUE!");
+    assert_eq!(model._get_text("A2"), "#VALUE!");
+    assert_eq!(model._get_text("A3"), "#VALUE!");
+    // it is written back with them
+    assert_eq!(model._get_formula("A1"), "=(B1,C1)");
+    assert_eq!(model._get_formula("A2"), "=(B1:B5,C6:C10 C4:C8)");
 }
 
 #[test]
@@ -277,4 +287,199 @@ fn intersection_of_relative_references() {
     model.evaluate();
     assert_eq!(model._get_formula("G2"), "=SUM(B3:D3 C3:E3)");
     assert_eq!(model._get_text("G2"), "13");
+}
+
+// SUM takes a union: every area is added
+#[test]
+fn sum_of_a_union() {
+    let mut model = model_with_grid();
+    model._set("G1", "=SUM((B2:B5,D2:D5))");
+    model._set("G2", "=SUM((B2:B5,D2:D5,E5))");
+    // a cell that is in two areas is added twice
+    model._set("G3", "=SUM((B2:B4,B3:B5))");
+    model._set("G4", "=SUM(B2:B5)");
+    model._set("G5", "=SUM(1,(B2,C2),D2)");
+    model._set("G6", "=SUM(((B2,C2),D2))");
+    model._set("G7", "=SUM((B2,B2,B2))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "64");
+    assert_eq!(model._get_text("G2"), "80");
+    assert_eq!(model._get_text("G3"), "42");
+    assert_eq!(model._get_text("G4"), "28");
+    assert_eq!(model._get_text("G5"), "7");
+    assert_eq!(model._get_text("G6"), "6");
+    assert_eq!(model._get_text("G7"), "3");
+}
+
+#[test]
+fn sum_of_a_union_with_text_and_errors() {
+    let mut model = model_with_grid();
+    model._set("C3", "text");
+    model._set("G1", "=SUM((B3:C3,D3:E3))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "20");
+
+    model._set("D3", "=1/0");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "#DIV/0!");
+}
+
+// The areas of a union are in one sheet
+#[test]
+fn union_in_another_sheet() {
+    let mut model = model_with_grid();
+    model.add_sheet("Other").unwrap();
+    model._set("Other!A1", "100");
+    model._set("Other!C3", "200");
+    model._set("G1", "=SUM((Other!A1,Other!C3))");
+    model._set("G2", "=SUM((B2,Other!A1))");
+    model._set("G3", "=AREAS((B2,Other!A1))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "300");
+    assert_eq!(model._get_text("G2"), "#VALUE!");
+    assert_eq!(model._get_text("G3"), "#VALUE!");
+}
+
+// The areas of a union are references
+#[test]
+fn union_takes_references() {
+    let mut model = model_with_grid();
+    model._set("G1", "=SUM((1,2))");
+    model._set("G2", "=SUM((B2,\"a\"))");
+    model._set("G3", "=SUM((B2,INDIRECT(\"nothing\")))");
+    model._set("G4", "=SUM((B2,INDIRECT(\"C2:D2\"),OFFSET(B2,3,3)))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "#VALUE!");
+    assert_eq!(model._get_text("G2"), "#VALUE!");
+    assert_eq!(model._get_text("G3"), "#REF!");
+    assert_eq!(model._get_text("G4"), "22");
+}
+
+// A union is not a value: where a function has not been taught to take one
+// it is #VALUE!, never a wrong number
+#[test]
+fn union_is_not_a_value() {
+    let mut model = model_with_grid();
+    model._set("G1", "=(B2,C2)");
+    model._set("G2", "=(B2,C2)+1");
+    model._set("G3", "=-(B2,C2)");
+    model._set("G4", "=(B2,C2)&\"a\"");
+    model._set("G5", "=(B2,C2)=1");
+    model._set("G6", "=ABS((B2,C2))");
+    model._set("G7", "=IF(TRUE,(B2,C2))");
+    model._set("G8", "=ISERROR((B2,C2))");
+    model._set("G9", "=ROWS((B2,C2))");
+    model._set("G10", "=@(B2,C2)");
+    model._set("G11", "=LEN((B2,C2))");
+    model._set("G12", "=SUMPRODUCT((B2:B3,C2:C3))");
+    model._set("G13", "=CONCAT((B2,C2))");
+    model._set("G14", "=AND((B2,C2))");
+    model.evaluate();
+    for row in 1..=14 {
+        let cell = format!("G{row}");
+        if row == 8 {
+            assert_eq!(model._get_text(&cell), "TRUE");
+        } else {
+            assert_eq!(model._get_text(&cell), "#VALUE!", "{cell}");
+        }
+    }
+}
+
+#[test]
+fn areas() {
+    let mut model = model_with_grid();
+    model._set("G1", "=AREAS((B2:B5,D2:D5))");
+    model._set("G2", "=AREAS(B2:E5)");
+    model._set("G3", "=AREAS((B2:B5,D2:D5,E2:E5,B2:B3))");
+    model._set("G4", "=AREAS(B2)");
+    model._set("G5", "=AREAS(((B2,C2),(D2,E2)))");
+    model._set("G6", "=AREAS(B2:E3 C2:D5)");
+    model._set("G7", "=AREAS((B2:B5,D2:D5) B3:E4)");
+    model._set("G8", "=AREAS((B2:B5,D2:D5) B3:C4)");
+    model._set("G9", "=AREAS(INDIRECT(\"nothing\"))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "2");
+    assert_eq!(model._get_text("G2"), "1");
+    assert_eq!(model._get_text("G3"), "4");
+    assert_eq!(model._get_text("G4"), "1");
+    assert_eq!(model._get_text("G5"), "4");
+    assert_eq!(model._get_text("G6"), "1");
+    assert_eq!(model._get_text("G7"), "2");
+    assert_eq!(model._get_text("G8"), "1");
+    assert_eq!(model._get_text("G9"), "#REF!");
+}
+
+#[test]
+fn isref_of_a_union() {
+    let mut model = model_with_grid();
+    model._set("G1", "=ISREF((B2,C2))");
+    model._set("G2", "=ISREF((B2,1))");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "TRUE");
+    assert_eq!(model._get_text("G2"), "FALSE");
+}
+
+// What a union shares with a reference is what each of its areas shares
+#[test]
+fn intersection_with_a_union() {
+    let mut model = model_with_grid();
+    // B3 and D3
+    model._set("G1", "=SUM((B2:B5,D2:D5) B3:E3)");
+    model._set("G2", "=SUM(B3:E3 (B2:B5,D2:D5))");
+    // B3, B4, D3 and D4
+    model._set("G3", "=SUM((B2:B5,D2:D5) (B3:E3,B4:E4))");
+    // only one area is left, which is a range: B3
+    model._set("G4", "=(B2:B5,D2:D5) B3:C3");
+    // two are left, which is not a value
+    model._set("G5", "=(B2:B5,D2:D5) B3:E3");
+    // none is left
+    model._set("G6", "=SUM((B2:B5,D2:D5) C2:C5)");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "12");
+    assert_eq!(model._get_text("G2"), "12");
+    assert_eq!(model._get_text("G3"), "32");
+    assert_eq!(model._get_text("G4"), "5");
+    assert_eq!(model._get_text("G5"), "#VALUE!");
+    assert_eq!(model._get_text("G6"), "#NULL!");
+}
+
+// A defined name can be a union, and there it needs no parentheses
+#[test]
+fn defined_name_that_is_a_union() {
+    let mut model = model_with_grid();
+    model
+        .new_defined_name(DefinedNameEntry::new(
+            "multi",
+            "Sheet1!$B$2:$C$3,Sheet1!$D$4:$E$5",
+        ))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new(
+            "multi2",
+            "(Sheet1!$B$2:$B$5,Sheet1!$E$2:$E$5)",
+        ))
+        .unwrap();
+    model._set("G1", "=SUM(multi)");
+    model._set("G2", "=AREAS(multi)");
+    model._set("G3", "=multi");
+    model._set("G4", "=SUM(multi C3:D4)");
+    model._set("G5", "=multi C3:D4");
+    model._set("G6", "=ISREF(multi)");
+    model._set("G7", "=SUM(multi2)");
+    model._set("G8", "=SUM((multi,multi2))");
+    model._set("G9", "=AREAS((multi,multi2))");
+    model._set("G10", "=multi+1");
+    model.evaluate();
+    // 1+2+5+6 + 11+12+15+16
+    assert_eq!(model._get_text("G1"), "68");
+    assert_eq!(model._get_text("G2"), "2");
+    assert_eq!(model._get_text("G3"), "#VALUE!");
+    // C3 and D4
+    assert_eq!(model._get_text("G4"), "17");
+    assert_eq!(model._get_text("G5"), "#VALUE!");
+    assert_eq!(model._get_text("G6"), "TRUE");
+    assert_eq!(model._get_text("G7"), "68");
+    assert_eq!(model._get_text("G8"), "136");
+    assert_eq!(model._get_text("G9"), "4");
+    assert_eq!(model._get_text("G10"), "#VALUE!");
 }

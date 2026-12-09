@@ -500,6 +500,12 @@ impl<'a> Parser<'a> {
         if let Node::ParseErrorKind { .. } = node {
             return node;
         }
+        // A union needs no parentheses at the top level: `=A1,B1`, or a
+        // defined name that is `Sheet1!$A$1:$B$2,Sheet1!$D$6:$E$7`
+        let node = self.parse_union(node);
+        if let Node::ParseErrorKind { .. } = node {
+            return node;
+        }
         // The whole formula must be one expression: `=1+1 2` or `=SUM(1,2))`
         // is an error, not `=1+1` with the rest silently dropped.
         if let Err(err) = self.lexer.expect(TokenType::EOF) {
@@ -790,8 +796,9 @@ impl<'a> Parser<'a> {
     }
 
     // The union operator is the comma (the argument separator of the locale)
-    // between references: `(A1:A5,C1:C5)`. It binds less than anything else,
-    // and it is only read inside parentheses: `=A1,B1` is an error.
+    // between references: `(A1:A5,C1:C5)`. It binds less than anything else.
+    // It is read inside parentheses and at the top level of a formula, the
+    // two places where a comma is not already the separator of something.
     // `first` is what was parsed before the separator, if there is one.
     fn parse_union(&mut self, first: Node) -> Node {
         let separator = self.get_argument_separator_token();

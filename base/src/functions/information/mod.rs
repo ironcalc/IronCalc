@@ -132,9 +132,10 @@ impl<'a> Model<'a> {
             // for is one, and so is an intersection if there is one
             Node::DefinedNameKind { .. }
             | Node::NamedVariableKind { .. }
-            | Node::OpIntersectKind { .. } => matches!(
-                self.evaluate_node_with_reference(node, cell),
-                CalcResult::Range { .. }
+            | Node::OpIntersectKind { .. }
+            | Node::OpUnionKind(_) => matches!(
+                self.evaluate_reference_or_union(node, cell),
+                CalcResult::Range { .. } | CalcResult::Union(_)
             ),
             _ => false,
         }
@@ -252,7 +253,7 @@ impl<'a> Model<'a> {
                 CalcResult::Number(1.0)
             }
             CalcResult::Array(_) => CalcResult::Number(64.0),
-            CalcResult::Lambda(_) => CalcResult::Error {
+            CalcResult::Lambda(_) | CalcResult::Union(_) => CalcResult::Error {
                 error: Error::NIMPL,
                 origin: cell,
                 message: "Lambdas not supported yet".to_string(),
@@ -363,7 +364,7 @@ impl<'a> Model<'a> {
                     message: "Arrays not supported yet".to_string(),
                 }
             }
-            CalcResult::Array(_) | CalcResult::Lambda(_) => {
+            CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
                 return CalcResult::Error {
                     error: Error::NIMPL,
                     origin: cell,
@@ -470,7 +471,7 @@ impl<'a> Model<'a> {
                     CalcResult::Error { .. } => "v",
                     CalcResult::Range { .. } => "v",
                     CalcResult::EmptyArg => "v",
-                    CalcResult::Array(_) | CalcResult::Lambda(_) => "v",
+                    CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => "v",
                 };
                 CalcResult::String(cell_type.to_string())
             }
