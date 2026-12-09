@@ -8,7 +8,7 @@ use crate::{
     model::NamedFunctionEntry,
     types::{
         Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
-        SheetState, Style, StyleIncludes, Theme, Worksheet,
+        SheetState, Style, StyleIncludes, Theme, TypedCellValue, Worksheet,
     },
 };
 
@@ -350,6 +350,19 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<MergedCell>,
         new_value: Vec<MergedCell>,
+    },
+    /// A value of a known type set in a cell (`set_cell_text`, `set_cell_number`,
+    /// `set_cell_boolean`, `set_cell_formula`, `set_cells_batch`). Undo restores
+    /// `old_value` like it does for `SetCellValue`. Redo writes `new_value` as it is:
+    /// `SetCellValue` keeps what the user typed and parses it again, which would turn
+    /// the text "001" into the number 1, and would read a formula in the language of
+    /// the model that applies the diff.
+    SetCellTypedValue {
+        sheet: u32,
+        row: i32,
+        column: i32,
+        new_value: TypedCellValue,
+        old_value: Box<Option<Cell>>,
     },
 }
 
