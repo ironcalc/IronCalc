@@ -433,6 +433,80 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// `left right`: the cells that two references share, which is a range
+    /// like any other. `A1:C5 B2:D8` is `B2:C5`.
+    ///
+    /// It is `#NULL!` if they share none, and `#VALUE!` if they are in
+    /// different sheets or if one of them is not a reference.
+    fn get_intersection(
+        &mut self,
+        left: &Node,
+        right: &Node,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        let left_result = self.evaluate_node_with_reference(left, cell);
+        let right_result = self.evaluate_node_with_reference(right, cell);
+        match (left_result, right_result) {
+            (
+                CalcResult::Range {
+                    left: left1,
+                    right: right1,
+                },
+                CalcResult::Range {
+                    left: left2,
+                    right: right2,
+                },
+            ) => {
+                if left1.sheet != right1.sheet
+                    || left2.sheet != right2.sheet
+                    || left1.sheet != left2.sheet
+                {
+                    return CalcResult::new_error(
+                        Error::VALUE,
+                        cell,
+                        "References in different sheets do not intersect".to_string(),
+                    );
+                }
+                // The first row and column that are in both, and the last ones
+                let row1 = left1.row.min(right1.row).max(left2.row.min(right2.row));
+                let row2 = left1.row.max(right1.row).min(left2.row.max(right2.row));
+                let column1 = left1
+                    .column
+                    .min(right1.column)
+                    .max(left2.column.min(right2.column));
+                let column2 = left1
+                    .column
+                    .max(right1.column)
+                    .min(left2.column.max(right2.column));
+                if row1 > row2 || column1 > column2 {
+                    return CalcResult::new_error(
+                        Error::NULL,
+                        cell,
+                        "The references do not intersect".to_string(),
+                    );
+                }
+                CalcResult::Range {
+                    left: CellReferenceIndex {
+                        sheet: left1.sheet,
+                        row: row1,
+                        column: column1,
+                    },
+                    right: CellReferenceIndex {
+                        sheet: left1.sheet,
+                        row: row2,
+                        column: column2,
+                    },
+                }
+            }
+            (error @ CalcResult::Error { .. }, _) | (_, error @ CalcResult::Error { .. }) => error,
+            _ => CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "The intersection operator takes two references".to_string(),
+            ),
+        }
+    }
+
     fn get_range(&mut self, left: &Node, right: &Node, cell: CellReferenceIndex) -> CalcResult {
         let left_result = self.evaluate_node_with_reference(left, cell);
         let right_result = self.evaluate_node_with_reference(right, cell);
@@ -730,12 +804,7 @@ impl<'a> Model<'a> {
                 CalcResult::new_error(Error::REF, cell, "Wrong reference".to_string())
             }
             OpRangeKind { left, right } => self.get_range(left, right, cell),
-            // TODO: the cells both references share
-            OpIntersectKind { .. } => CalcResult::new_error(
-                Error::NIMPL,
-                cell,
-                "The intersection operator is not implemented yet".to_string(),
-            ),
+            OpIntersectKind { left, right } => self.get_intersection(left, right, cell),
             // A union of references is not a value. It only means something
             // to a function that takes references.
             OpUnionKind(_) => CalcResult::new_error(

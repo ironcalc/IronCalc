@@ -129,8 +129,10 @@ impl<'a> Model<'a> {
             }
             Node::FunctionKind { kind, args: _ } => kind.returns_reference(),
             // A defined name or a variable is a reference if what it stands
-            // for is one
-            Node::DefinedNameKind { .. } | Node::NamedVariableKind { .. } => matches!(
+            // for is one, and so is an intersection if there is one
+            Node::DefinedNameKind { .. }
+            | Node::NamedVariableKind { .. }
+            | Node::OpIntersectKind { .. } => matches!(
                 self.evaluate_node_with_reference(node, cell),
                 CalcResult::Range { .. }
             ),
