@@ -9,10 +9,12 @@ use ironcalc_base::{
     colors,
     expressions::{
         lexer::util::get_tokens as tokenizer,
+        token::Error,
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
-    types::{CellType, Color, Link, Style, StyleIncludes},
+    language::get_default_language,
+    types::{CellType, Color, FormulaValue, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
     COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
@@ -128,6 +130,34 @@ impl From<ironcalc_base::FmtSettings> for FmtSettings {
     }
 }
 
+/// The value of a cell, `CellValue` in types.ts
+#[derive(Serialize)]
+#[serde(tag = "type", content = "value", rename_all = "lowercase")]
+enum CellValue {
+    Number(f64),
+    Text(String),
+    Boolean(bool),
+    Error(String),
+}
+
+// The code of an error as the "en" language writes it, e.g. "#N/A"
+fn error_value(error: &Error) -> CellValue {
+    CellValue::Error(error.to_localized_error_string(get_default_language()))
+}
+
+impl From<&FormulaValue> for CellValue {
+    fn from(value: &FormulaValue) -> Self {
+        match value {
+            FormulaValue::Number(n) => CellValue::Number(*n),
+            FormulaValue::Text(s) => CellValue::Text(s.clone()),
+            FormulaValue::Boolean(b) => CellValue::Boolean(*b),
+            FormulaValue::Error { ei, .. } => error_value(ei),
+            // Not evaluated yet
+            FormulaValue::Unevaluated => error_value(&Error::ERROR),
+        }
+    }
+}
+
 fn leak_str(s: &str) -> &'static str {
     Box::leak(s.to_owned().into_boxed_str())
 }
@@ -230,6 +260,30 @@ impl Model {
         self.model
             .get_cell_content(sheet, row, column)
             .map_err(to_js_error)
+    }
+
+    /// Evaluates a formula as if it were in the cell, without storing it: the
+    /// cell and the workbook are left as they are. The formula is read in
+    /// English with the "en" locale (`,` between arguments, `.` for decimals)
+    /// whatever the language and locale of the model, with or without the
+    /// leading "=". It reads the values of the last evaluation, so call
+    /// `evaluate` first after a change made while evaluation is paused. A
+    /// result that is an array or a range gives its top-left value. A formula
+    /// that does not parse throws.
+    #[wasm_bindgen(js_name = "evaluateFormula", unchecked_return_type = "CellValue")]
+    pub fn evaluate_formula(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        formula: &str,
+    ) -> Result<JsValue, JsError> {
+        let value = self
+            .model
+            .evaluate_formula(sheet, row, column, formula)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&CellValue::from(&value))
+            .map_err(|e| to_js_error(e.to_string()))
     }
 
     /// Returns completion information for a formula being edited in a cell.

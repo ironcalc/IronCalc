@@ -474,3 +474,39 @@ test('focus on open', () => {
     model = Model.fromBytes(model.toBytes(), 'en');
     assert.deepStrictEqual(Array.from(model.getSelectedCell()), [0, 1, 1]);
 });
+
+test('evaluateFormula evaluates in the context of a cell without storing', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    ['4', '7', '7', '9'].forEach((value, index) => model.setUserInput(0, index + 1, 2, value));
+    model.evaluate();
+    const history = model.canUndo();
+
+    assert.deepStrictEqual(
+        model.evaluateFormula(0, 2, 2, '=AND(B2>0,COUNTIF($B$1:$B$4,B2)=1)'),
+        { type: "boolean", value: false },
+    );
+    assert.deepStrictEqual(
+        model.evaluateFormula(0, 4, 2, 'AND(B4>0,COUNTIF($B$1:$B$4,B4)=1)'),
+        { type: "boolean", value: true },
+    );
+    // The formula is evaluated in the cell
+    assert.deepStrictEqual(model.evaluateFormula(0, 4, 3, '=ROW()*10+COLUMN()'), { type: "number", value: 43 });
+    assert.deepStrictEqual(model.evaluateFormula(0, 1, 1, '=1/0'), { type: "error", value: "#DIV/0!" });
+    assert.deepStrictEqual(model.evaluateFormula(0, 1, 1, '="a"&"b"'), { type: "text", value: "ab" });
+    // An array or a range gives its top-left value
+    assert.deepStrictEqual(model.evaluateFormula(0, 1, 1, '=B2:B4*10'), { type: "number", value: 70 });
+    assert.throws(() => model.evaluateFormula(0, 1, 1, '=SUM(1,'));
+
+    // Nothing was stored
+    assert.strictEqual(model.getCellContent(0, 2, 2), '7');
+    assert.strictEqual(model.getCellContent(0, 1, 1), '');
+    assert.strictEqual(model.canUndo(), history);
+});
+
+test('evaluateFormula reads English whatever the locale', () => {
+    const model = new Model('Workbook1', 'de', 'UTC', 'de');
+    model.setUserInput(0, 1, 1, '1,5');
+    model.evaluate();
+    assert.deepStrictEqual(model.evaluateFormula(0, 1, 2, '=SUM(A1,0.25)'), { type: "number", value: 1.75 });
+    assert.deepStrictEqual(model.evaluateFormula(0, 1, 2, '=NA()'), { type: "error", value: "#N/A" });
+});
