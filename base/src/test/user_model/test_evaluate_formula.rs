@@ -72,3 +72,17 @@ fn evaluate_formula_is_english_whatever_the_locale() {
     assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "1,5");
     assert_eq!(model.get_cell_content(0, 1, 2).unwrap(), "");
 }
+
+#[test]
+fn evaluate_formula_never_changes_the_workbook() {
+    let mut model = new_empty_user_model();
+    model.pause_evaluation();
+    model.set_user_input(0, 1, 1, "=1+1").unwrap();
+    model.set_user_input(0, 2, 1, "=A1*10").unwrap();
+    let before = model.to_bytes();
+    assert_eq!(
+        model.evaluate_formula(0, 5, 5, "=A2+1").unwrap(),
+        FormulaValue::Number(21.0)
+    );
+    assert_eq!(model.to_bytes(), before);
+}
