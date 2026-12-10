@@ -185,6 +185,15 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ic-named-ranges-list-item--selected .ic-named-ranges-icons-wrapper,
+.ic-named-ranges-list-item:hover .ic-named-ranges-icons-wrapper,
+.ic-named-ranges-list-item:focus-within .ic-named-ranges-icons-wrapper {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .ic-named-ranges-footer {
