@@ -168,6 +168,13 @@ def create(
 def load_from_xlsx(
     file_path: str, locale: str = "en", tz: str = "UTC", language_id: str = "en"
 ) -> Model: ...
+def load_from_xlsx_bytes(
+    bytes: bytes,
+    name: str = "workbook",
+    locale: str = "en",
+    tz: str = "UTC",
+    language_id: str = "en",
+) -> Model: ...
 def load_from_icalc(file_name: str, language_id: str = "en") -> Model: ...
 def load_from_bytes(bytes: bytes, language_id: str = "en") -> Model: ...
 def create_user_model(
@@ -175,6 +182,13 @@ def create_user_model(
 ) -> UserModel: ...
 def create_user_model_from_xlsx(
     file_path: str, locale: str = "en", tz: str = "UTC", language_id: str = "en"
+) -> UserModel: ...
+def create_user_model_from_xlsx_bytes(
+    bytes: bytes,
+    name: str = "workbook",
+    locale: str = "en",
+    tz: str = "UTC",
+    language_id: str = "en",
 ) -> UserModel: ...
 def create_user_model_from_icalc(
     file_name: str, language_id: str = "en"
@@ -399,6 +413,14 @@ class UserModel:
     @staticmethod
     def from_xlsx(
         file_path: str, locale: str = "en", tz: str = "UTC", language_id: str = "en"
+    ) -> UserModel: ...
+    @staticmethod
+    def from_xlsx_bytes(
+        bytes: bytes,
+        name: str = "workbook",
+        locale: str = "en",
+        tz: str = "UTC",
+        language_id: str = "en",
     ) -> UserModel: ...
     @staticmethod
     def from_icalc(file_name: str, language_id: str = "en") -> UserModel: ...

@@ -23,6 +23,7 @@ Constructors
    Creates an empty workbook.
 
 .. staticmethod:: UserModel.from_xlsx(file_path, locale="en", tz="UTC", language_id="en") -> UserModel
+.. staticmethod:: UserModel.from_xlsx_bytes(bytes, name="workbook", locale="en", tz="UTC", language_id="en") -> UserModel
 .. staticmethod:: UserModel.from_icalc(file_name, language_id="en") -> UserModel
 .. staticmethod:: UserModel.from_bytes(bytes, language_id="en") -> UserModel
 

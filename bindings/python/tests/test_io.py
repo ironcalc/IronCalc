@@ -1,3 +1,5 @@
+import pytest
+
 import ironcalc as ic
 
 
@@ -21,6 +23,42 @@ def test_xlsx_roundtrip_raw_model(rm, tmp_path):
     model = ic.load_from_xlsx(file)
     model.evaluate()
     assert model.get_formatted_cell_value(0, 1, 1) == "42"
+
+
+def test_xlsx_bytes_roundtrip_all_entry_points(um):
+    um.set_user_input(0, 1, 1, "=6*7")
+    um.update_range_style(0, 1, 1, 1, 1, "font.b", "true")
+    data = bytes(um.to_xlsx())
+
+    user = ic.UserModel.from_xlsx_bytes(data, name="book")
+    assert user.get_name() == "book"
+    assert user.get_formatted_cell_value(0, 1, 1) == "42"
+    assert user.get_cell_style(0, 1, 1)["font"]["b"] is True
+
+    user = ic.create_user_model_from_xlsx_bytes(data)
+    assert user.get_name() == "workbook"
+    assert user.get_formatted_cell_value(0, 1, 1) == "42"
+
+    raw = ic.load_from_xlsx_bytes(data, "book", "en", "UTC", "en")
+    raw.evaluate()
+    assert raw.get_formatted_cell_value(0, 1, 1) == "42"
+
+
+def test_xlsx_bytes_settings_are_applied(um):
+    data = bytes(um.to_xlsx())
+    model = ic.UserModel.from_xlsx_bytes(
+        data, locale="de", tz="Europe/Berlin", language_id="de"
+    )
+    assert model.get_locale() == "de"
+    assert model.get_timezone() == "Europe/Berlin"
+    assert model.get_language() == "de"
+
+
+def test_xlsx_bytes_invalid_input_raises():
+    with pytest.raises(ic.WorkbookError):
+        ic.load_from_xlsx_bytes(b"not an xlsx file")
+    with pytest.raises(ic.WorkbookError):
+        ic.UserModel.from_xlsx_bytes(b"")
 
 
 def test_icalc_roundtrip(um, tmp_path):

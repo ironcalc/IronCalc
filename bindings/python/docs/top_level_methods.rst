@@ -16,6 +16,12 @@ Creating models (raw API)
 
    Loads a workbook from an xlsx file.
 
+.. function:: load_from_xlsx_bytes(bytes, name="workbook", locale="en", tz="UTC", language_id="en") -> Model
+
+   Loads a workbook from the bytes of an xlsx file, for instance an upload or
+   an object read from storage, without writing it to disk. ``name`` is the
+   workbook name; unlike ``load_from_xlsx`` it is not taken from a file name.
+
 .. function:: load_from_icalc(file_name, language_id="en") -> Model
 
    Loads a workbook from a file in the internal binary ic format.
@@ -34,6 +40,7 @@ The :class:`UserModel` constructor and static methods are the idiomatic way:
 
    model = ic.UserModel("My Workbook")
    model = ic.UserModel.from_xlsx("book.xlsx")
+   model = ic.UserModel.from_xlsx_bytes(xlsx_data, name="book")
    model = ic.UserModel.from_icalc("book.ic")
    model = ic.UserModel.from_bytes(data)
 
@@ -41,6 +48,7 @@ The equivalent top-level functions are also available:
 
 .. function:: create_user_model(name, locale="en", tz="UTC", language_id="en") -> UserModel
 .. function:: create_user_model_from_xlsx(file_path, locale="en", tz="UTC", language_id="en") -> UserModel
+.. function:: create_user_model_from_xlsx_bytes(bytes, name="workbook", locale="en", tz="UTC", language_id="en") -> UserModel
 .. function:: create_user_model_from_icalc(file_name, language_id="en") -> UserModel
 .. function:: create_user_model_from_bytes(bytes, language_id="en") -> UserModel
 
