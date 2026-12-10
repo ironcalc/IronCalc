@@ -1920,6 +1920,12 @@ impl<'a> Model<'a> {
             Ok(c) => c.floor() as i64,
             Err(s) => return s,
         };
+        // Excel swaps the dates when the start date is after the end date
+        let (start_serial, end_serial) = if start_serial > end_serial {
+            (end_serial, start_serial)
+        } else {
+            (start_serial, end_serial)
+        };
         let basis = if args.len() == 3 {
             match self.get_number_no_bools(&args[2], cell) {
                 Ok(f) => f as i32,

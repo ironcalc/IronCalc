@@ -58,3 +58,36 @@ fn test_yearfrac_basis_3_actual_365() {
     // Same date
     assert_eq!(model._get_text("B3"), *"0");
 }
+
+#[test]
+fn test_yearfrac_start_after_end() {
+    // Excel swaps the dates when the start date is after the end date.
+    // The expected values are the ones Excel gives.
+    let cases = [
+        // Actual/actual: across the end of a year, a whole year, several years
+        ("=YEARFRAC(DATE(2005,1,1),DATE(2004,12,31),1)", 1.0 / 365.0),
+        ("=YEARFRAC(DATE(2000,1,1),DATE(1999,1,1),1)", 1.0),
+        (
+            "=YEARFRAC(DATE(2004,12,31),DATE(2001,1,1),1)",
+            1460.0 / 365.25,
+        ),
+        // US 30/360 with month ends
+        ("=YEARFRAC(DATE(1999,2,1),DATE(1999,1,31))", 1.0 / 360.0),
+        ("=YEARFRAC(DATE(1999,1,31),DATE(1999,1,1),0)", 30.0 / 360.0),
+        ("=YEARFRAC(DATE(2004,2,29),DATE(2004,2,28),0)", 1.0 / 360.0),
+    ];
+    let mut model = new_empty_model();
+    for (row, (formula, _)) in cases.iter().enumerate() {
+        model._set(&format!("A{}", row + 1), formula);
+    }
+    model.evaluate();
+    for (row, (formula, expected)) in cases.iter().enumerate() {
+        match model.get_cell_value_by_ref(&format!("Sheet1!A{}", row + 1)) {
+            Ok(CellValue::Number(v)) => assert!(
+                (v - expected).abs() < 1e-12,
+                "{formula}: got {v}, Excel gives {expected}"
+            ),
+            other => panic!("{formula}: expected a number, got {other:?}"),
+        }
+    }
+}
