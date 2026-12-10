@@ -59,6 +59,25 @@ impl PyUserModel {
         })
     }
 
+    /// Creates a user model from the bytes of an xlsx file.
+    /// `name` is the workbook name: it is not derived from a file name.
+    #[staticmethod]
+    #[pyo3(signature = (bytes, name="workbook", locale="en", tz="UTC", language_id="en"))]
+    pub fn from_xlsx_bytes(
+        bytes: &[u8],
+        name: &str,
+        locale: &str,
+        tz: &str,
+        language_id: &str,
+    ) -> PyResult<Self> {
+        let language_id = leak_str(language_id);
+        let model = import::load_from_xlsx_bytes(bytes, name, locale, tz, language_id)
+            .map_err(to_py_err)?;
+        Ok(PyUserModel {
+            model: UserModel::from_model(model),
+        })
+    }
+
     /// Creates a user model from an icalc file
     #[staticmethod]
     #[pyo3(signature = (file_name, language_id="en"))]

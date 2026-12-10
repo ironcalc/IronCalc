@@ -32,6 +32,7 @@ from ironcalc._ironcalc import (
     create_user_model_from_bytes,
     create_user_model_from_icalc,
     create_user_model_from_xlsx,
+    create_user_model_from_xlsx_bytes,
     get_all_timezones,
     get_supported_locales,
     get_theme_list,
@@ -39,6 +40,7 @@ from ironcalc._ironcalc import (
     load_from_bytes,
     load_from_icalc,
     load_from_xlsx,
+    load_from_xlsx_bytes,
     quote_name,
     test_panic,
 )
@@ -56,6 +58,7 @@ __all__ = [
     "create_user_model_from_bytes",
     "create_user_model_from_icalc",
     "create_user_model_from_xlsx",
+    "create_user_model_from_xlsx_bytes",
     "get_all_timezones",
     "get_supported_locales",
     "get_theme_list",
@@ -63,6 +66,7 @@ __all__ = [
     "load_from_bytes",
     "load_from_icalc",
     "load_from_xlsx",
+    "load_from_xlsx_bytes",
     "quote_name",
     "test_panic",
 ]

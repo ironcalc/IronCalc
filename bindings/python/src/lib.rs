@@ -184,6 +184,23 @@ pub fn load_from_xlsx(
     Ok(PyModel { model })
 }
 
+/// Loads a model from the bytes of an xlsx file (raw API).
+/// `name` is the workbook name: it is not derived from a file name.
+#[pyfunction]
+#[pyo3(signature = (bytes, name="workbook", locale="en", tz="UTC", language_id="en"))]
+pub fn load_from_xlsx_bytes(
+    bytes: &[u8],
+    name: &str,
+    locale: &str,
+    tz: &str,
+    language_id: &str,
+) -> PyResult<PyModel> {
+    let language_id = leak_str(language_id);
+    let model =
+        import::load_from_xlsx_bytes(bytes, name, locale, tz, language_id).map_err(to_py_err)?;
+    Ok(PyModel { model })
+}
+
 /// Loads a model from a file in the internal binary ic format (raw API)
 #[pyfunction]
 #[pyo3(signature = (file_name, language_id="en"))]
@@ -250,6 +267,24 @@ pub fn create_user_model_from_xlsx(
     Ok(PyUserModel { model })
 }
 
+/// Creates a user model from the bytes of an xlsx file.
+/// `name` is the workbook name: it is not derived from a file name.
+#[pyfunction]
+#[pyo3(signature = (bytes, name="workbook", locale="en", tz="UTC", language_id="en"))]
+pub fn create_user_model_from_xlsx_bytes(
+    bytes: &[u8],
+    name: &str,
+    locale: &str,
+    tz: &str,
+    language_id: &str,
+) -> PyResult<PyUserModel> {
+    let language_id = leak_str(language_id);
+    let model =
+        import::load_from_xlsx_bytes(bytes, name, locale, tz, language_id).map_err(to_py_err)?;
+    let model = UserModel::from_model(model);
+    Ok(PyUserModel { model })
+}
+
 /// Creates a user model from an icalc file
 #[pyfunction]
 #[pyo3(signature = (file_name, language_id="en"))]
@@ -290,6 +325,7 @@ fn _ironcalc(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Raw API functions
     m.add_function(wrap_pyfunction!(create, m)?)?;
     m.add_function(wrap_pyfunction!(load_from_xlsx, m)?)?;
+    m.add_function(wrap_pyfunction!(load_from_xlsx_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(load_from_icalc, m)?)?;
     m.add_function(wrap_pyfunction!(load_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(test_panic, m)?)?;
@@ -298,6 +334,7 @@ fn _ironcalc(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(create_user_model, m)?)?;
     m.add_function(wrap_pyfunction!(create_user_model_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(create_user_model_from_xlsx, m)?)?;
+    m.add_function(wrap_pyfunction!(create_user_model_from_xlsx_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(create_user_model_from_icalc, m)?)?;
 
     // Utilities
