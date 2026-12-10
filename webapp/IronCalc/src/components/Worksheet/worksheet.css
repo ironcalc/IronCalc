@@ -281,3 +281,16 @@
 .ic-worksheet-editor-wrapper span {
   min-width: 1px;
 }
+
+/* In the cell the editor takes the cell's font, set on the wrapper by
+   WorksheetCanvas.drawCellEditor; the formula bar keeps the editor's own */
+.ic-worksheet-editor-wrapper .ic-editor-container {
+  font-family: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+}
+
+.ic-worksheet-editor-wrapper
+  .ic-editor-container:not(.ic-editor-container--readonly) {
+  color: inherit;
+}

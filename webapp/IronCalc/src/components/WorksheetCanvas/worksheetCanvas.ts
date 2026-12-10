@@ -2455,17 +2455,14 @@ export default class WorksheetCanvas {
       return;
     }
     const { row, column } = cell;
-    // const style = this.model.getCellStyle(
-    //   selectedSheet,
-    //   selectedRow,
-    //   selectedColumn
-    // );
-    // cellOutline.style.fontWeight = style.font.b ? "bold" : "normal";
-    // cellOutline.style.fontStyle = style.font.i ? "italic" : "normal";
-    // cellOutline.style.backgroundColor = style.fill.color;
-    // TODO: Should we add the same color as the text?
-    // Only if it is not a formula?
-    // cellOutline.style.color = style.font.color;
+    // The text being typed has the cell's own font, as the canvas draws it
+    // once the edit is committed. The size is set by the editor's own CSS.
+    const { font } = this.model.getCellStyle(selectedSheet, row, column).style;
+    editor.style.fontFamily = this.theme.cellFontFamily;
+    editor.style.fontWeight = font?.b ? "bold" : "400";
+    editor.style.fontStyle = font?.i ? "italic" : "normal";
+    // A missing color means the editor's default text color
+    editor.style.color = font?.color ? this.resolveColor(font.color) : "";
     const [x, y] = this.getCoordinatesByCell(row, column);
     const padding = -1;
     const width = cell.editorWidth + 2 * padding;
