@@ -106,3 +106,55 @@ fn test_fn_countif_whole_column_sees_a_spill_beyond_the_used_area() {
         assert_eq!(model.evaluation.restarts_in_last_evaluation, 1, "{formula}");
     }
 }
+
+#[test]
+fn test_fn_count_whole_columns_and_rows() {
+    let mut model = new_empty_model();
+    model._set("A1", "1");
+    model._set("A2", "text");
+    model._set("A4", "=\"\"");
+    model._set("A5", "5");
+    model._set("C3", "7");
+    model._set("B20", "x");
+
+    model._set("E1", "=COUNT(A:A)");
+    model._set("E2", "=COUNTA(A:A)");
+    model._set("E3", "=COUNTBLANK(A:A)");
+    model._set("E4", "=COUNT(A:C)");
+    model._set("E5", "=COUNTA(A:C)");
+    model._set("E6", "=COUNTBLANK(A:C)");
+    model._set("E7", "=COUNTA(20:20)");
+    model._set("E8", "=COUNTBLANK(20:20)");
+    // A column beyond the used area
+    model._set("E9", "=COUNTA(Z:Z)");
+    model._set("E10", "=COUNTBLANK(Z:Z)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("E1"), *"2");
+    assert_eq!(model._get_text("E2"), *"4");
+    // 1,048,576 rows, three of them not blank (the empty string is blank)
+    assert_eq!(model._get_text("E3"), *"1048573");
+    assert_eq!(model._get_text("E4"), *"3");
+    assert_eq!(model._get_text("E5"), *"6");
+    assert_eq!(model._get_text("E6"), *"3145723");
+    assert_eq!(model._get_text("E7"), *"1");
+    assert_eq!(model._get_text("E8"), *"16383");
+    assert_eq!(model._get_text("E9"), *"0");
+    assert_eq!(model._get_text("E10"), *"1048576");
+}
+
+#[test]
+fn test_fn_count_whole_column_sees_a_spill_beyond_the_used_area() {
+    let mut model = new_empty_model();
+    model._set("A1", "1");
+    model._set("C1", "=COUNT(A:A)");
+    model._set("C2", "=COUNTA(A:A)");
+    model._set("C3", "=COUNTBLANK(A:A)");
+    // Spills into A10:A12, below the used area of column A
+    model._set("A10", "=SEQUENCE(3)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("C1"), *"4");
+    assert_eq!(model._get_text("C2"), *"4");
+    assert_eq!(model._get_text("C3"), *"1048572");
+}
