@@ -113,7 +113,7 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
     reader: R,
     locale: &str,
     tz: &str,
-) -> Result<Workbook, XlsxError> {
+) -> Result<(Workbook, bool), XlsxError> {
     let mut archive = zip::ZipArchive::new(reader)?;
 
     let mut shared_strings = SharedStringTable::new(read_shared_strings(&mut archive)?);
@@ -160,6 +160,7 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
         }
     };
     let date_system_property = load_date_system_property(&mut archive);
+    let full_calc_on_load = workbook.full_calc_on_load;
     let date_system = date_system_for(
         workbook.date1904,
         date_system_property.as_deref(),
@@ -185,11 +186,16 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
     };
     // Excel stores named functions as defined names with a LAMBDA formula
     workbook.lambda_defined_names_to_named_functions();
-    Ok(workbook)
+    Ok((workbook, full_calc_on_load))
 }
 
-// Imports a file from disk into an internal representation
-fn load_from_excel(file_name: &str, locale: &str, tz: &str) -> Result<Workbook, XlsxError> {
+// Imports a file from disk into an internal representation, with the values
+// cached in the file, and whether it sets `fullCalcOnLoad`
+pub(crate) fn load_from_excel(
+    file_name: &str,
+    locale: &str,
+    tz: &str,
+) -> Result<(Workbook, bool), XlsxError> {
     let file_path = std::path::Path::new(file_name);
     let file = fs::File::open(file_path)?;
     let reader = BufReader::new(file);
@@ -211,7 +217,7 @@ pub fn load_from_xlsx_bytes(
 ) -> Result<Workbook, XlsxError> {
     let cursor = Cursor::new(bytes);
     let reader = BufReader::new(cursor);
-    load_xlsx_from_reader(name.to_string(), reader, locale, tz)
+    Ok(load_xlsx_from_reader(name.to_string(), reader, locale, tz)?.0)
 }
 
 /// Loads a [Model] from an xlsx file
@@ -221,8 +227,12 @@ pub fn load_from_xlsx<'a>(
     tz: &str,
     language: &'a str,
 ) -> Result<Model<'a>, XlsxError> {
-    let workbook = load_from_excel(file_name, locale, tz)?;
-    Model::from_workbook(workbook, language).map_err(XlsxError::Workbook)
+    let (workbook, full_calc_on_load) = load_from_excel(file_name, locale, tz)?;
+    let mut model = Model::from_workbook(workbook, language).map_err(XlsxError::Workbook)?;
+    if full_calc_on_load {
+        model.evaluate();
+    }
+    Ok(model)
 }
 
 /// Loads a [Model] from an `ic` file (a file in the IronCalc internal representation)
