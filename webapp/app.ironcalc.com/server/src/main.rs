@@ -112,11 +112,8 @@ async fn upload(data: Data<'_>, name: &str) -> io::Result<Vec<u8>> {
             "file was not fully uploaded",
         ));
     }
-    let workbook = load_from_xlsx_bytes(&bytes, name.trim_end_matches(".xlsx"), "en", "UTC")
+    let model = load_from_xlsx_bytes(&bytes, name.trim_end_matches(".xlsx"), "en", "UTC", "en")
         .map_err(|e| io::Error::other(format!("Error loading model: '{e}'")))?;
-    let model = IModel::from_workbook(workbook, "en").map_err(|e| {
-        io::Error::other(format!("Error creating model: '{e}'"))
-    })?;
     println!("end upload");
     Ok(model.to_bytes())
 }

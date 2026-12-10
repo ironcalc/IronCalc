@@ -207,32 +207,57 @@ pub(crate) fn load_from_excel(
     load_xlsx_from_reader(name, reader, locale, tz)
 }
 
-/// Loads a [Workbook] from the bytes of an xlsx file.
+/// Builds the [Model], recalculating it if the file sets `fullCalcOnLoad`
+fn to_model(
+    (workbook, full_calc_on_load): (Workbook, bool),
+    language: &str,
+) -> Result<Model<'_>, XlsxError> {
+    let mut model = Model::from_workbook(workbook, language).map_err(XlsxError::Workbook)?;
+    if full_calc_on_load {
+        model.evaluate();
+    }
+    Ok(model)
+}
+
+/// Loads a [Model] from the bytes of an xlsx file, recalculating it if the file
+/// sets `fullCalcOnLoad`.
 /// This is useful, for instance, when bytes are transferred over the network
-pub fn load_from_xlsx_bytes(
+pub fn load_from_xlsx_bytes<'a>(
+    bytes: &[u8],
+    name: &str,
+    locale: &str,
+    tz: &str,
+    language: &'a str,
+) -> Result<Model<'a>, XlsxError> {
+    let reader = BufReader::new(Cursor::new(bytes));
+    to_model(
+        load_xlsx_from_reader(name.to_string(), reader, locale, tz)?,
+        language,
+    )
+}
+
+/// Loads a [Workbook] from the bytes of an xlsx file with the values cached in
+/// the file, never recalculated. Only for tests that check what the file holds.
+#[cfg(feature = "test")]
+pub fn load_from_xlsx_bytes_cached(
     bytes: &[u8],
     name: &str,
     locale: &str,
     tz: &str,
 ) -> Result<Workbook, XlsxError> {
-    let cursor = Cursor::new(bytes);
-    let reader = BufReader::new(cursor);
+    let reader = BufReader::new(Cursor::new(bytes));
     Ok(load_xlsx_from_reader(name.to_string(), reader, locale, tz)?.0)
 }
 
-/// Loads a [Model] from an xlsx file
+/// Loads a [Model] from an xlsx file, recalculating it if the file sets
+/// `fullCalcOnLoad`
 pub fn load_from_xlsx<'a>(
     file_name: &str,
     locale: &str,
     tz: &str,
     language: &'a str,
 ) -> Result<Model<'a>, XlsxError> {
-    let (workbook, full_calc_on_load) = load_from_excel(file_name, locale, tz)?;
-    let mut model = Model::from_workbook(workbook, language).map_err(XlsxError::Workbook)?;
-    if full_calc_on_load {
-        model.evaluate();
-    }
-    Ok(model)
+    to_model(load_from_excel(file_name, locale, tz)?, language)
 }
 
 /// Loads a [Model] from an `ic` file (a file in the IronCalc internal representation)
@@ -251,7 +276,7 @@ mod zip_input_tests {
     #[test]
     fn malformed_zip_inputs_remain_zip_errors() {
         for bytes in [b"".as_slice(), b"not a ZIP archive", b"PK\x03\x04"] {
-            let result = load_from_xlsx_bytes(bytes, "invalid", "en", "UTC");
+            let result = load_from_xlsx_bytes(bytes, "invalid", "en", "UTC", "en");
             assert!(matches!(result, Err(XlsxError::Zip(_))));
         }
     }

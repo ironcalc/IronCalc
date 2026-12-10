@@ -7,7 +7,7 @@
 //! the no-break space. Every string here is made up; each answer is desktop
 //! Excel's (Microsoft 365), measured on files of this shape.
 
-use ironcalc::import::load_from_xlsx_bytes;
+use ironcalc::import::load_from_xlsx_bytes_cached;
 use ironcalc_base::Model;
 use std::io::Write;
 
@@ -142,7 +142,7 @@ fn xlsx(shared: &[&str], inline: &[&str], on: &On) -> Vec<u8> {
 
 /// The text of each cell of `column` in rows 1 to `rows` of the imported file.
 fn texts(bytes: &[u8], column: i32, rows: usize) -> Vec<String> {
-    let workbook = load_from_xlsx_bytes(bytes, "made-up", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(bytes, "made-up", "en", "UTC").unwrap();
     let model = Model::from_workbook(workbook, "en").unwrap();
     (1..=rows as i32)
         .map(|row| model.get_formatted_cell_value(0, row, column).unwrap())

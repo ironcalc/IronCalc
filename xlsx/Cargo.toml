@@ -15,6 +15,9 @@ readme = "README.md"
 # Compiles the engine with a mocked clock so tests can pin NOW()/TODAY()
 # to the timestamp stored in a workbook's METADATA sheet (see `mock_time.rs`).
 mock_time = ["ironcalc_base/mock_time"]
+# Test-only API: loaders that keep the values cached in the file instead of
+# recalculating it when it sets `fullCalcOnLoad`.
+test = []
 
 [dependencies]
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
@@ -33,7 +36,7 @@ bitcode = "0.6.9"
 uuid = { version = "1.28.0", features = ["serde", "v4"] }
 # Path-only self dependency (stripped when publishing): turns on the mocked
 # clock for this crate's own tests while leaving normal builds untouched.
-ironcalc = { path = ".", features = ["mock_time"] }
+ironcalc = { path = ".", features = ["mock_time", "test"] }
 
 [lib]
 name = "ironcalc"

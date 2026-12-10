@@ -2,7 +2,9 @@
 
 use std::io::{Cursor, Read};
 
-use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx, import::load_from_xlsx_bytes};
+use ironcalc::{
+    export::save_xlsx_to_writer, import::load_from_xlsx, import::load_from_xlsx_bytes_cached,
+};
 use ironcalc_base::{cell::CellValue, types::DateSystem, Model};
 
 #[test]
@@ -46,7 +48,7 @@ fn files_without_metadata_use_the_1900_date_system() {
 fn files_written_by_ironcalc_use_the_ironcalc_date_system() {
     let model = Model::new_empty("model", "en", "UTC", "en").unwrap();
     let writer = save_xlsx_to_writer(&model, Cursor::new(Vec::new())).unwrap();
-    let workbook = load_from_xlsx_bytes(&writer.into_inner(), "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&writer.into_inner(), "model", "en", "UTC").unwrap();
     assert!(workbook.metadata.application.starts_with("IronCalc"));
     assert_eq!(workbook.settings.date_system, DateSystem::IronCalc);
 }
@@ -61,7 +63,7 @@ fn round_trip(
     model.workbook.settings.date_system = date_system;
     let writer = save_xlsx_to_writer(&model, Cursor::new(Vec::new())).unwrap();
     let bytes = writer.into_inner();
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     (workbook, zip::ZipArchive::new(Cursor::new(bytes)).unwrap())
 }
 
@@ -109,7 +111,7 @@ fn export_writes_the_date_system_property_and_date1904() {
 fn excel_files_keep_the_1900_system_after_a_round_trip() {
     let model = load_from_xlsx("tests/example.xlsx", "en", "UTC", "en").unwrap();
     let writer = save_xlsx_to_writer(&model, Cursor::new(Vec::new())).unwrap();
-    let workbook = load_from_xlsx_bytes(&writer.into_inner(), "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&writer.into_inner(), "model", "en", "UTC").unwrap();
     assert_eq!(workbook.settings.date_system, DateSystem::Excel1900);
 }
 
