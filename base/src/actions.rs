@@ -309,33 +309,22 @@ fn displace_cf_formula_str(
     }
 }
 
-fn displace_cfvo(
-    parser: &mut ExprParser<'_>,
-    cfvo: Cfvo,
-    context: &CellReferenceRC,
-    data: &DisplaceData,
-) -> Cfvo {
-    if let Cfvo::Formula(f) = cfvo {
-        Cfvo::Formula(displace_cf_formula_str(parser, &f, context, data))
-    } else {
-        cfvo
+/// Applies `f` to every formula field inside a `CfRule`.
+pub(crate) fn map_cf_rule_formulas(rule: CfRule, f: &mut dyn FnMut(&str) -> String) -> CfRule {
+    fn map_cfvo(cfvo: Cfvo, f: &mut dyn FnMut(&str) -> String) -> Cfvo {
+        if let Cfvo::Formula(formula) = cfvo {
+            Cfvo::Formula(f(&formula))
+        } else {
+            cfvo
+        }
     }
-}
-
-/// Displaces all formula fields inside a `CfRule`.
-fn displace_cf_rule_formulas(
-    parser: &mut ExprParser<'_>,
-    rule: CfRule,
-    context: &CellReferenceRC,
-    data: &DisplaceData,
-) -> CfRule {
     match rule {
         CfRule::Formula {
             formula,
             dxf_id,
             stop_if_true,
         } => CfRule::Formula {
-            formula: displace_cf_formula_str(parser, &formula, context, data),
+            formula: f(&formula),
             dxf_id,
             stop_if_true,
         },
@@ -347,8 +336,8 @@ fn displace_cf_rule_formulas(
             stop_if_true,
         } => CfRule::CellIs {
             operator,
-            formula: displace_cf_formula_str(parser, &formula, context, data),
-            formula2: formula2.map(|f| displace_cf_formula_str(parser, &f, context, data)),
+            formula: f(&formula),
+            formula2: formula2.map(|g| f(&g)),
             dxf_id,
             stop_if_true,
         },
@@ -356,7 +345,7 @@ fn displace_cf_rule_formulas(
             thresholds: thresholds
                 .into_iter()
                 .map(|mut t| {
-                    t.cfvo = displace_cfvo(parser, t.cfvo, context, data);
+                    t.cfvo = map_cfvo(t.cfvo, f);
                     t
                 })
                 .collect(),
@@ -369,8 +358,8 @@ fn displace_cf_rule_formulas(
             is_gradient,
             show_value,
         } => CfRule::DataBar {
-            min: min.map(|c| displace_cfvo(parser, c, context, data)),
-            max: max.map(|c| displace_cfvo(parser, c, context, data)),
+            min: min.map(|c| map_cfvo(c, f)),
+            max: max.map(|c| map_cfvo(c, f)),
             positive_color,
             negative_color,
             is_gradient,
@@ -383,7 +372,7 @@ fn displace_cf_rule_formulas(
             thresholds: thresholds
                 .into_iter()
                 .map(|mut t| {
-                    t.cfvo = displace_cfvo(parser, t.cfvo, context, data);
+                    t.cfvo = map_cfvo(t.cfvo, f);
                     t
                 })
                 .collect(),
@@ -399,13 +388,25 @@ fn displace_cf_rule_formulas(
             color,
             thresholds: thresholds
                 .into_iter()
-                .map(|(cfvo, strict)| (displace_cfvo(parser, cfvo, context, data), strict))
+                .map(|(cfvo, strict)| (map_cfvo(cfvo, f), strict))
                 .collect(),
             show_value,
         },
         // No formula fields in remaining variants
         other => other,
     }
+}
+
+/// Displaces all formula fields inside a `CfRule`.
+fn displace_cf_rule_formulas(
+    parser: &mut ExprParser<'_>,
+    rule: CfRule,
+    context: &CellReferenceRC,
+    data: &DisplaceData,
+) -> CfRule {
+    map_cf_rule_formulas(rule, &mut |formula| {
+        displace_cf_formula_str(parser, formula, context, data)
+    })
 }
 
 impl<'a> Model<'a> {
