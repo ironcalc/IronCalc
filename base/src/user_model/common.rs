@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cf_types::ExtendedStyle,
-    constants::{LAST_COLUMN, LAST_ROW},
+    constants::{LAST_COLUMN, LAST_ROW, ROW_HEIGHT_FACTOR},
     expressions::{
         parser::CompletionContext,
         types::Area,
@@ -1084,6 +1084,11 @@ impl<'a> UserModel<'a> {
     /// is therefore immune to the row-shifts that happen after each individual
     /// insertion.
     ///
+    /// Like Excel, the new rows take the formatting of the row above them
+    /// (row style, height and cell styles, no values). That copy is recorded
+    /// as style diffs after the `InsertRows` diff, so it is part of the same
+    /// undo step and is replayed verbatim by redo and `apply_external_diffs`.
+    ///
     /// See also [`Model::insert_rows`].
     pub fn insert_rows(&mut self, sheet: u32, row: i32, row_count: i32) -> Result<(), String> {
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
@@ -1095,6 +1100,7 @@ impl<'a> UserModel<'a> {
             row,
             count: row_count,
         });
+        diff_list.extend(self.inherit_inserted_rows_format(sheet, row, row_count)?);
         self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
         Ok(())
@@ -1110,6 +1116,10 @@ impl<'a> UserModel<'a> {
     /// History: pushes one `Diff::InsertColumn`
     /// per inserted column, all with the same `column` value, preventing index
     /// drift when the diffs are reapplied.
+    ///
+    /// Like Excel, the new columns take the formatting of the column to their
+    /// left (column style, width and cell styles, no values), recorded as
+    /// style diffs after the `InsertColumns` diff (see [`UserModel::insert_rows`]).
     ///
     /// See also [`Model::insert_columns`].
     pub fn insert_columns(
@@ -1127,6 +1137,7 @@ impl<'a> UserModel<'a> {
             column,
             count: column_count,
         });
+        diff_list.extend(self.inherit_inserted_columns_format(sheet, column, column_count)?);
         self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
         Ok(())
@@ -2447,6 +2458,172 @@ impl<'a> UserModel<'a> {
     }
 
     // **** Private methods ****** //
+
+    /// Gives the freshly inserted rows `row..row + row_count` the formatting
+    /// of the row above them, like Excel's default "Format Same As Above"
+    /// (`xlFormatFromLeftOrAbove`): the row style, the row height and the
+    /// style of every cell in that row. Values and formulas are not copied.
+    /// Rows inserted at row 1 have no row above and stay unformatted.
+    ///
+    /// The copy is applied right away and returned as plain style diffs that
+    /// go *after* the `InsertRows` diff. Redo and `apply_external_diffs`
+    /// replay them verbatim, so a model receiving the queue ends up identical
+    /// without re-deriving anything, and one undo removes rows and format.
+    fn inherit_inserted_rows_format(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        row_count: i32,
+    ) -> Result<DiffList, String> {
+        let mut diff_list = Vec::new();
+        if row <= 1 {
+            return Ok(diff_list);
+        }
+        let source = row - 1;
+        let worksheet = self.model.workbook.worksheet(sheet)?;
+        let source_row = worksheet.rows.iter().find(|r| r.r == source).cloned();
+        let source_cells: Vec<(i32, i32)> = worksheet
+            .sheet_data
+            .cells_in_row(source)
+            .into_iter()
+            .map(|(column, cell)| (column, cell.get_style()))
+            .collect();
+        let row_style = match &source_row {
+            Some(r) if r.custom_format => Some(self.model.workbook.styles.get_style(r.s)?),
+            _ => None,
+        };
+        let row_height = match &source_row {
+            Some(r) if r.custom_height => Some(r.height * ROW_HEIGHT_FACTOR),
+            _ => None,
+        };
+
+        for r in row..row + row_count {
+            if let Some(style) = &row_style {
+                let old_value = self.model.get_row_style(sheet, r)?;
+                self.model.set_row_style(sheet, r, style)?;
+                diff_list.push(Diff::SetRowStyle {
+                    sheet,
+                    row: r,
+                    old_value: Box::new(old_value),
+                    new_value: Box::new(style.clone()),
+                });
+            }
+            if let Some(height) = row_height {
+                let old_value = self.model.get_row_height(sheet, r)?;
+                self.model.set_row_height(sheet, r, height)?;
+                diff_list.push(Diff::SetRowHeight {
+                    sheet,
+                    row: r,
+                    new_value: height,
+                    old_value,
+                });
+            }
+            for (column, style_index) in &source_cells {
+                let style = self.model.workbook.styles.get_style(*style_index)?;
+                diff_list.extend(self.inherit_cell_style(sheet, r, *column, style)?);
+            }
+        }
+        Ok(diff_list)
+    }
+
+    /// Gives the freshly inserted columns `column..column + column_count` the
+    /// formatting of the column to their left, like Excel's default "Format
+    /// Same As Left" (`xlFormatFromLeftOrAbove`): the column style, the column
+    /// width and the style of every cell in that column. Values and formulas
+    /// are not copied. Columns inserted at column A stay unformatted.
+    ///
+    /// See [`UserModel::inherit_inserted_rows_format`] for how the diffs
+    /// keep undo, redo and external replay in step.
+    fn inherit_inserted_columns_format(
+        &mut self,
+        sheet: u32,
+        column: i32,
+        column_count: i32,
+    ) -> Result<DiffList, String> {
+        let mut diff_list = Vec::new();
+        if column <= 1 {
+            return Ok(diff_list);
+        }
+        let source = column - 1;
+        let column_style = self.model.get_column_style(sheet, source)?;
+        let worksheet = self.model.workbook.worksheet(sheet)?;
+        let custom_width = worksheet
+            .cols
+            .iter()
+            .find(|c| c.min <= source && source <= c.max)
+            .is_some_and(|c| c.custom_width);
+        let column_width = if custom_width {
+            Some(worksheet.get_actual_column_width(source)?)
+        } else {
+            None
+        };
+        let mut source_cells = Vec::new();
+        for r in worksheet.sheet_data.rows() {
+            if let Some(cell) = worksheet.cell(r, source) {
+                source_cells.push((r, cell.get_style()));
+            }
+        }
+
+        for c in column..column + column_count {
+            if let Some(style) = &column_style {
+                let old_value = self.model.get_column_style(sheet, c)?;
+                if old_value.as_ref() != Some(style) {
+                    self.model.set_column_style(sheet, c, style)?;
+                    diff_list.push(Diff::SetColumnStyle {
+                        sheet,
+                        column: c,
+                        old_value: Box::new(old_value),
+                        new_value: Box::new(style.clone()),
+                    });
+                }
+            }
+            if let Some(width) = column_width {
+                let old_value = self
+                    .model
+                    .workbook
+                    .worksheet(sheet)?
+                    .get_actual_column_width(c)?;
+                if old_value != width {
+                    self.model.set_column_width(sheet, c, width)?;
+                    diff_list.push(Diff::SetColumnWidth {
+                        sheet,
+                        column: c,
+                        new_value: width,
+                        old_value,
+                    });
+                }
+            }
+            for (r, style_index) in &source_cells {
+                let style = self.model.workbook.styles.get_style(*style_index)?;
+                diff_list.extend(self.inherit_cell_style(sheet, *r, c, style)?);
+            }
+        }
+        Ok(diff_list)
+    }
+
+    /// Sets `style` on the empty cell (`sheet`, `row`, `column`) of a freshly
+    /// inserted row or column unless the row or column style already gives it
+    /// that look, and returns the matching diff.
+    fn inherit_cell_style(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        style: Style,
+    ) -> Result<Option<Diff>, String> {
+        if self.model.get_style_for_cell(sheet, row, column)? == style {
+            return Ok(None);
+        }
+        let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
+        self.model.set_cell_style(sheet, row, column, &style)?;
+        Ok(Some(Diff::SetCellStyle {
+            sheet,
+            row,
+            column,
+            old_value: Box::new(old_value),
+            new_value: Box::new(style),
+        }))
+    }
 
     /// Returns a snapshot diff of the merged cells of the sheet when the
     /// current list differs from `old_merged_cells`, and nothing otherwise.

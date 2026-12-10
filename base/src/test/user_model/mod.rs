@@ -23,6 +23,7 @@ mod test_focus_on_open;
 mod test_general;
 mod test_grid_lines;
 mod test_hidden_columns;
+mod test_insert_inherit_format;
 mod test_keyboard_navigation;
 mod test_keyboard_to_edge;
 mod test_language_switch;
