@@ -52,6 +52,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--palette-grey-300);
+  background: var(--palette-grey-100);
   font-size: var(--typography-font-size);
   font-family: var(--typography-font-family);
   color: var(--palette-grey-600);

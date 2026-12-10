@@ -404,17 +404,16 @@ const EditNamedFunction = ({
           </div>
         ) : null}
       </div>
+      {usageCount !== null ? (
+        <div className="ic-named-functions-usage">
+          <Info />
+          {t("named_functions.used_in_cells", { count: usageCount })}
+        </div>
+      ) : null}
       <div className="ic-edit-range-footer">
-        {usageCount !== null ? (
-          <span className="ic-named-functions-usage">
-            <Info />
-            {t("named_functions.used_in_cells", { count: usageCount })}
-          </span>
-        ) : (
-          <Button variant="secondary" onClick={onCancel}>
-            {t("named_functions.cancel")}
-          </Button>
-        )}
+        <Button variant="secondary" onClick={onCancel}>
+          {t("named_functions.cancel")}
+        </Button>
         <Button startIcon={<Check />} disabled={!isValid} onClick={handleSave}>
           {t("named_functions.apply")}
         </Button>
