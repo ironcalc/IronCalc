@@ -2,10 +2,11 @@ use bitcode::{Decode, Encode};
 
 use crate::cf_types::{CfRule, Cfvo};
 use crate::constants::{LAST_COLUMN, LAST_ROW};
-use crate::cut_paste::cf_sqref_anchor;
 use crate::expressions::parser::displace::{displaced_node, Displacement};
 use crate::expressions::parser::static_analysis::{run_static_analysis_on_node, StaticResult};
-use crate::expressions::parser::stringify::{to_string_displaced, DisplaceData};
+use crate::expressions::parser::stringify::{
+    shrink_range, to_string_displaced, DisplaceData, ShrunkRange,
+};
 use crate::expressions::parser::Parser as ExprParser;
 use crate::expressions::types::CellReferenceRC;
 use crate::expressions::utils;
@@ -230,56 +231,217 @@ fn displace_cf_col(col: i32, data: &DisplaceData, sheet: u32) -> Option<i32> {
     }
 }
 
-/// Displaces a single A1-style sqref part (e.g. "A1" or "A1:B5").
-/// Returns the original string unchanged if any corner would become #REF!.
-fn displace_cf_sqref_part(part: &str, data: &DisplaceData, sheet: u32) -> String {
+/// A rectangle of cells: `(first row, first column, last row, last column)`.
+type CfRect = (i32, i32, i32, i32);
+
+/// Parses a single A1-style sqref part (e.g. "A1" or "A1:B5").
+fn parse_cf_rect(part: &str) -> Option<CfRect> {
     let upper = part.to_uppercase();
-    let segs: Vec<&str> = upper.splitn(2, ':').collect();
-    match segs.len() {
-        1 => {
-            if let Some(r) = utils::parse_reference_a1(segs[0]) {
-                if let (Some(nr), Some(nc)) = (
-                    displace_cf_row(r.row, data, sheet),
-                    displace_cf_col(r.column, data, sheet),
-                ) {
-                    if let Some(c) = utils::number_to_column(nc) {
-                        return format!("{c}{nr}");
-                    }
-                }
-            }
-            part.to_string()
+    let mut segs = upper.split(':');
+    let first = utils::parse_reference_a1(segs.next()?)?;
+    let second = match segs.next() {
+        Some(s) => utils::parse_reference_a1(s)?,
+        None => first.clone(),
+    };
+    if segs.next().is_some() {
+        return None;
+    }
+    Some((
+        first.row.min(second.row),
+        first.column.min(second.column),
+        first.row.max(second.row),
+        first.column.max(second.column),
+    ))
+}
+
+fn cf_rect_to_string(rect: CfRect) -> Option<String> {
+    let (r1, c1, r2, c2) = rect;
+    let first = format!("{}{r1}", utils::number_to_column(c1)?);
+    if (r1, c1) == (r2, c2) {
+        return Some(first);
+    }
+    Some(format!("{first}:{}{r2}", utils::number_to_column(c2)?))
+}
+
+/// The ranges `[lo, hi]` of rows (or columns) turns into when the row (or
+/// column) `moved` is moved by `delta`. Moving one out of the range splits it,
+/// so there can be more than one.
+fn move_cf_span(
+    lo: i32,
+    hi: i32,
+    moved: i32,
+    delta: i32,
+    to: impl Fn(i32) -> i32,
+) -> Vec<(i32, i32)> {
+    // Everything between two of these cuts is displaced by the same amount
+    let mut starts = vec![lo];
+    let mut cuts = vec![moved, moved + 1, moved + delta, moved + delta + 1];
+    cuts.sort_unstable();
+    cuts.dedup();
+    starts.extend(cuts.into_iter().filter(|&c| c > lo && c <= hi));
+    let mut pieces: Vec<(i32, i32)> = starts
+        .iter()
+        .enumerate()
+        .map(|(i, &start)| {
+            let end = starts.get(i + 1).map_or(hi, |next| next - 1);
+            (to(start), to(end))
+        })
+        .collect();
+    pieces.sort_unstable();
+    let mut spans: Vec<(i32, i32)> = Vec::new();
+    for (start, end) in pieces {
+        match spans.last_mut() {
+            Some(last) if start <= last.1 + 1 => last.1 = last.1.max(end),
+            _ => spans.push((start, end)),
         }
-        2 => {
-            if let (Some(r1), Some(r2)) = (
-                utils::parse_reference_a1(segs[0]),
-                utils::parse_reference_a1(segs[1]),
-            ) {
-                if let (Some(nr1), Some(nc1), Some(nr2), Some(nc2)) = (
-                    displace_cf_row(r1.row, data, sheet),
-                    displace_cf_col(r1.column, data, sheet),
-                    displace_cf_row(r2.row, data, sheet),
-                    displace_cf_col(r2.column, data, sheet),
-                ) {
-                    if let (Some(c1), Some(c2)) =
-                        (utils::number_to_column(nc1), utils::number_to_column(nc2))
-                    {
-                        return format!("{c1}{nr1}:{c2}{nr2}");
-                    }
-                }
-            }
-            part.to_string()
-        }
-        _ => part.to_string(),
+    }
+    spans
+}
+
+/// What is left of a rectangle after the displacement: shrunk when rows or
+/// columns of it are deleted, nothing when all of it is, split when a row or
+/// column is moved out of it.
+fn displace_cf_rect(rect: CfRect, data: &DisplaceData, sheet: u32) -> Vec<CfRect> {
+    let (r1, c1, r2, c2) = rect;
+    match shrink_range(sheet, (r1, c1), (r2, c2), false, false, data) {
+        ShrunkRange::Gone => return vec![],
+        ShrunkRange::At((r1, c1), (r2, c2)) => return vec![(r1, c1, r2, c2)],
+        ShrunkRange::Corners => {}
+    }
+    let row = |r: i32| displace_cf_row(r, data, sheet).unwrap_or(r);
+    let col = |c: i32| displace_cf_col(c, data, sheet).unwrap_or(c);
+    match data {
+        DisplaceData::RowMove {
+            sheet: s,
+            row: moved,
+            delta,
+        } if *s == sheet => move_cf_span(r1, r2, *moved, *delta, row)
+            .into_iter()
+            .map(|(a, b)| (a, c1, b, c2))
+            .collect(),
+        DisplaceData::ColumnMove {
+            sheet: s,
+            column: moved,
+            delta,
+        } if *s == sheet => move_cf_span(c1, c2, *moved, *delta, col)
+            .into_iter()
+            .map(|(a, b)| (r1, a, r2, b))
+            .collect(),
+        _ => vec![(row(r1), col(c1), row(r2), col(c2))],
     }
 }
 
-/// Displaces every part of a space-separated sqref string.
-fn displace_cf_sqref(sqref: &str, data: &DisplaceData, sheet: u32) -> String {
-    sqref
-        .split_whitespace()
-        .map(|p| displace_cf_sqref_part(p, data, sheet))
-        .collect::<Vec<_>>()
-        .join(" ")
+/// The row and column before the displacement of the cell that is now at
+/// `(row, column)`.
+fn cf_preimage(row: i32, column: i32, data: &DisplaceData, sheet: u32) -> (i32, i32) {
+    match data {
+        DisplaceData::Row {
+            sheet: s,
+            row: first,
+            delta,
+        } if *s == sheet && row >= *first => (row - *delta, column),
+        DisplaceData::Column {
+            sheet: s,
+            column: first,
+            delta,
+        } if *s == sheet && column >= *first => (row, column - *delta),
+        // Undoing a move is the move the other way
+        DisplaceData::RowMove {
+            sheet: s,
+            row: moved,
+            delta,
+        } => {
+            let back = DisplaceData::RowMove {
+                sheet: *s,
+                row: *moved + *delta,
+                delta: -*delta,
+            };
+            (displace_cf_row(row, &back, sheet).unwrap_or(row), column)
+        }
+        DisplaceData::ColumnMove {
+            sheet: s,
+            column: moved,
+            delta,
+        } => {
+            let back = DisplaceData::ColumnMove {
+                sheet: *s,
+                column: *moved + *delta,
+                delta: -*delta,
+            };
+            (row, displace_cf_col(column, &back, sheet).unwrap_or(column))
+        }
+        _ => (row, column),
+    }
+}
+
+/// The top-left corner of the bounding box of the rectangles, which is what a
+/// rule's relative references are relative to.
+fn cf_anchor(rects: &[CfRect]) -> Option<(i32, i32)> {
+    let row = rects.iter().map(|r| r.0).min()?;
+    let column = rects.iter().map(|r| r.1).min()?;
+    Some((row, column))
+}
+
+/// The two anchors that are needed to displace the formulas of a rule: where
+/// they are read from, and where they are written to. The second is the
+/// position, before the displacement, of the cell that is the anchor of the
+/// rule after it. Writing with it keeps relative references pointing at the
+/// same cells relative to the rule's first remaining cell.
+struct CfAnchors {
+    read: CellReferenceRC,
+    write: CellReferenceRC,
+}
+
+/// The sqref of a rule after the displacement (empty if none of its cells
+/// is left) and the two anchors of its formulas. `None` if it has no valid part.
+fn displace_cf_sqref(
+    sqref: &str,
+    data: &DisplaceData,
+    sheet: u32,
+    sheet_name: &str,
+) -> Option<(String, CfAnchors)> {
+    let mut parts = Vec::new();
+    let mut old_rects = Vec::new();
+    let mut new_rects = Vec::new();
+    for part in sqref.split_whitespace() {
+        let Some(rect) = parse_cf_rect(part) else {
+            parts.push(part.to_string());
+            continue;
+        };
+        old_rects.push(rect);
+        let displaced = displace_cf_rect(rect, data, sheet);
+        if displaced == [rect] {
+            parts.push(part.to_string());
+        } else {
+            parts.extend(displaced.iter().filter_map(|r| cf_rect_to_string(*r)));
+        }
+        new_rects.extend(displaced);
+    }
+    let (row, column) = cf_anchor(&old_rects)?;
+    let context = |row, column| CellReferenceRC {
+        sheet: sheet_name.to_string(),
+        row,
+        column,
+    };
+    let Some((new_row, new_column)) = cf_anchor(&new_rects) else {
+        // Every cell of the rule is deleted
+        let anchor = context(row, column);
+        return Some((
+            String::new(),
+            CfAnchors {
+                read: anchor.clone(),
+                write: anchor,
+            },
+        ));
+    };
+    let (write_row, write_column) = cf_preimage(new_row, new_column, data, sheet);
+    Some((
+        parts.join(" "),
+        CfAnchors {
+            read: context(row, column),
+            write: context(write_row, write_column),
+        },
+    ))
 }
 
 /// Displaces a single formula string (with or without leading `=`) using `to_string_displaced`.
@@ -288,16 +450,16 @@ fn displace_cf_sqref(sqref: &str, data: &DisplaceData, sheet: u32) -> String {
 fn displace_cf_formula_str(
     parser: &mut ExprParser<'_>,
     formula: &str,
-    context: &CellReferenceRC,
+    context: &CfAnchors,
     data: &DisplaceData,
 ) -> String {
     let trimmed = formula.trim();
     let has_eq = trimmed.starts_with('=');
     let body = if has_eq { &trimmed[1..] } else { trimmed };
-    let node = parser.parse(body, context);
+    let node = parser.parse(body, &context.read);
     let displaced = to_string_displaced(
         &node,
-        context,
+        &context.write,
         data,
         get_default_locale(),
         get_default_language(),
@@ -312,7 +474,7 @@ fn displace_cf_formula_str(
 fn displace_cfvo(
     parser: &mut ExprParser<'_>,
     cfvo: Cfvo,
-    context: &CellReferenceRC,
+    context: &CfAnchors,
     data: &DisplaceData,
 ) -> Cfvo {
     if let Cfvo::Formula(f) = cfvo {
@@ -326,7 +488,7 @@ fn displace_cfvo(
 fn displace_cf_rule_formulas(
     parser: &mut ExprParser<'_>,
     rule: CfRule,
-    context: &CellReferenceRC,
+    context: &CfAnchors,
     data: &DisplaceData,
 ) -> CfRule {
     match rule {
@@ -531,22 +693,23 @@ impl<'a> Model<'a> {
         Ok(())
     }
 
-    /// Updates the `range` field and formula fields of every CF rule on `sheet` according to `displace_data`.
+    /// Updates the `range` field and formula fields of every CF rule on `sheet`
+    /// according to `displace_data`. A rule is shrunk, split or moved with its
+    /// cells and removed when none of them is left.
     fn displace_cf_ranges(&mut self, sheet: u32, displace_data: &DisplaceData) {
         let Some(worksheet) = self.workbook.worksheets.get(sheet as usize) else {
             return;
         };
 
-        // Phase 1: collect (index, new_range, old_rule, anchor) without holding a borrow on self.
+        // Phase 1: collect (index, new_range, old_rule, anchors) without holding a borrow on self.
         let sheet_name = worksheet.get_name();
-        let mut phase1: Vec<(usize, String, CfRule, i32, i32)> =
+        let mut phase1: Vec<(usize, String, CfRule, CfAnchors)> =
             Vec::with_capacity(worksheet.conditional_formatting.len());
         for (idx, cf) in worksheet.conditional_formatting.iter().enumerate() {
-            let old_range = cf.range.clone();
-            let new_range = displace_cf_sqref(&old_range, displace_data, sheet);
-            let rule = cf.cf_rule.clone();
-            if let Some((anchor_row, anchor_col)) = cf_sqref_anchor(&old_range) {
-                phase1.push((idx, new_range, rule, anchor_row, anchor_col));
+            if let Some((new_range, anchors)) =
+                displace_cf_sqref(&cf.range, displace_data, sheet, &sheet_name)
+            {
+                phase1.push((idx, new_range, cf.cf_rule.clone(), anchors));
             }
         }
 
@@ -557,16 +720,21 @@ impl<'a> Model<'a> {
         let language = self.language;
         self.parser.set_locale(get_default_locale());
         self.parser.set_language(get_default_language());
-        for (idx, new_range, rule, anchor_row, anchor_col) in phase1 {
-            let context = CellReferenceRC {
-                sheet: sheet_name.clone(),
-                row: anchor_row,
-                column: anchor_col,
-            };
+        let mut removed = Vec::new();
+        for (idx, new_range, rule, anchors) in phase1 {
+            if new_range.is_empty() {
+                removed.push(idx);
+                continue;
+            }
             let new_rule =
-                displace_cf_rule_formulas(&mut self.parser, rule, &context, displace_data);
+                displace_cf_rule_formulas(&mut self.parser, rule, &anchors, displace_data);
             self.workbook.worksheets[sheet as usize].conditional_formatting[idx].range = new_range;
             self.workbook.worksheets[sheet as usize].conditional_formatting[idx].cf_rule = new_rule;
+        }
+        for idx in removed.into_iter().rev() {
+            self.workbook.worksheets[sheet as usize]
+                .conditional_formatting
+                .remove(idx);
         }
         self.parser.set_locale(locale);
         self.parser.set_language(language);
