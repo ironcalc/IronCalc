@@ -6,7 +6,9 @@
 use std::fs;
 use std::io::{Read, Write};
 
-use ironcalc::{compare::test_file, export::save_to_xlsx, import::load_from_xlsx};
+use ironcalc::compare::test_file;
+use ironcalc::export::save_to_xlsx;
+use ironcalc::import::{load_from_xlsx, load_from_xlsx_bytes, load_from_xlsx_bytes_cached};
 use ironcalc_base::Model;
 
 /// Saves Sheet1!B1 `=A1+1` (A1 is 1) never evaluated: the file caches no value
@@ -42,9 +44,17 @@ fn save_unevaluated(file_name: &str, calc_pr: &str) {
     writer.finish().unwrap();
 }
 
-fn b1(file_name: &str) -> String {
-    let model = load_from_xlsx(file_name, "en", "UTC", "en").unwrap();
-    model.get_formatted_cell_value(0, 1, 2).unwrap()
+/// Sheet1!B1 as `load_from_xlsx`, `load_from_xlsx_bytes` and
+/// `load_from_xlsx_bytes_cached` read it
+fn b1(file_name: &str) -> [String; 3] {
+    let b1 = |model: Model| model.get_formatted_cell_value(0, 1, 2).unwrap();
+    let bytes = fs::read(file_name).unwrap();
+    let cached = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
+    [
+        b1(load_from_xlsx(file_name, "en", "UTC", "en").unwrap()),
+        b1(load_from_xlsx_bytes(&bytes, "model", "en", "UTC", "en").unwrap()),
+        b1(Model::from_workbook(cached, "en").unwrap()),
+    ]
 }
 
 #[test]
@@ -61,7 +71,8 @@ fn full_calc_on_load() {
         save_unevaluated(file_name, calc_pr);
         let b1 = b1(file_name);
         fs::remove_file(file_name).unwrap();
-        assert_eq!(b1, value, "{calc_pr}");
+        // the cached loader never recalculates
+        assert_eq!(b1, [value, value, "#ERROR!"], "{calc_pr}");
     }
 }
 

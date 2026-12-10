@@ -173,11 +173,10 @@ impl Model {
         timezone: &str,
         language_id: &str,
     ) -> Result<Model, JsError> {
-        let workbook = ironcalc::import::load_from_xlsx_bytes(bytes, name, locale, timezone)
-            .map_err(|e| to_js_error(e.to_string()))?;
         let language_id = leak_str(language_id);
         let calc_model =
-            ironcalc_base::Model::from_workbook(workbook, language_id).map_err(to_js_error)?;
+            ironcalc::import::load_from_xlsx_bytes(bytes, name, locale, timezone, language_id)
+                .map_err(|e| to_js_error(e.to_string()))?;
         Ok(Model {
             model: BaseModel::from_model(calc_model),
         })

@@ -2,7 +2,7 @@
 #![allow(clippy::panic)]
 
 use ironcalc::export::save_to_xlsx;
-use ironcalc::import::{load_from_xlsx, load_from_xlsx_bytes};
+use ironcalc::import::{load_from_xlsx, load_from_xlsx_bytes, load_from_xlsx_bytes_cached};
 use ironcalc_base::types::{Color, HorizontalAlignment, Link, MergedCell, VerticalAlignment};
 use ironcalc_base::{Model, UserModel, ROW_HEIGHT_FACTOR};
 use std::fs;
@@ -44,8 +44,8 @@ fn test_load_from_xlsx_bytes() {
     let mut file = fs::File::open(file_path).unwrap();
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).unwrap();
-    let workbook = load_from_xlsx_bytes(&bytes, "home", "en", "UTC").unwrap();
-    assert_eq!(workbook.worksheets.len(), 10);
+    let model = load_from_xlsx_bytes(&bytes, "home", "en", "UTC", "en").unwrap();
+    assert_eq!(model.workbook.worksheets.len(), 10);
 }
 
 #[test]
@@ -533,7 +533,7 @@ fn test_dynamic_arrays() {
     save_to_xlsx(&model, temp_file_name).unwrap();
     // The values in the file, not recalculated (it sets `fullCalcOnLoad`)
     let bytes = fs::read(temp_file_name).unwrap();
-    let workbook2 = load_from_xlsx_bytes(&bytes, "dynamic_arrays", "en", "UTC").unwrap();
+    let workbook2 = load_from_xlsx_bytes_cached(&bytes, "dynamic_arrays", "en", "UTC").unwrap();
     fs::remove_file(temp_file_name).unwrap();
     assert_eq_ignoring_metadata_and_name(model.workbook, workbook2);
 }

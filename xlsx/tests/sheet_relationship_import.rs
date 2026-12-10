@@ -9,7 +9,7 @@
 use std::io::Write;
 
 use ironcalc::error::XlsxError;
-use ironcalc::import::load_from_xlsx_bytes;
+use ironcalc::import::load_from_xlsx_bytes_cached;
 
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -97,14 +97,14 @@ fn xlsx(summary_rid: &str) -> Vec<u8> {
 #[test]
 fn sheet_with_valid_relationship_loads() {
     // The same workbook with both sheets pointing at the one worksheet part.
-    let workbook = load_from_xlsx_bytes(&xlsx("rId1"), "rels", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&xlsx("rId1"), "rels", "en", "UTC").unwrap();
     assert_eq!(workbook.worksheets.len(), 2);
 }
 
 #[test]
 fn sheet_with_empty_or_unknown_relationship_is_an_error() {
     for rid in ["", "rId99"] {
-        match load_from_xlsx_bytes(&xlsx(rid), "rels", "en", "UTC") {
+        match load_from_xlsx_bytes_cached(&xlsx(rid), "rels", "en", "UTC") {
             Err(XlsxError::Xml(message)) => {
                 assert!(message.contains("Summary"), "r:id=\"{rid}\": {message}");
             }

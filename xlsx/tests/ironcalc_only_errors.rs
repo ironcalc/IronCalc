@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Read};
 
-use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx_bytes};
+use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx_bytes_cached};
 use ironcalc_base::Model;
 
 // Excel offers to repair a file with a cached #CIRC!, #ERROR! or #N/IMPL (issue #1631)
@@ -33,7 +33,7 @@ fn ironcalc_only_errors_have_no_cached_value() {
     assert!(sheet.contains(r#"<c r="A4" t="e"><f>1/0</f><v>#DIV/0!</v></c>"#));
 
     // IronCalc reads them back and calculates them again
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     let mut model = Model::from_workbook(workbook, "en").unwrap();
     model.evaluate();
     let expected = ["#CIRC!", "#ERROR!", "#N/IMPL!", "#DIV/0!"];
@@ -65,7 +65,7 @@ fn spilled_ironcalc_only_errors_have_no_cached_value() {
     assert!(sheet.contains(r#"<c r="C2"></c>"#));
     assert!(sheet.contains(r#"<c r="C3"></c>"#));
 
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     let mut model = Model::from_workbook(workbook, "en").unwrap();
     model.evaluate();
     let expected = ["1", "#N/IMPL!", "#ERROR!"];
@@ -150,7 +150,7 @@ fn error_values_are_xlsx_errors() {
     assert_eq!(error_values(&sheet).len(), cases.len());
     assert!(has_rich_data(&parts));
 
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     let mut model = Model::from_workbook(workbook, "en").unwrap();
     for (row, (_, _, read)) in (1..).zip(cases) {
         assert_eq!(model.get_formatted_cell_value(0, row, 1).unwrap(), read);
@@ -216,7 +216,7 @@ fn spill_and_calc_are_cached_as_value() {
     }
 
     // IronCalc reads the actual errors back, also before calculating them again
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     let mut model = Model::from_workbook(workbook, "en").unwrap();
     for (row, column, value) in expected {
         assert_eq!(

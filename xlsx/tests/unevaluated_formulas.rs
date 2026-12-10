@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Read};
 
-use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx_bytes};
+use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx_bytes_cached};
 use ironcalc_base::Model;
 
 // A formula that was never evaluated (typed while evaluation was paused) has no
@@ -32,7 +32,7 @@ fn unevaluated_formulas_are_written_without_a_cached_value() {
     );
 
     // IronCalc calculates them when it reads the file again
-    let workbook = load_from_xlsx_bytes(&bytes, "model", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "model", "en", "UTC").unwrap();
     let mut model = Model::from_workbook(workbook, "en").unwrap();
     model.evaluate();
     assert_eq!(model.get_formatted_cell_value(0, 1, 1).unwrap(), "2");

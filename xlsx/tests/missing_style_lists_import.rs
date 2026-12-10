@@ -3,7 +3,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use ironcalc::import::load_from_xlsx_bytes;
+use ironcalc::import::load_from_xlsx_bytes_cached;
 use ironcalc_base::Model;
 
 // Every list of a stylesheet (`fonts`, `fills`, `borders`, `cellStyleXfs`,
@@ -53,7 +53,7 @@ fn example_without(lists: &[&str]) -> Vec<u8> {
 }
 
 fn load(bytes: &[u8]) -> Model<'static> {
-    let workbook = load_from_xlsx_bytes(bytes, "example", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(bytes, "example", "en", "UTC").unwrap();
     Model::from_workbook(workbook, "en").unwrap()
 }
 
