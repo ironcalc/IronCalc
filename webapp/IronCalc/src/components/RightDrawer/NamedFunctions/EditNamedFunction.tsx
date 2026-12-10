@@ -6,7 +6,7 @@ import type {
   NamedFunctionParameterInput,
 } from "@ironcalc/wasm";
 import { Check, EyeOff, Info, Minus, Plus, SquareFunction } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../Button/Button";
 import { IconButton } from "../../Button/IconButton";
@@ -34,6 +34,7 @@ interface ParameterRow {
 }
 
 interface EditNamedFunctionProps {
+  kindToggle: ReactNode;
   model: Model;
   /** The function being edited, null when creating a new one */
   editing: NamedFunction | null;
@@ -57,6 +58,7 @@ const EditNamedFunction = ({
   editing,
   initial,
   showAdvanced,
+  kindToggle,
   onSave,
   onCancel,
 }: EditNamedFunctionProps) => {
@@ -207,6 +209,7 @@ const EditNamedFunction = ({
             {name || t("named_functions.new_named_function")}
           </span>
         </div>
+        {kindToggle}
         <div className="ic-edit-range-styled-box">
           <Input
             id={nameId}

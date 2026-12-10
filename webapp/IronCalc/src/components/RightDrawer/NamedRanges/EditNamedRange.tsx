@@ -1,6 +1,6 @@
 import type { DefinedName, Model } from "@ironcalc/wasm";
 import { Check, EyeOff, SquareMousePointer, Tag } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../Button/Button";
 import { IconButton } from "../../Button/IconButton";
@@ -21,6 +21,7 @@ export interface SaveError {
 export const MAX_COMMENT_LENGTH = 255;
 
 interface EditNamedRangeProps {
+  kindToggle: ReactNode;
   name: string;
   scope: string;
   formula: string;
@@ -63,6 +64,7 @@ const EditNamedRange = ({
   comment: initialComment,
   hidden: initialHidden,
   showAdvanced,
+  kindToggle,
   onSave,
   onCancel,
   editingDefinedName,
@@ -178,6 +180,7 @@ const EditNamedRange = ({
             {name || t("name_manager_dialog.new_named_range")}
           </span>
         </div>
+        {kindToggle}
         <div className="ic-edit-range-styled-box">
           <Input
             id={nameId}
