@@ -13,6 +13,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  height: 17px;
 }
 
 .ic-named-functions-arguments-columns,
@@ -20,28 +21,46 @@
   display: grid;
   /* minmax(0, ...): a plain 1fr track never shrinks below the intrinsic
      width of its input, which overflows the drawer */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px 32px;
   align-items: start;
   gap: 6px;
 }
 
-.ic-named-functions-argument-row .ic-input,
+/* Lets error messages span the whole row */
+.ic-named-functions-argument-row > .ic-input {
+  display: contents;
+}
+
+.ic-named-functions-argument-row .ic-input-control,
 .ic-named-functions-argument-row input {
   min-width: 0;
 }
 
-/* The checkbox sits in the middle of its column, level with the inputs */
-.ic-named-functions-argument-optional {
-  display: flex;
-  align-items: center;
+.ic-named-functions-argument-row .ic-input > :not(.ic-input-control) {
+  grid-column: 1 / -1;
+  order: 1;
+}
+
+.ic-checkbox.ic-named-functions-argument-optional {
   justify-content: center;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+.ic-checkbox.ic-named-functions-argument-optional:not(.disabled):hover {
+  background-color: var(--palette-grey-100);
+}
+
+.ic-named-functions-arguments-columns > span:last-child {
+  grid-column: 2 / -1;
 }
 
 .ic-named-functions-arguments-columns > span {
   font-size: var(--typography-font-size);
   font-family: var(--typography-font-family);
-  color: var(--palette-grey-600);
+  font-weight: 500;
+  color: var(--palette-common-black);
 }
 
 .ic-named-functions-formula-section {
