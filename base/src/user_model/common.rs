@@ -26,6 +26,7 @@ use crate::user_model::history::{
 };
 
 use super::border_utils::is_max_border;
+use super::integrity::check_workbook_indices;
 use super::ui::WorkbookView;
 
 #[derive(Serialize, Deserialize)]
@@ -419,20 +420,46 @@ impl<'a> UserModel<'a> {
     ///
     /// This is used together with [flush_send_queue](UserModel::flush_send_queue) to keep two remote models in sync
     ///
+    /// The diffs are applied all or nothing: if one of them fails, or if the result
+    /// refers to styles, shared strings or formulas the model does not have (the
+    /// diffs were produced by a model with different tables), the model is restored
+    /// to the state it had before the call and an error is returned.
+    ///
     /// See also:
     /// * [UserModel::flush_send_queue]
     pub fn apply_external_diffs(&mut self, diff_list_str: &[u8]) -> Result<(), String> {
-        if let Ok(queue_diffs_list) = bitcode::decode::<Vec<QueueDiffs>>(diff_list_str) {
-            for queue_diff in queue_diffs_list {
-                if matches!(queue_diff.r#type, DiffType::Redo) {
-                    self.apply_diff_list(&queue_diff.list)?;
-                } else {
-                    self.apply_undo_diff_list(&queue_diff.list)?;
-                }
-            }
-        } else {
+        let Ok(queue_diffs_list) = bitcode::decode::<Vec<QueueDiffs>>(diff_list_str) else {
             return Err("Error parsing diff list".to_string());
+        };
+        let workbook = self.model.workbook.clone();
+        let view = self.view.clone();
+        let language = self.model.language;
+        let was_paused = self.pause_evaluation;
+        // Evaluating a model with dangling indices could panic, so evaluate only
+        // after the result has been checked.
+        self.pause_evaluation = true;
+        let mut result = Ok(());
+        for queue_diff in queue_diffs_list {
+            result = if matches!(queue_diff.r#type, DiffType::Redo) {
+                self.apply_diff_list(&queue_diff.list)
+            } else {
+                self.apply_undo_diff_list(&queue_diff.list)
+            };
+            if result.is_err() {
+                break;
+            }
         }
+        if result.is_ok() {
+            result = check_workbook_indices(&self.model.workbook);
+        }
+        self.pause_evaluation = was_paused;
+        if let Err(message) = result {
+            self.model = Model::from_workbook(workbook, &language.code)?;
+            self.view = view;
+            self.evaluate_if_not_paused();
+            return Err(message);
+        }
+        self.evaluate_if_not_paused();
         Ok(())
     }
 
