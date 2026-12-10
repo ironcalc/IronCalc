@@ -603,6 +603,10 @@ impl<'a> UserModel<'a> {
                 Some(ArrayNode::Empty) => FormulaValue::Number(0.0),
                 None => FormulaValue::new_error(Error::CALC, String::new(), String::new()),
             },
+            // evaluate_node_in_context makes a union #VALUE!, as a cell shows it
+            CalcResult::Union(_) => {
+                FormulaValue::new_error(Error::VALUE, String::new(), String::new())
+            }
             CalcResult::Range { .. } | CalcResult::Lambda(_) => {
                 FormulaValue::new_error(Error::CALC, String::new(), String::new())
             }
