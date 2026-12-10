@@ -287,7 +287,7 @@
     "add_new_function": "Neue Funktion hinzufügen",
     "apply": "Änderungen übernehmen",
     "argument_description": "Beschreibung (optional)",
-    "argument_description_placeholder": "Was ist dieses Argument?",
+    "argument_description_placeholder": "z. B. Gesamtumsatz",
     "argument_name": "Name",
     "argument_name_placeholder": "z. B. umsatz",
     "argument_optional": "Optional",
@@ -419,6 +419,7 @@
   "sheet_delete": {
     "cancel": "Abbrechen",
     "confirm": "Ja, Tabellenblatt löschen",
+    "local_functions": "Seine lokalen Funktionen werden ebenfalls gelöscht: {{names}}.",
     "message": "Das Tabellenblatt '{{sheetName}}' wird gelöscht.",
     "title": "Bist du sicher?"
   },

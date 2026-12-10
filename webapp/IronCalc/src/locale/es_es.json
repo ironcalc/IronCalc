@@ -287,7 +287,7 @@
     "add_new_function": "Añadir una nueva función",
     "apply": "Aplicar cambios",
     "argument_description": "Descripción (opcional)",
-    "argument_description_placeholder": "¿Qué es este argumento?",
+    "argument_description_placeholder": "p. ej. ventas totales",
     "argument_name": "Nombre",
     "argument_name_placeholder": "p. ej. ingresos",
     "argument_optional": "Opcional",
@@ -419,6 +419,7 @@
   "sheet_delete": {
     "cancel": "Cancelar",
     "confirm": "Sí, eliminar hoja",
+    "local_functions": "También se eliminarán sus funciones locales: {{names}}.",
     "message": "La hoja '{{sheetName}}' será eliminada.",
     "title": "¿Estás seguro?"
   },

@@ -3,6 +3,13 @@
   cursor: default;
 }
 
+.ic-named-functions-argument-badge {
+  padding: 1px 4px 2px 4px;
+  border-radius: 4px;
+  background-color: var(--palette-grey-100);
+  color: var(--palette-common-black);
+}
+
 /* Arguments */
 .ic-named-functions-arguments {
   border-top: 1px solid var(--palette-grey-200);

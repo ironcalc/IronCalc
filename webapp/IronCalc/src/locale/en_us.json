@@ -287,7 +287,7 @@
     "add_new_function": "Add a new function",
     "apply": "Apply changes",
     "argument_description": "Description (optional)",
-    "argument_description_placeholder": "What is this argument?",
+    "argument_description_placeholder": "e.g. total sales",
     "argument_name": "Name",
     "argument_name_placeholder": "e.g. revenue",
     "argument_optional": "Optional",
@@ -419,6 +419,7 @@
   "sheet_delete": {
     "cancel": "Cancel",
     "confirm": "Yes, delete sheet",
+    "local_functions": "Its local functions will also be deleted: {{names}}.",
     "message": "The sheet '{{sheetName}}' will be deleted.",
     "title": "Are you sure?"
   },

@@ -287,7 +287,7 @@
     "add_new_function": "Aggiungi una nuova funzione",
     "apply": "Applica modifiche",
     "argument_description": "Descrizione (facoltativa)",
-    "argument_description_placeholder": "Che cos'è questo argomento?",
+    "argument_description_placeholder": "es. vendite totali",
     "argument_name": "Nome",
     "argument_name_placeholder": "es. ricavi",
     "argument_optional": "Facoltativo",
@@ -419,6 +419,7 @@
   "sheet_delete": {
     "cancel": "Annulla",
     "confirm": "Sì, elimina foglio",
+    "local_functions": "Verranno eliminate anche le sue funzioni locali: {{names}}.",
     "message": "Il foglio '{{sheetName}}' verrà eliminato.",
     "title": "Sei sicuro?"
   },

@@ -61,11 +61,6 @@
   color: var(--palette-grey-700);
 }
 
-.ic-fh-tag-function {
-  background: color-mix(in srgb, var(--palette-primary-main) 15%, transparent);
-  color: var(--palette-common-black);
-}
-
 .ic-fh-name {
   min-width: 0;
   overflow-wrap: anywhere;
