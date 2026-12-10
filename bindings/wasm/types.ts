@@ -739,3 +739,18 @@ export interface IronCalcTheme {
   /** Followed-hyperlink color. */
   fol_hlink: string;
 }
+
+/** What one diff of an external diff list changes (Model.describeExternalDiffs). */
+export interface DiffSummary {
+  /** The diff's kind, such as `SetCellValue` or `InsertRows`. */
+  kind: string;
+  /** True when the diff is applied backwards (an undo). */
+  undo: boolean;
+  sheet?: number;
+  row?: number;
+  column?: number;
+  /** Columns covered from `column`. */
+  width?: number;
+  /** Rows covered from `row`. */
+  height?: number;
+}

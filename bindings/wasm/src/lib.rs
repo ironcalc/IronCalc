@@ -225,6 +225,17 @@ impl Model {
         self.model.apply_external_diffs(diffs).map_err(to_js_error)
     }
 
+    /// What an external diff list changes, without applying it: per diff its
+    /// kind, whether it is an undo, and the sheet, cells or range it touches.
+    #[wasm_bindgen(
+        js_name = "describeExternalDiffs",
+        unchecked_return_type = "DiffSummary[]"
+    )]
+    pub fn describe_external_diffs(diffs: &[u8]) -> Result<JsValue, JsError> {
+        let summaries = ironcalc_base::describe_external_diffs(diffs).map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&summaries).map_err(|e| to_js_error(e.to_string()))
+    }
+
     #[wasm_bindgen(js_name = "getCellContent")]
     pub fn get_cell_content(&self, sheet: u32, row: i32, column: i32) -> Result<String, JsError> {
         self.model
