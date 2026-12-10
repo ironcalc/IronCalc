@@ -86,3 +86,25 @@ fn evaluate_formula_never_changes_the_workbook() {
     );
     assert_eq!(model.to_bytes(), before);
 }
+
+#[test]
+fn evaluate_formula_gives_a_union_the_value_a_cell_shows() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "1").unwrap();
+    model.set_user_input(0, 1, 2, "2").unwrap();
+    model.set_user_input(0, 3, 3, "=(A1,B1)").unwrap();
+    let value = model.evaluate_formula(0, 3, 4, "=(A1,B1)").unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 3, 3).unwrap(), "#VALUE!");
+    assert!(matches!(
+        value,
+        FormulaValue::Error {
+            ei: Error::VALUE,
+            ..
+        }
+    ));
+    // A function that takes references reads the union
+    assert_eq!(
+        model.evaluate_formula(0, 3, 4, "=SUM((A1,B1))").unwrap(),
+        FormulaValue::Number(3.0)
+    );
+}
