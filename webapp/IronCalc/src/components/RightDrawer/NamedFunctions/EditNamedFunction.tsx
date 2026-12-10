@@ -20,6 +20,7 @@ import { firstFreeName } from "./firstFreeName";
 // Excel allows at most 255 characters in a defined name comment; the engine
 // applies the same limit to descriptions
 export const MAX_DESCRIPTION_LENGTH = 255;
+const MAX_NAME_LENGTH = 255;
 
 const DEFAULT_NAME = "NEW_FUNCTION";
 
@@ -218,6 +219,7 @@ const EditNamedFunction = ({
             label={t("named_functions.function_name")}
             placeholder={t("named_functions.enter_function_name")}
             value={name}
+            maxLength={MAX_NAME_LENGTH}
             error={!!check.name}
             helperText={check.name ?? undefined}
             // Names are upper-cased as typed, but for the `_xludf.` prefix of

@@ -57,8 +57,8 @@ function KindTag({ kind }: { kind: CompletionItemKind }) {
     return null;
   }
   return (
-    <span className={`ic-fh-tag ic-fh-tag-${kind}`}>
-      {kind === "function" ? "Function" : "Name"}
+    <span className="ic-fh-tag">
+      {kind === "function" ? "Custom function" : "Name"}
     </span>
   );
 }

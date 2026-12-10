@@ -287,7 +287,7 @@
     "add_new_function": "Ajouter une nouvelle fonction",
     "apply": "Appliquer les modifications",
     "argument_description": "Description (facultatif)",
-    "argument_description_placeholder": "Qu'est-ce que cet argument ?",
+    "argument_description_placeholder": "p. ex. ventes totales",
     "argument_name": "Nom",
     "argument_name_placeholder": "p. ex. revenu",
     "argument_optional": "Facultatif",
@@ -419,6 +419,7 @@
   "sheet_delete": {
     "cancel": "Annuler",
     "confirm": "Oui, supprimer la feuille",
+    "local_functions": "Ses fonctions locales seront aussi supprimées : {{names}}.",
     "message": "La feuille « {{sheetName}} » sera supprimée.",
     "title": "Êtes-vous sûr ?"
   },

@@ -6,6 +6,7 @@ interface SheetDeleteModalProps {
   onClose: () => void;
   onDelete: () => void;
   sheetName: string;
+  localFunctions: string[];
 }
 
 function SheetDeleteModal({
@@ -13,8 +14,14 @@ function SheetDeleteModal({
   onClose,
   onDelete,
   sheetName,
+  localFunctions,
 }: SheetDeleteModalProps) {
   const { t } = useTranslation();
+  let message = t("sheet_delete.message", { sheetName });
+  if (localFunctions.length > 0) {
+    const names = localFunctions.join(", ");
+    message += ` ${t("sheet_delete.local_functions", { names })}`;
+  }
 
   return (
     <Confirm
@@ -22,7 +29,7 @@ function SheetDeleteModal({
       onClose={onClose}
       onConfirm={onDelete}
       title={t("sheet_delete.title")}
-      message={t("sheet_delete.message", { sheetName })}
+      message={message}
       confirmLabel={t("sheet_delete.confirm")}
       cancelLabel={t("sheet_delete.cancel")}
       variant="destructive"

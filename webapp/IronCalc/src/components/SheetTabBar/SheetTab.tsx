@@ -286,6 +286,15 @@ function SheetTab(props: SheetTabProps) {
           setDeleteDialogOpen(false);
         }}
         sheetName={name}
+        // The menu selects its sheet, so the one to delete is the selected one
+        localFunctions={
+          deleteDialogOpen
+            ? model
+                .getNamedFunctionList()
+                .filter((f) => f.scope === model.getSelectedSheet())
+                .map((f) => f.name)
+            : []
+        }
       />
     </>
   );
