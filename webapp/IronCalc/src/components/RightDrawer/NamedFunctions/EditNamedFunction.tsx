@@ -29,6 +29,8 @@ interface ParameterRow {
   description: string;
   /** Whether the user marked this argument as optional */
   optional: boolean;
+  /** Hides the empty name error until blur */
+  isNew?: boolean;
 }
 
 interface EditNamedFunctionProps {
@@ -154,7 +156,13 @@ const EditNamedFunction = ({
   const addParameter = () => {
     setParameters([
       ...parameters,
-      { key: nextKey, name: "", description: "", optional: false },
+      {
+        key: nextKey,
+        name: "",
+        description: "",
+        optional: false,
+        isNew: true,
+      },
     ]);
     setNextKey(nextKey + 1);
   };
@@ -293,6 +301,7 @@ const EditNamedFunction = ({
             <Tooltip title={t("named_functions.add_argument")}>
               <IconButton
                 icon={<Plus />}
+                size="md"
                 onClick={addParameter}
                 aria-label={t("named_functions.add_argument")}
               />
@@ -302,20 +311,14 @@ const EditNamedFunction = ({
             <div className="ic-named-functions-arguments-columns">
               <span>{t("named_functions.argument_name")}</span>
               <span>{t("named_functions.argument_description")}</span>
-              <span>{t("named_functions.argument_optional")}</span>
             </div>
           ) : null}
           {parameters.map((parameter, index) => {
-            const error = check.parameters[index] ?? null;
+            const error =
+              parameter.isNew && !parameter.name
+                ? null
+                : (check.parameters[index] ?? null);
             const forcedOptional = isForcedOptional(index);
-            const optionalCheckbox = (
-              <Checkbox
-                checked={parameter.optional || forcedOptional}
-                disabled={forcedOptional}
-                aria-label={t("named_functions.argument_optional")}
-                onChange={(optional) => updateParameter(index, { optional })}
-              />
-            );
             return (
               <div
                 key={parameter.key}
@@ -323,7 +326,8 @@ const EditNamedFunction = ({
               >
                 <Input
                   type="text"
-                  size="sm"
+                  autoFocus={parameter.isNew}
+                  onBlur={() => updateParameter(index, { isNew: false })}
                   aria-label={t("named_functions.argument_name")}
                   placeholder={t("named_functions.argument_name_placeholder")}
                   value={parameter.name}
@@ -336,7 +340,6 @@ const EditNamedFunction = ({
                 />
                 <Input
                   type="text"
-                  size="sm"
                   aria-label={t("named_functions.argument_description")}
                   placeholder={t(
                     "named_functions.argument_description_placeholder",
@@ -348,20 +351,27 @@ const EditNamedFunction = ({
                   }
                   onKeyDown={handleKeyDown}
                 />
-                <div className="ic-named-functions-argument-optional">
-                  {forcedOptional ? (
-                    <Tooltip
-                      title={t("named_functions.argument_optional_forced")}
-                    >
-                      {optionalCheckbox}
-                    </Tooltip>
-                  ) : (
-                    optionalCheckbox
-                  )}
-                </div>
+                <Tooltip
+                  title={
+                    forcedOptional
+                      ? t("named_functions.argument_optional_forced")
+                      : t("named_functions.argument_optional")
+                  }
+                >
+                  <Checkbox
+                    className="ic-named-functions-argument-optional"
+                    checked={parameter.optional || forcedOptional}
+                    disabled={forcedOptional}
+                    onChange={(optional) =>
+                      updateParameter(index, { optional })
+                    }
+                    aria-label={t("named_functions.argument_optional")}
+                  />
+                </Tooltip>
                 <Tooltip title={t("named_functions.remove_argument")}>
                   <IconButton
                     icon={<Minus />}
+                    size="md"
                     onClick={() => removeParameter(index)}
                     aria-label={t("named_functions.remove_argument")}
                   />
