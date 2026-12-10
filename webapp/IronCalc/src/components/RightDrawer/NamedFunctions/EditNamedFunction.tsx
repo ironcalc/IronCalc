@@ -185,9 +185,9 @@ const EditNamedFunction = ({
   const formulaErrors = [...check.formula, ...(saveError ? [saveError] : [])];
   const formulaHelper =
     formulaErrors.length > 0
-      ? formulaErrors.join(" ")
+      ? formulaErrors.join("\n")
       : check.warnings.length > 0
-        ? check.warnings.join(" ")
+        ? check.warnings.join("\n")
         : undefined;
   const isSelected = (value: string) => scopeName === value;
 
