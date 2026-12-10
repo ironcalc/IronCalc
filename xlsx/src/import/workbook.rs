@@ -24,6 +24,10 @@ pub(super) fn load_workbook<R: Read + std::io::Seek>(
         .find(|n| n.has_tag_name("workbookPr"))
         .map(|n| matches!(n.attribute("date1904"), Some("1") | Some("true")))
         .unwrap_or(false);
+    let full_calc_on_load = doc
+        .descendants()
+        .find(|n| n.has_tag_name("calcPr"))
+        .is_some_and(|n| matches!(n.attribute("fullCalcOnLoad"), Some("1") | Some("true")));
     // Get the sheets
     let sheet_nodes: Vec<&XmlNode> = doc
         .descendants()
@@ -85,5 +89,6 @@ pub(super) fn load_workbook<R: Read + std::io::Seek>(
         worksheets: sheets,
         defined_names,
         date1904,
+        full_calc_on_load,
     })
 }

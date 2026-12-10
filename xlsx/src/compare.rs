@@ -8,12 +8,19 @@ use ironcalc_base::types::*;
 use ironcalc_base::{expressions::utils::number_to_column, Model};
 
 use crate::export::save_to_xlsx;
-use crate::import::load_from_xlsx;
+use crate::import::load_from_excel;
 
 use super::util::get_workbook_metadata;
 
 #[cfg(feature = "mock_time")]
 use crate::mock_time::set_mock_time_from_metadata;
+
+/// Loads the file with the values cached in it (the ones Excel computed), even
+/// if it sets `fullCalcOnLoad`: recalculating would compare IronCalc with itself.
+fn load_cached<'a>(file_path: &str, locale: &str, tz: &str, language: &'a str) -> Model<'a> {
+    let (workbook, _) = load_from_excel(file_path, locale, tz).unwrap();
+    Model::from_workbook(workbook, language).unwrap()
+}
 
 pub struct CompareError {
     message: String,
@@ -321,14 +328,14 @@ pub(crate) fn compare_models(m1: &Model, m2: &Model) -> Result<(), String> {
 /// Tests that file in file_path produces the same results in Excel and in IronCalc.
 pub fn test_file(file_path: &str) -> Result<(), String> {
     // FIXME: we need to load the model twice :S
-    let model1 = load_from_xlsx(file_path, "en", "UTC", "en").unwrap();
+    let model1 = load_cached(file_path, "en", "UTC", "en");
     let locale = get_workbook_metadata(&model1);
     // Loading a model already evaluates some cells (conditional formatting),
     // so the clock must be mocked before loading the models we compare.
     #[cfg(feature = "mock_time")]
     set_mock_time_from_metadata(&model1);
-    let model1 = load_from_xlsx(file_path, &locale, "UTC", "en").unwrap();
-    let mut model2 = load_from_xlsx(file_path, &locale, "UTC", "en").unwrap();
+    let model1 = load_cached(file_path, &locale, "UTC", "en");
+    let mut model2 = load_cached(file_path, &locale, "UTC", "en");
     model2.evaluate();
     compare_models(&model1, &model2)
 }
@@ -336,14 +343,14 @@ pub fn test_file(file_path: &str) -> Result<(), String> {
 /// Tests that file in file_path can be converted to xlsx and read again
 pub fn test_load_and_saving(file_path: &str, temp_dir_name: &Path) -> Result<(), String> {
     // FIXME: we need to evaluate the model twice :S
-    let model1 = load_from_xlsx(file_path, "en", "UTC", "en").unwrap();
+    let model1 = load_cached(file_path, "en", "UTC", "en");
     let locale = get_workbook_metadata(&model1);
     // Loading a model already evaluates some cells (conditional formatting),
     // so the clock must be mocked before loading the models we compare.
     #[cfg(feature = "mock_time")]
     set_mock_time_from_metadata(&model1);
 
-    let model1 = load_from_xlsx(file_path, &locale, "UTC", "en").unwrap();
+    let model1 = load_cached(file_path, &locale, "UTC", "en");
 
     let base_name = Path::new(file_path).file_name().unwrap().to_str().unwrap();
 
@@ -352,7 +359,7 @@ pub fn test_load_and_saving(file_path: &str, temp_dir_name: &Path) -> Result<(),
     // test can save
     save_to_xlsx(&model1, temp_file_path).unwrap();
     // test can open
-    let mut model2 = load_from_xlsx(temp_file_path, &locale, "UTC", "en").unwrap();
+    let mut model2 = load_cached(temp_file_path, &locale, "UTC", "en");
     model2.evaluate();
     compare_models(&model1, &model2)
 }

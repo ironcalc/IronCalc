@@ -531,9 +531,11 @@ fn test_dynamic_arrays() {
     let model = load_from_xlsx("tests/dynamic_arrays.xlsx", "en", "UTC", "en").unwrap();
     let temp_file_name = "temp_file_test_dynamic_arrays.xlsx";
     save_to_xlsx(&model, temp_file_name).unwrap();
-    let model2 = load_from_xlsx(temp_file_name, "en", "UTC", "en").unwrap();
+    // The values in the file, not recalculated (it sets `fullCalcOnLoad`)
+    let bytes = fs::read(temp_file_name).unwrap();
+    let workbook2 = load_from_xlsx_bytes(&bytes, "dynamic_arrays", "en", "UTC").unwrap();
     fs::remove_file(temp_file_name).unwrap();
-    assert_eq_ignoring_metadata_and_name(model.workbook, model2.workbook);
+    assert_eq_ignoring_metadata_and_name(model.workbook, workbook2);
 }
 
 #[test]
