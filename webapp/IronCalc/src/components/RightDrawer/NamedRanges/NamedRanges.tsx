@@ -252,6 +252,26 @@ const NamedRanges = ({
       editFunction: t("named_functions.edit_function"),
     }[view.kind];
 
+    // A new name is a range or a function; an existing one can't change
+    const kindToggle =
+      view.kind === "new" ? (
+        <div className="ic-named-ranges-kind-toggle">
+          <ToggleButton
+            fullWidth
+            size="md"
+            value={view.type}
+            options={[
+              { value: "range", label: t("name_manager_dialog.kind_range") },
+              {
+                value: "function",
+                label: t("name_manager_dialog.kind_function"),
+              },
+            ]}
+            onChange={(type) => setView({ kind: "new", type })}
+          />
+        </div>
+      ) : null;
+
     return (
       <div className="ic-named-ranges-container">
         <div className="ic-named-ranges-edit-header">
@@ -272,29 +292,10 @@ const NamedRanges = ({
           </Tooltip>
         </div>
         <div className="ic-named-ranges-content">
-          {/* A new name is a range or a function; an existing one can't change */}
-          {view.kind === "new" ? (
-            <div className="ic-named-ranges-kind-toggle">
-              <ToggleButton
-                fullWidth
-                value={view.type}
-                options={[
-                  {
-                    value: "range",
-                    label: t("name_manager_dialog.kind_range"),
-                  },
-                  {
-                    value: "function",
-                    label: t("name_manager_dialog.kind_function"),
-                  },
-                ]}
-                onChange={(type) => setView({ kind: "new", type })}
-              />
-            </div>
-          ) : null}
           <div className="ic-named-ranges-editor">
             {isFunction ? (
               <EditNamedFunction
+                kindToggle={kindToggle}
                 model={model}
                 editing={view.kind === "editFunction" ? view.editing : null}
                 initial={
@@ -308,6 +309,7 @@ const NamedRanges = ({
               />
             ) : (
               <EditNamedRange
+                kindToggle={kindToggle}
                 name={name}
                 scope={scopeName}
                 formula={formula}
