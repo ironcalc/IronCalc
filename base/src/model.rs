@@ -3090,6 +3090,26 @@ impl<'a> Model<'a> {
         Ok(index)
     }
 
+    /// Writes a moved value whose style the caller restores separately.
+    /// Formula input skips number-format inference because the inferred
+    /// format would be discarded immediately afterwards.
+    pub(crate) fn set_moved_input(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        value: String,
+        style: i32,
+    ) -> Result<(), String> {
+        if let Some(formula) = self.formula_without_prefix(&value) {
+            self.prepare_cell_for_user_input(sheet, row, column)?;
+            self.set_cell_with_formula(sheet, row, column, formula, style)?;
+            Ok(())
+        } else {
+            self.set_user_input(sheet, row, column, value)
+        }
+    }
+
     fn set_cell_with_formula(
         &mut self,
         sheet: u32,
