@@ -123,9 +123,10 @@ fn lookup_index(
                 }
             } else {
                 // An exact match only finds a key of the same type: an empty
-                // key is never found, and an empty lookup value is the number 0.
+                // key is never found, and an empty lookup value (an empty cell or
+                // an omitted argument) is the number 0.
                 let lookup_value = match lookup_value {
-                    CalcResult::EmptyCell => CalcResult::Number(0.0),
+                    CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
                     value => value.clone(),
                 };
                 Box::new(move |x| match (x, &lookup_value) {

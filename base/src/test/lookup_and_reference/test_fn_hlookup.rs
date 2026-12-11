@@ -125,10 +125,12 @@ fn test_hlookup_exact_empty_cell() {
     model._set("B3", "=HLOOKUP(FALSE,C1:C2,2,FALSE)");
     model._set("B4", "=HLOOKUP(A1,D1:D2,2,FALSE)");
     model._set("B5", "=HLOOKUP(A1,C1:D2,2,FALSE)");
+    model._set("B6", "=HLOOKUP(,C1:D2,2,FALSE)");
     model.evaluate();
     assert_eq!(model._get_text("B1"), "#N/A");
     assert_eq!(model._get_text("B2"), "#N/A");
     assert_eq!(model._get_text("B3"), "#N/A");
     assert_eq!(model._get_text("B4"), "2");
     assert_eq!(model._get_text("B5"), "2");
+    assert_eq!(model._get_text("B6"), "2");
 }
