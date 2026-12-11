@@ -6,17 +6,19 @@ use std::{collections::HashMap, fmt::Debug};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    calc_result::CalcResult,
     cf_types::ExtendedStyle,
     constants::{LAST_COLUMN, LAST_ROW},
     expressions::{
-        parser::CompletionContext,
-        types::Area,
+        parser::{ArrayNode, CompletionContext, Node},
+        token::Error,
+        types::{Area, CellReferenceIndex, CellReferenceRC},
         utils::{is_valid_column_number, is_valid_row},
     },
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
         Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, FontScheme,
-        HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
+        FormulaValue, HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
         VerticalAlignment,
     },
 };
@@ -537,6 +539,78 @@ impl<'a> UserModel<'a> {
             new_value: Box::new(new_link),
         });
         Ok(())
+    }
+
+    /// Evaluates `formula` as if it were in the cell (`sheet`, `row`, `column`), without
+    /// storing it: the cell and the model are left as they are. The formula is read in English
+    /// with the "en" locale (`,` between arguments, `.` for decimals) whatever the language and
+    /// locale of the model, with or without the leading "=". It reads the values of the last
+    /// evaluation; a cell that was not evaluated yet is evaluated in a copy of the workbook,
+    /// never in the model. A result that is an array or a range gives its
+    /// top-left value, which is what the cell would show. A formula that does not parse is an
+    /// error.
+    pub fn evaluate_formula(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        formula: &str,
+    ) -> Result<FormulaValue, String> {
+        if !is_valid_column_number(column) {
+            return Err("Invalid column".to_string());
+        }
+        if !is_valid_row(row) {
+            return Err("Invalid row".to_string());
+        }
+        // Evaluating can store values in the model (a cell that was not evaluated yet is
+        // evaluated when the formula reads it), so it runs on a copy of the workbook. The
+        // model itself is never changed, whatever the evaluation does.
+        let mut model = Model::from_workbook(self.model.workbook.clone(), "en")?;
+        let context = CellReferenceRC {
+            sheet: model.workbook.worksheet(sheet)?.get_name(),
+            row,
+            column,
+        };
+        let formula = formula.trim();
+        let body = formula.strip_prefix('=').unwrap_or(formula);
+        let node = model.parse_internal_formula(body, &context);
+        if let Node::ParseErrorKind { message, .. } = &node {
+            return Err(message.clone());
+        }
+        let cell = CellReferenceIndex { sheet, row, column };
+        let result = match model.evaluate_node_in_context(&node, cell) {
+            CalcResult::Range { left, .. } => model.evaluate_cell(left),
+            result => result,
+        };
+        Ok(match result {
+            CalcResult::Number(value) if value.is_finite() => FormulaValue::Number(value),
+            CalcResult::Number(_) => {
+                FormulaValue::new_error(Error::NUM, String::new(), String::new())
+            }
+            CalcResult::String(value) => FormulaValue::Text(value),
+            CalcResult::Boolean(value) => FormulaValue::Boolean(value),
+            CalcResult::Error { error, message, .. } => {
+                FormulaValue::new_error(error, String::new(), message)
+            }
+            CalcResult::EmptyCell | CalcResult::EmptyArg => FormulaValue::Number(0.0),
+            CalcResult::Array(array) => match array.first().and_then(|row| row.first()) {
+                Some(ArrayNode::Number(value)) => FormulaValue::Number(*value),
+                Some(ArrayNode::Boolean(value)) => FormulaValue::Boolean(*value),
+                Some(ArrayNode::String(value)) => FormulaValue::Text(value.clone()),
+                Some(ArrayNode::Error(error)) => {
+                    FormulaValue::new_error(error.clone(), String::new(), String::new())
+                }
+                Some(ArrayNode::Empty) => FormulaValue::Number(0.0),
+                None => FormulaValue::new_error(Error::CALC, String::new(), String::new()),
+            },
+            // evaluate_node_in_context makes a union #VALUE!, as a cell shows it
+            CalcResult::Union(_) => {
+                FormulaValue::new_error(Error::VALUE, String::new(), String::new())
+            }
+            CalcResult::Range { .. } | CalcResult::Lambda(_) => {
+                FormulaValue::new_error(Error::CALC, String::new(), String::new())
+            }
+        })
     }
 
     /// Returns the content of a cell
