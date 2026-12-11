@@ -122,8 +122,19 @@ fn lookup_index(
                     Box::new(move |_| false)
                 }
             } else {
-                let lookup_value = lookup_value.clone();
-                Box::new(move |x| compare_values(x, &lookup_value) == 0)
+                // An exact match only finds a key of the same type: an empty
+                // key is never found, and an empty lookup value is the number 0.
+                let lookup_value = match lookup_value {
+                    CalcResult::EmptyCell => CalcResult::Number(0.0),
+                    value => value.clone(),
+                };
+                Box::new(move |x| match (x, &lookup_value) {
+                    (CalcResult::Number(_), CalcResult::Number(_))
+                    | (CalcResult::Boolean(_), CalcResult::Boolean(_)) => {
+                        compare_values(x, &lookup_value) == 0
+                    }
+                    _ => false,
+                })
             };
         search_vector.iter().position(result_matches)
     }

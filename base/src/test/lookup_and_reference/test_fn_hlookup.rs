@@ -112,3 +112,23 @@ fn test_hlookup_row_index_below_one() {
     assert_eq!(model._get_text("E6"), "two");
     assert_eq!(model._get_text("E7"), "10");
 }
+
+#[test]
+fn test_hlookup_exact_empty_cell() {
+    let mut model = new_empty_model();
+    // A1 is empty, the key in C1 is empty and C2 holds the result.
+    model._set("C2", "1");
+    model._set("D1", "0");
+    model._set("D2", "2");
+    model._set("B1", "=HLOOKUP(A1,C1:C2,2,FALSE)");
+    model._set("B2", "=HLOOKUP(0,C1:C2,2,FALSE)");
+    model._set("B3", "=HLOOKUP(FALSE,C1:C2,2,FALSE)");
+    model._set("B4", "=HLOOKUP(A1,D1:D2,2,FALSE)");
+    model._set("B5", "=HLOOKUP(A1,C1:D2,2,FALSE)");
+    model.evaluate();
+    assert_eq!(model._get_text("B1"), "#N/A");
+    assert_eq!(model._get_text("B2"), "#N/A");
+    assert_eq!(model._get_text("B3"), "#N/A");
+    assert_eq!(model._get_text("B4"), "2");
+    assert_eq!(model._get_text("B5"), "2");
+}

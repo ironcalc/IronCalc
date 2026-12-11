@@ -112,3 +112,43 @@ fn test_vlookup_column_index_below_one() {
     assert_eq!(model._get_text("E6"), "two");
     assert_eq!(model._get_text("E7"), "2");
 }
+
+#[test]
+fn test_vlookup_exact_empty_cell() {
+    let mut model = new_empty_model();
+    // A1 is an empty lookup value. The keys are in D1:D4, the results in E1:E4.
+    model._set("D2", "0");
+    model._set("D3", "FALSE");
+    model._set("D4", "=\"\"");
+    model._set("E1", "1");
+    model._set("E2", "2");
+    model._set("E3", "3");
+    model._set("E4", "4");
+    model._set("B2", "=\"\"");
+    for r in 1..=4 {
+        let table = format!("D{r}:E{r}");
+        model._set(&format!("G{r}"), &format!("=VLOOKUP(A1,{table},2,FALSE)"));
+        model._set(&format!("H{r}"), &format!("=VLOOKUP(0,{table},2,FALSE)"));
+        model._set(
+            &format!("I{r}"),
+            &format!("=VLOOKUP(FALSE,{table},2,FALSE)"),
+        );
+        model._set(&format!("J{r}"), &format!("=VLOOKUP(B2,{table},2,FALSE)"));
+    }
+    model.evaluate();
+    // Rows are the keys (empty cell, 0, FALSE, ""), columns the lookup values
+    // (empty cell, 0, FALSE, ""). An empty key is never found, and an empty
+    // lookup value is the number 0.
+    let expected = [
+        ["#N/A", "#N/A", "#N/A", "#N/A"],
+        ["2", "2", "#N/A", "#N/A"],
+        ["#N/A", "#N/A", "3", "#N/A"],
+        ["#N/A", "#N/A", "#N/A", "4"],
+    ];
+    for (row, values) in expected.iter().enumerate() {
+        for (column, value) in values.iter().enumerate() {
+            let cell = format!("{}{}", ["G", "H", "I", "J"][column], row + 1);
+            assert_eq!(model._get_text(&cell), *value, "{cell}");
+        }
+    }
+}
