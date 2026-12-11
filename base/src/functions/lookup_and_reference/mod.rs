@@ -208,6 +208,28 @@ fn index_from_array(
 }
 
 impl<'a> Model<'a> {
+    /// Evaluates the range argument of a lookup function. A reference to a
+    /// single cell (`D1`, a defined name, a LET variable) stays a 1x1 range
+    /// instead of becoming the cell's value.
+    fn evaluate_lookup_range(&mut self, node: &Node, cell: CellReferenceIndex) -> CalcResult {
+        match self.evaluate_node_with_reference(node, cell) {
+            // Reference context does not put the corners in order
+            CalcResult::Range { left, right } => CalcResult::Range {
+                left: CellReferenceIndex {
+                    sheet: left.sheet,
+                    row: left.row.min(right.row),
+                    column: left.column.min(right.column),
+                },
+                right: CellReferenceIndex {
+                    sheet: right.sheet,
+                    row: left.row.max(right.row),
+                    column: left.column.max(right.column),
+                },
+            },
+            other => other,
+        }
+    }
+
     /// Materializes a value that is expected to be a vector (a single row or a
     /// single column) into a flat list of values. Accepts both range references
     /// and in-formula array literals. Used by the vector-based lookup functions
@@ -434,7 +456,7 @@ impl<'a> Model<'a> {
         } else {
             1
         };
-        let match_range = self.evaluate_node_in_context(&args[1], cell);
+        let match_range = self.evaluate_lookup_range(&args[1], cell);
 
         // MATCH operates on a vector (a single row or single column). We
         // materialize the second argument, be it a range reference or an array
@@ -532,7 +554,7 @@ impl<'a> Model<'a> {
         } else {
             true
         };
-        let range = self.evaluate_node_in_context(&args[1], cell);
+        let range = self.evaluate_lookup_range(&args[1], cell);
         let table = match range {
             CalcResult::Range { left, right } => LookupTable::Range { left, right },
             CalcResult::Array(array) => LookupTable::Array(array),
@@ -599,7 +621,7 @@ impl<'a> Model<'a> {
         } else {
             true
         };
-        let range = self.evaluate_node_in_context(&args[1], cell);
+        let range = self.evaluate_lookup_range(&args[1], cell);
         let table = match range {
             CalcResult::Range { left, right } => LookupTable::Range { left, right },
             CalcResult::Array(array) => LookupTable::Array(array),
@@ -674,7 +696,7 @@ impl<'a> Model<'a> {
         if args.len() == 3 {
             // Vector form: search the lookup vector, return from the result
             // vector at the same position.
-            let value = self.evaluate_node_in_context(&args[1], cell);
+            let value = self.evaluate_lookup_range(&args[1], cell);
             let lookup_vector = match self.as_vector(value, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -683,7 +705,7 @@ impl<'a> Model<'a> {
                 Some(l) => l,
                 None => return not_found,
             };
-            let result = self.evaluate_node_in_context(&args[2], cell);
+            let result = self.evaluate_lookup_range(&args[2], cell);
             let result_vector = match self.as_vector(result, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -693,7 +715,7 @@ impl<'a> Model<'a> {
 
         // Array form (also covers a plain vector, where the first and last
         // row/column coincide).
-        let value = self.evaluate_node_in_context(&args[1], cell);
+        let value = self.evaluate_lookup_range(&args[1], cell);
         let table = match value {
             CalcResult::Range { left, right } => LookupTable::Range { left, right },
             CalcResult::Array(array) => LookupTable::Array(array),
