@@ -1,5 +1,6 @@
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::criteria_index::{equality_key, CriteriaIndexKey, EqualityKey};
 use crate::functions::util::build_criteria;
 use crate::{
     calc_result::{CalcResult, Range},
@@ -124,6 +125,40 @@ impl<'a> Model<'a> {
             }
         }
 
+        // An exact first criterion visits only the cells that can meet it. No
+        // empty cell meets it, so nothing past the used area counts either.
+        if let Some(key) = equality_key(&criteria[0], self.locale, self.date_system()) {
+            let last_row = if open_row {
+                right_row.min(max_row)
+            } else {
+                right_row
+            };
+            let last_column = if open_column {
+                right_column.min(max_column)
+            } else {
+                right_column
+            };
+            let block = CriteriaIndexKey {
+                sheet: first_range.left.sheet,
+                row: left_row,
+                column: left_column,
+                rows: last_row - left_row + 1,
+                columns: last_column - left_column + 1,
+            };
+            if block.rows > 0 && block.columns > 0 && !fn_criteria[0](&CalcResult::EmptyCell) {
+                if let Some(index) = self.criteria_index(block) {
+                    for &offset in index.cells(&key) {
+                        let row = left_row + (offset / block.columns as usize) as i32;
+                        let column = left_column + (offset % block.columns as usize) as i32;
+                        if self.countifs_cell_meets(ranges.as_slice(), &fn_criteria, row, column) {
+                            total += 1.0;
+                        }
+                    }
+                    return CalcResult::Number(total);
+                }
+            }
+        }
+
         for row in left_row..right_row + 1 {
             if open_row && row > max_row {
                 // If the row is larger than the max row in the sheet then all cells are empty.
@@ -156,27 +191,36 @@ impl<'a> Model<'a> {
                     }
                     break;
                 }
-                let mut is_true = true;
-                for case_index in 0..case_count {
-                    // We check if value in range n meets criterion n
-                    let range = &ranges[case_index];
-                    let fn_criterion = &fn_criteria[case_index];
-                    let value = self.evaluate_cell(CellReferenceIndex {
-                        sheet: range.left.sheet,
-                        row: range.left.row + row - first_range.left.row,
-                        column: range.left.column + column - first_range.left.column,
-                    });
-                    if !fn_criterion(&value) {
-                        is_true = false;
-                        break;
-                    }
-                }
-                if is_true {
+                if self.countifs_cell_meets(ranges.as_slice(), &fn_criteria, row, column) {
                     total += 1.0;
                 }
             }
         }
         CalcResult::Number(total)
+    }
+
+    /// Whether the cell at (`row`, `column`) of the first range, and the cells
+    /// at the same place in the other ranges, meet their criteria, in order.
+    fn countifs_cell_meets(
+        &mut self,
+        ranges: &[Range],
+        fn_criteria: &[Criterion<'_>],
+        row: i32,
+        column: i32,
+    ) -> bool {
+        let first = &ranges[0];
+        for (range, fn_criterion) in ranges.iter().zip(fn_criteria.iter()) {
+            // We check if value in range n meets criterion n
+            let value = self.evaluate_cell(CellReferenceIndex {
+                sheet: range.left.sheet,
+                row: range.left.row + row - first.left.row,
+                column: range.left.column + column - first.left.column,
+            });
+            if !fn_criterion(&value) {
+                return false;
+            }
+        }
+        true
     }
 
     pub(crate) fn apply_ifs<F>(
@@ -214,7 +258,15 @@ impl<'a> Model<'a> {
             fn_criteria.push(build_criteria(criterion, self.locale, self.date_system()));
         }
 
-        self.run_ifs(&sum_range, ranges.as_slice(), &fn_criteria, cell, apply)
+        let equality = equality_key(&criteria[0], self.locale, self.date_system());
+        self.run_ifs(
+            &sum_range,
+            ranges.as_slice(),
+            &fn_criteria,
+            cell,
+            equality,
+            apply,
+        )
     }
 
     /// Walks `sum_range` and applies `apply` to every numeric cell whose parallel
@@ -228,6 +280,7 @@ impl<'a> Model<'a> {
         ranges: &[Range],
         fn_criteria: &[Criterion<'_>],
         cell: CellReferenceIndex,
+        equality: Option<EqualityKey>,
         mut apply: F,
     ) -> Result<(), CalcResult>
     where
@@ -252,34 +305,69 @@ impl<'a> Model<'a> {
             Err(message) => return Err(CalcResult::new_error(Error::ERROR, cell, message)),
         }
 
-        for row in left_row..right_row + 1 {
-            for column in left_column..right_column + 1 {
-                let mut is_true = true;
-                for (range, fn_criterion) in ranges.iter().zip(fn_criteria.iter()) {
-                    // We check if value in range n meets criterion n
-                    let value = self.evaluate_cell(CellReferenceIndex {
-                        sheet: range.left.sheet,
-                        row: range.left.row + row - sum_range.left.row,
-                        column: range.left.column + column - sum_range.left.column,
-                    });
-                    if !fn_criterion(&value) {
-                        is_true = false;
-                        break;
+        // An exact first criterion visits only the cells that can meet it.
+        if let (Some(key), Some(first)) = (equality, ranges.first()) {
+            let block = CriteriaIndexKey {
+                sheet: first.left.sheet,
+                row: first.left.row,
+                column: first.left.column,
+                rows: right_row - left_row + 1,
+                columns: right_column - left_column + 1,
+            };
+            if block.rows > 0 && block.columns > 0 && !fn_criteria[0](&CalcResult::EmptyCell) {
+                if let Some(index) = self.criteria_index(block) {
+                    for &offset in index.cells(&key) {
+                        let row = left_row + (offset / block.columns as usize) as i32;
+                        let column = left_column + (offset % block.columns as usize) as i32;
+                        self.ifs_cell(sum_range, ranges, fn_criteria, row, column, &mut apply)?;
                     }
-                }
-                if is_true {
-                    let v = self.evaluate_cell(CellReferenceIndex {
-                        sheet: sum_range.left.sheet,
-                        row,
-                        column,
-                    });
-                    match v {
-                        CalcResult::Number(n) => apply(n),
-                        CalcResult::Error { .. } => return Err(v),
-                        _ => {}
-                    }
+                    return Ok(());
                 }
             }
+        }
+
+        for row in left_row..right_row + 1 {
+            for column in left_column..right_column + 1 {
+                self.ifs_cell(sum_range, ranges, fn_criteria, row, column, &mut apply)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies the value at (`row`, `column`) of the sum range when the cells
+    /// at the same place in `ranges` meet their criteria, tested in order.
+    fn ifs_cell<F>(
+        &mut self,
+        sum_range: &Range,
+        ranges: &[Range],
+        fn_criteria: &[Criterion<'_>],
+        row: i32,
+        column: i32,
+        apply: &mut F,
+    ) -> Result<(), CalcResult>
+    where
+        F: FnMut(f64),
+    {
+        for (range, fn_criterion) in ranges.iter().zip(fn_criteria.iter()) {
+            // We check if value in range n meets criterion n
+            let value = self.evaluate_cell(CellReferenceIndex {
+                sheet: range.left.sheet,
+                row: range.left.row + row - sum_range.left.row,
+                column: range.left.column + column - sum_range.left.column,
+            });
+            if !fn_criterion(&value) {
+                return Ok(());
+            }
+        }
+        let v = self.evaluate_cell(CellReferenceIndex {
+            sheet: sum_range.left.sheet,
+            row,
+            column,
+        });
+        match v {
+            CalcResult::Number(n) => apply(n),
+            CalcResult::Error { .. } => return Err(v),
+            _ => {}
         }
         Ok(())
     }
@@ -401,11 +489,13 @@ impl<'a> Model<'a> {
             for criterion in criteria_row {
                 let fn_criteria = [build_criteria(criterion, self.locale, self.date_system())];
                 let mut total = 0.0;
+                let equality = equality_key(criterion, self.locale, self.date_system());
                 let node = match self.run_ifs(
                     &sum_range,
                     std::slice::from_ref(&criteria_range),
                     &fn_criteria,
                     cell,
+                    equality,
                     |v| total += v,
                 ) {
                     Ok(()) => ArrayNode::Number(total),
