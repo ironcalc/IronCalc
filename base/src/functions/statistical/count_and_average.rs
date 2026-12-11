@@ -69,8 +69,18 @@ impl<'a> Model<'a> {
                         ));
                     }
 
-                    for row in left.row..=right.row {
-                        for column in left.column..=right.column {
+                    // A whole column or row is walked only as far as the used area.
+                    let (last_row, last_column) = self
+                        .clip_to_used_area(
+                            left.sheet,
+                            left.row,
+                            left.column,
+                            right.row,
+                            right.column,
+                        )
+                        .map_err(|message| CalcResult::new_error(Error::ERROR, cell, message))?;
+                    for row in left.row..=last_row {
+                        for column in left.column..=last_column {
                             match self.evaluate_cell(CellReferenceIndex {
                                 sheet: left.sheet,
                                 row,
@@ -163,8 +173,18 @@ impl<'a> Model<'a> {
                         ));
                     }
 
-                    for row in left.row..=right.row {
-                        for column in left.column..=right.column {
+                    // A whole column or row is walked only as far as the used area.
+                    let (last_row, last_column) = self
+                        .clip_to_used_area(
+                            left.sheet,
+                            left.row,
+                            left.column,
+                            right.row,
+                            right.column,
+                        )
+                        .map_err(|message| CalcResult::new_error(Error::ERROR, cell, message))?;
+                    for row in left.row..=last_row {
+                        for column in left.column..=last_column {
                             match self.evaluate_cell(CellReferenceIndex {
                                 sheet: left.sheet,
                                 row,
@@ -243,8 +263,19 @@ impl<'a> Model<'a> {
                             "Ranges are in different sheets".to_string(),
                         );
                     }
-                    for row in left.row..(right.row + 1) {
-                        for column in left.column..(right.column + 1) {
+                    // A whole column or row is walked only as far as the used area.
+                    let (last_row, last_column) = match self.clip_to_used_area(
+                        left.sheet,
+                        left.row,
+                        left.column,
+                        right.row,
+                        right.column,
+                    ) {
+                        Ok(corner) => corner,
+                        Err(message) => return CalcResult::new_error(Error::ERROR, cell, message),
+                    };
+                    for row in left.row..(last_row + 1) {
+                        for column in left.column..(last_column + 1) {
                             match self.evaluate_cell(CellReferenceIndex {
                                 sheet: left.sheet,
                                 row,
@@ -919,10 +950,12 @@ impl<'a> Model<'a> {
             },
             // A reference to an empty cell has no numbers
             CalcResult::EmptyCell => vec![],
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(e) => return e,
-            },
+            CalcResult::Range { left, right } => {
+                match self.values_from_used_range(left, right, cell) {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                }
+            }
             CalcResult::Boolean(value) => {
                 if !matches!(args[0], Node::ReferenceKind { .. }) {
                     vec![Some(if value { 1.0 } else { 0.0 })]
@@ -1033,10 +1066,12 @@ impl<'a> Model<'a> {
             },
             // A reference to an empty cell has no numbers
             CalcResult::EmptyCell => vec![],
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(e) => return e,
-            },
+            CalcResult::Range { left, right } => {
+                match self.values_from_used_range(left, right, cell) {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                }
+            }
             CalcResult::Boolean(value) => {
                 if !matches!(args[0], Node::ReferenceKind { .. }) {
                     vec![Some(if value { 1.0 } else { 0.0 })]
