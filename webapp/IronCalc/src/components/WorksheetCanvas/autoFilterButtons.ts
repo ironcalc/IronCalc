@@ -1,5 +1,5 @@
 // The buttons in the header cells of an autofilter. They are painted in the
-// canvas (see WorksheetCanvas.drawAutoFilterButtons) and a click on one of
+// canvas (see AutoFilterLayer.drawButtons in autoFilter.ts) and a click on one of
 // them opens the filter drawer (see Worksheet/usePointer.ts).
 
 import type { AutoFilter } from "@ironcalc/wasm";
