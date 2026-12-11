@@ -112,6 +112,53 @@ fn textjoin_limit_and_trailing_blanks() {
     assert_eq!(model._get_text("B1"), *"x,,,");
     assert_eq!(model._get_text("B2"), *"a,,b");
     assert_eq!(model._get_text("B3"), *"32767");
-    assert_eq!(model._get_text("B4"), *"#VALUE!");
-    assert_eq!(model._get_text("B5"), *"#VALUE!");
+    assert_eq!(model._get_text("B4"), *"#CALC!");
+    assert_eq!(model._get_text("B5"), *"#CALC!");
+}
+
+#[test]
+fn textjoin_omitted_ignore_empty_is_true() {
+    let mut model = new_empty_model();
+    model._set("A1", "x");
+    model._set("A3", "y");
+    model._set("B1", "=TEXTJOIN(\"-\", , \"a\", , \"b\")");
+    model._set("B2", "=TEXTJOIN(\"-\", , A1:A4, \"\")");
+    // An empty cell is FALSE, only an omitted argument is TRUE
+    model._set("B3", "=TEXTJOIN(\"-\", C1, \"a\", , \"b\")");
+    model.evaluate();
+
+    assert_eq!(model._get_text("B1"), *"a-b");
+    assert_eq!(model._get_text("B2"), *"x-y");
+    assert_eq!(model._get_text("B3"), *"a--b");
+}
+
+#[test]
+fn textjoin_many_delimiters() {
+    let mut model = new_empty_model();
+    model._set("D1", ",");
+    model._set("D2", ";");
+    // The delimiters are used in turn, starting again after the last one
+    model._set("B1", "=TEXTJOIN(D1:D2, TRUE, \"a\", \"b\", \"c\", \"d\")");
+    model._set(
+        "B2",
+        "=TEXTJOIN({\"-\",\"+\",\"/\"}, TRUE, \"a\", \"b\", \"c\", \"d\", \"e\")",
+    );
+    // Ignored texts do not use up a delimiter
+    model._set("B3", "=TEXTJOIN(D1:D2, TRUE, \"a\", \"\", \"b\", \"c\")");
+    // The range is not implicitly intersected
+    model._set("D5", "=TEXTJOIN(D1:D2, TRUE, \"a\", \"b\", \"c\")");
+    // An error in a delimiter is the error of the function
+    model._set("E1", "=NA()");
+    model._set("B4", "=TEXTJOIN(D1:E1, TRUE, \"a\", \"b\")");
+    model.evaluate();
+
+    assert_eq!(model._get_text("B1"), *"a,b;c,d");
+    assert_eq!(model._get_text("B2"), *"a-b+c/d-e");
+    assert_eq!(model._get_text("B3"), *"a,b;c");
+    assert_eq!(model._get_text("D5"), *"a,b;c");
+    assert_eq!(
+        model._get_formula("D5"),
+        *"=TEXTJOIN(D1:D2,TRUE,\"a\",\"b\",\"c\")"
+    );
+    assert_eq!(model._get_text("B4"), *"#N/A");
 }
