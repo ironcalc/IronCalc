@@ -474,3 +474,168 @@ test('focus on open', () => {
     model = Model.fromBytes(model.toBytes(), 'en');
     assert.deepStrictEqual(Array.from(model.getSelectedCell()), [0, 1, 1]);
 });
+
+test('Typed setters keep text as text, through undo and redo', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    const texts = ["001", "=1+1", "3/4"];
+    texts.forEach((text, index) => model.setCellText(0, index + 1, 1, text));
+    texts.forEach((text, index) => {
+        assert.strictEqual(model.getCellType(0, index + 1, 1), 2);
+        assert.strictEqual(model.getFormattedCellValue(0, index + 1, 1), text);
+    });
+
+    texts.forEach(() => model.undo());
+    texts.forEach((_, index) => assert.strictEqual(model.getCellContent(0, index + 1, 1), ''));
+    assert.strictEqual(model.canUndo(), false);
+
+    texts.forEach(() => model.redo());
+    texts.forEach((text, index) => {
+        assert.strictEqual(model.getCellType(0, index + 1, 1), 2);
+        assert.strictEqual(model.getFormattedCellValue(0, index + 1, 1), text);
+    });
+});
+
+test('Typed setters store numbers and booleans as they are', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    const numbers = [42, -3.5, 0.000001, 123456789.125, 1e20];
+    numbers.forEach((number, index) => model.setCellNumber(0, index + 1, 1, number));
+    model.setCellBoolean(0, 1, 2, true);
+    model.setCellBoolean(0, 2, 2, false);
+    model.setCellsBatch(0, [{ row: 3, column: 2, kind: "formula", value: "=AND(B1,NOT(B2))" }]);
+
+    numbers.forEach((number, index) => {
+        assert.strictEqual(model.getCellType(0, index + 1, 1), 1);
+        assert.strictEqual(Number(model.getCellContent(0, index + 1, 1)), number);
+    });
+    assert.strictEqual(model.getCellType(0, 1, 2), 4);
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 2), "TRUE");
+    assert.strictEqual(model.getFormattedCellValue(0, 2, 2), "FALSE");
+    assert.strictEqual(model.getFormattedCellValue(0, 3, 2), "TRUE");
+});
+
+test('Typed setters keep the style of the cell', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    model.updateRangeStyle({ sheet: 0, row: 1, column: 1, width: 1, height: 3 }, "font.b", "true");
+    model.updateRangeStyle({ sheet: 0, row: 1, column: 1, width: 1, height: 1 }, "num_fmt", "0.00");
+    model.setCellNumber(0, 1, 1, 3);
+    model.setCellText(0, 2, 1, "001");
+    model.setCellBoolean(0, 3, 1, true);
+
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 1), "3.00");
+    assert.strictEqual(model.getCellStyle(0, 1, 1).style.num_fmt, "0.00");
+    for (let row = 1; row <= 3; row += 1) {
+        assert.strictEqual(model.getCellStyle(0, row, 1).style.font.b, true);
+    }
+    // A text that would read as a number gets a quote prefix, which undo takes away
+    assert.strictEqual(model.getCellStyle(0, 2, 1).style.quote_prefix, true);
+    model.undo();
+    model.undo();
+    assert.strictEqual(model.getCellStyle(0, 2, 1).style.quote_prefix, false);
+    assert.strictEqual(model.getCellStyle(0, 2, 1).style.font.b, true);
+});
+
+test('setCellsBatch sets cells like setUserInput, as one undo step', () => {
+    const cells = [];
+    for (let row = 1; row <= 2000; row += 1) {
+        cells.push({ row, column: 1, kind: "number", value: row * 1.5 });
+        cells.push({ row, column: 2, kind: "text", value: `item ${row}` });
+        cells.push({ row, column: 3, kind: "boolean", value: row % 3 === 0 });
+        cells.push({ row, column: 4, kind: "formula", value: `=IF(C${row},A${row}*2,LEN(B${row}))` });
+        cells.push({ row, column: 5, kind: "formula", value: `=SUM(A$1:A${row})` });
+    }
+    assert.strictEqual(cells.length, 10000);
+    const batched = new Model('Workbook1', 'en', 'UTC', 'en');
+    batched.setCellsBatch(0, cells);
+
+    // The same cells typed in
+    const typed = new Model('Workbook1', 'en', 'UTC', 'en');
+    typed.pauseEvaluation();
+    for (const { row, column, kind, value } of cells) {
+        const input = kind === "boolean" ? (value ? "TRUE" : "FALSE") : String(value);
+        typed.setUserInput(0, row, column, input);
+    }
+    typed.evaluate();
+
+    const check = () => {
+        for (const { row, column } of cells) {
+            assert.strictEqual(batched.getCellType(0, row, column), typed.getCellType(0, row, column));
+            assert.strictEqual(
+                batched.getFormattedCellValue(0, row, column),
+                typed.getFormattedCellValue(0, row, column),
+            );
+        }
+    };
+    check();
+    assert.strictEqual(batched.getFormattedCellValue(0, 4, 5), "15");
+
+    batched.undo();
+    assert.strictEqual(batched.canUndo(), false);
+    for (const { row, column } of cells) {
+        assert.strictEqual(batched.getCellContent(0, row, column), '');
+    }
+    batched.redo();
+    check();
+});
+
+test('setCellsBatch sets nothing if a cell is bad', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    model.setUserInput(0, 1, 1, 'kept');
+    assert.throws(() => model.setCellsBatch(0, [
+        { row: 1, column: 1, kind: "number", value: 1 },
+        { row: 2, column: 1, kind: "text", value: "two" },
+        { row: 3, column: 1, kind: "number", value: "three" },
+        { row: 4, column: 1, kind: "number", value: 4 },
+    ]), { name: 'Error', message: 'Cell 2: a number cell needs a value of that type' });
+    assert.throws(() => model.setCellsBatch(0, [
+        { row: 1, column: 1, kind: "text", value: "one" },
+        { row: 2, column: 1, kind: "input", value: "two" },
+    ]), { name: 'Error', message: 'Cell 1: unknown kind "input"' });
+    assert.throws(() => model.setCellsBatch(0, [
+        { row: 1, column: 1.5, kind: "text", value: "one" },
+    ]), { name: 'Error', message: 'Cell 0: column must be a whole number' });
+    // A cell the engine refuses
+    assert.throws(() => model.setCellsBatch(0, [
+        { row: 5, column: 1, kind: "text", value: "five" },
+        { row: 0, column: 1, kind: "text", value: "zero" },
+    ]), { name: 'Error', message: "Cell 1: Invalid row" });
+    assert.throws(() => model.setCellsBatch(0, [
+        { row: 5, column: 1, kind: "formula", value: "1+1" },
+    ]), { name: 'Error', message: 'Cell 0: "1+1" is not a valid formula' });
+
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 1), "kept");
+    for (let row = 2; row <= 5; row += 1) {
+        assert.strictEqual(model.getCellContent(0, row, 1), "");
+    }
+    // The input of "kept" is the only undo step
+    model.undo();
+    assert.strictEqual(model.canUndo(), false);
+});
+
+test('setCellFormula reads English whatever the locale, also on redo and on peers', () => {
+    const model = new Model('Workbook1', 'de', 'UTC', 'de');
+    const peer = new Model('Workbook1', 'fr', 'UTC', 'fr');
+    model.setCellNumber(0, 1, 1, 1.5);
+    model.setCellNumber(0, 2, 1, 2.25);
+    model.setCellFormula(0, 1, 2, '=SUM(A1,A2,0.25)');
+    model.setCellsBatch(0, [{ row: 2, column: 2, kind: "formula", value: '=IF(A1>1,"big","small")' }]);
+
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 2), '4');
+    assert.strictEqual(model.getFormattedCellValue(0, 2, 2), 'big');
+    // What the user sees and types is localised
+    assert.strictEqual(model.getCellContent(0, 1, 2), '=SUMME(A1;A2;0,25)');
+    model.setUserInput(0, 3, 2, '=SUMME(A1;A2;0,25)');
+    assert.strictEqual(model.getFormattedCellValue(0, 3, 2), '4');
+
+    model.undo();
+    model.undo();
+    model.undo();
+    assert.strictEqual(model.getCellContent(0, 1, 2), '');
+    model.redo();
+    assert.strictEqual(model.getCellContent(0, 1, 2), '=SUMME(A1;A2;0,25)');
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 2), '4');
+
+    peer.applyExternalDiffs(model.flushSendQueue());
+    assert.strictEqual(peer.getCellContent(0, 1, 2), '=SOMME(A1;A2;0,25)');
+    assert.strictEqual(peer.getFormattedCellValue(0, 1, 2), '4');
+    assert.strictEqual(peer.getCellContent(0, 2, 2), '');
+});

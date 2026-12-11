@@ -1,7 +1,7 @@
 use serde::Serialize;
 use wasm_bindgen::{
     prelude::{wasm_bindgen, JsError},
-    JsValue,
+    JsCast, JsValue,
 };
 
 use ironcalc_base::{
@@ -12,7 +12,7 @@ use ironcalc_base::{
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
-    types::{CellType, Color, Link, Style, StyleIncludes},
+    types::{CellType, Color, Link, Style, StyleIncludes, TypedCellValue},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
     COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
@@ -126,6 +126,52 @@ impl From<ironcalc_base::FmtSettings> for FmtSettings {
             number_example: settings.number_example,
         }
     }
+}
+
+#[wasm_bindgen]
+extern "C" {
+    /// A cell given to `setCellsBatch`, `CellInput` in types.ts. Its fields are read one
+    /// by one, which is faster than deserializing the whole object.
+    type CellInputObject;
+    #[wasm_bindgen(method, getter, structural, catch)]
+    fn row(this: &CellInputObject) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, getter, structural, catch)]
+    fn column(this: &CellInputObject) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, getter, structural, catch)]
+    fn kind(this: &CellInputObject) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, getter, structural, catch)]
+    fn value(this: &CellInputObject) -> Result<JsValue, JsValue>;
+}
+
+fn whole_number(value: Result<JsValue, JsValue>, name: &str) -> Result<i32, String> {
+    match value.ok().and_then(|v| v.as_f64()) {
+        Some(n) if n.fract() == 0.0 && (i32::MIN as f64..=i32::MAX as f64).contains(&n) => {
+            Ok(n as i32)
+        }
+        _ => Err(format!("{name} must be a whole number")),
+    }
+}
+
+// Reads a `CellInput` given to `setCellsBatch`
+fn typed_cell(cell: JsValue) -> Result<(i32, i32, TypedCellValue), String> {
+    let cell: CellInputObject = cell.unchecked_into();
+    let row = whole_number(cell.row(), "row")?;
+    let column = whole_number(cell.column(), "column")?;
+    let kind = cell
+        .kind()
+        .ok()
+        .and_then(|k| k.as_string())
+        .unwrap_or_default();
+    let value = cell.value().unwrap_or(JsValue::UNDEFINED);
+    let mismatch = || format!("a {kind} cell needs a value of that type");
+    let value = match kind.as_str() {
+        "text" => TypedCellValue::Text(value.as_string().ok_or_else(mismatch)?),
+        "number" => TypedCellValue::Number(value.as_f64().ok_or_else(mismatch)?),
+        "boolean" => TypedCellValue::Boolean(value.as_bool().ok_or_else(mismatch)?),
+        "formula" => TypedCellValue::Formula(value.as_string().ok_or_else(mismatch)?),
+        _ => return Err(format!("unknown kind \"{kind}\"")),
+    };
+    Ok((row, column, value))
 }
 
 fn leak_str(s: &str) -> &'static str {
@@ -602,6 +648,101 @@ impl Model {
     ) -> Result<(), JsError> {
         self.model
             .set_user_input(sheet, row, column, input)
+            .map_err(to_js_error)
+    }
+
+    /// Sets the text of a cell as it is: unlike `setUserInput` it is not parsed,
+    /// so "001", "=1+1" and "3/4" stay text. The cell keeps its style, except for
+    /// the quote prefix, which is added or removed as needed.
+    ///
+    /// The typed setters (`setCellText`, `setCellNumber`, `setCellBoolean`,
+    /// `setCellFormula` and `setCellsBatch`) set values whose type is already
+    /// known. Like `setUserInput` they are recorded in the undo history and sent
+    /// to other models, evaluate the workbook unless evaluation is paused, clear
+    /// the spill the cell is part of, and refuse a cell inside a merged cell or
+    /// an array formula.
+    #[wasm_bindgen(js_name = "setCellText")]
+    pub fn set_cell_text(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        text: &str,
+    ) -> Result<(), JsError> {
+        self.model
+            .set_cell_text(sheet, row, column, text)
+            .map_err(to_js_error)
+    }
+
+    /// Sets a number in a cell, keeping its style. See `setCellText`.
+    #[wasm_bindgen(js_name = "setCellNumber")]
+    pub fn set_cell_number(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        value: f64,
+    ) -> Result<(), JsError> {
+        self.model
+            .set_cell_number(sheet, row, column, value)
+            .map_err(to_js_error)
+    }
+
+    /// Sets a boolean in a cell, keeping its style. See `setCellText`.
+    #[wasm_bindgen(js_name = "setCellBoolean")]
+    pub fn set_cell_boolean(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        value: bool,
+    ) -> Result<(), JsError> {
+        self.model
+            .set_cell_boolean(sheet, row, column, value)
+            .map_err(to_js_error)
+    }
+
+    /// Sets a formula in a cell, keeping its style. The formula must start with
+    /// "=" and is always read in English with the "en" locale (`,` between
+    /// arguments, `.` for decimals), whatever the language and locale of the
+    /// model. See `setCellText`.
+    #[wasm_bindgen(js_name = "setCellFormula")]
+    pub fn set_cell_formula(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        formula: &str,
+    ) -> Result<(), JsError> {
+        self.model
+            .set_cell_formula(sheet, row, column, formula)
+            .map_err(to_js_error)
+    }
+
+    /// Sets cells of a sheet as a single change: one undo step, evaluated once
+    /// at the end unless evaluation is paused. A `text`, `number`, `boolean` or
+    /// `formula` cell is set like `setCellText`, `setCellNumber`,
+    /// `setCellBoolean` or `setCellFormula` sets it. The cells are set in order.
+    ///
+    /// All the cells are checked first. If one of them cannot be set,
+    /// because the entry is malformed or the cell cannot be written to, nothing
+    /// is changed and this throws an error whose message starts with
+    /// "Cell <index>:", `index` being its position in `cells`.
+    #[wasm_bindgen(js_name = "setCellsBatch")]
+    pub fn set_cells_batch(
+        &mut self,
+        sheet: u32,
+        #[wasm_bindgen(unchecked_param_type = "CellInput[]")] cells: Vec<JsValue>,
+    ) -> Result<(), JsError> {
+        let cells = cells
+            .into_iter()
+            .enumerate()
+            .map(|(index, cell)| {
+                typed_cell(cell).map_err(|error| JsError::new(&format!("Cell {index}: {error}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.model
+            .set_cells_batch(sheet, &cells)
             .map_err(to_js_error)
     }
 

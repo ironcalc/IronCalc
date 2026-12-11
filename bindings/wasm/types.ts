@@ -593,6 +593,16 @@ export interface DefinedName {
  * and `formula` are required: the name is global, visible and without a
  * comment unless said otherwise.
  */
+/**
+ * A cell for `Model.setCellsBatch`, set like `setCellText`, `setCellNumber`,
+ * `setCellBoolean` or `setCellFormula` sets it. A `formula` must start with
+ * "=" and is read in English with the "en" locale.
+ */
+export type CellInput =
+  | { row: number; column: number; kind: "text" | "formula"; value: string }
+  | { row: number; column: number; kind: "number"; value: number }
+  | { row: number; column: number; kind: "boolean"; value: boolean };
+
 export interface DefinedNameInput {
   name: string;
   formula: string;

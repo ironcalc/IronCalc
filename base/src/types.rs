@@ -531,6 +531,24 @@ pub enum Cell {
     },
 }
 
+/// A cell value whose type is already known, as the typed setters of
+/// [`crate::UserModel`] take it (see [`crate::UserModel::set_cells_batch`]).
+/// Unlike the input of [`crate::UserModel::set_user_input`] it is never parsed
+/// as what a user typed: a text that looks like a number stays text.
+#[derive(Encode, Decode, Debug, Clone, PartialEq)]
+pub enum TypedCellValue {
+    /// A text, stored as it is
+    Text(String),
+    /// A number
+    Number(f64),
+    /// A boolean
+    Boolean(bool),
+    /// A formula starting with "=", in English with the "en" locale (`,`
+    /// between arguments, `.` for decimals), whatever the language and locale
+    /// of the model
+    Formula(String),
+}
+
 impl Default for Cell {
     fn default() -> Self {
         Cell::EmptyCell { s: 0 }

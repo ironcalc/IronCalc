@@ -23,6 +23,13 @@ impl<'a> UserModel<'a> {
                     column,
                     new_value: _,
                     old_value,
+                }
+                | Diff::SetCellTypedValue {
+                    sheet,
+                    row,
+                    column,
+                    new_value: _,
+                    old_value,
                 } => {
                     needs_evaluation = true;
                     // If the current cell is a dynamic ArrayFormula anchor, its
@@ -719,6 +726,16 @@ impl<'a> UserModel<'a> {
                     needs_evaluation = true;
                     self.model
                         .set_user_input(*sheet, *row, *column, new_value.to_string())?;
+                }
+                Diff::SetCellTypedValue {
+                    sheet,
+                    row,
+                    column,
+                    new_value,
+                    old_value: _,
+                } => {
+                    needs_evaluation = true;
+                    self.write_typed_value(*sheet, *row, *column, new_value)?;
                 }
                 Diff::SetArrayValue {
                     sheet,
