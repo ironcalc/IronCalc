@@ -103,15 +103,28 @@ fn textjoin_limit_and_trailing_blanks() {
     model._set("B1", "=TEXTJOIN(\",\", FALSE, A1:A4)");
     // Omitted argument contributes empty text when ignore_empty is FALSE
     model._set("B2", "=TEXTJOIN(\",\", FALSE, \"a\", , \"b\")");
-    // Exact 32767-character limit is allowed; exceeding it returns #VALUE!
+    // Exact 32767-character limit is allowed; exceeding it returns #CALC!
     model._set("B3", "=LEN(TEXTJOIN(\"\", TRUE, REPT(\"a\", 32767)))");
     model._set("B4", "=TEXTJOIN(\"\", TRUE, REPT(\"a\", 32767), \"b\")");
     model._set("B5", "=TEXTJOIN(\",\", FALSE, REPT(\"a\", 32766), \"b\")");
+    // Omitted ignore_empty defaults to TRUE; blank cell reference coerces to FALSE
+    model._set("B6", "=TEXTJOIN(\"-\", , \"a\", , \"b\")");
+    model._set("B7", "=TEXTJOIN(\"-\", TRUE, \"a\", , \"b\")");
+    model._set("B8", "=TEXTJOIN(\"-\", Z1, \"a\", , \"b\")");
+    // Whole-row and whole-column ranges are not clipped when ignore_empty is FALSE and delimiter is non-empty
+    model._set("A15", "x");
+    model._set("B9", "=LEN(TEXTJOIN(\",\", FALSE, 15:15))");
+    model._set("B10", "=TEXTJOIN(\",\", FALSE, A:A)");
     model.evaluate();
 
     assert_eq!(model._get_text("B1"), *"x,,,");
     assert_eq!(model._get_text("B2"), *"a,,b");
     assert_eq!(model._get_text("B3"), *"32767");
-    assert_eq!(model._get_text("B4"), *"#VALUE!");
-    assert_eq!(model._get_text("B5"), *"#VALUE!");
+    assert_eq!(model._get_text("B4"), *"#CALC!");
+    assert_eq!(model._get_text("B5"), *"#CALC!");
+    assert_eq!(model._get_text("B6"), *"a-b");
+    assert_eq!(model._get_text("B7"), *"a-b");
+    assert_eq!(model._get_text("B8"), *"a--b");
+    assert_eq!(model._get_text("B9"), *"16384");
+    assert_eq!(model._get_text("B10"), *"#CALC!");
 }

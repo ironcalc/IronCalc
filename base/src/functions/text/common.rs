@@ -1045,9 +1045,13 @@ impl<'a> Model<'a> {
             Ok(s) => s,
             Err(e) => return e,
         };
-        let ignore_empty = match self.get_boolean(&args[1], cell) {
-            Ok(b) => b,
-            Err(e) => return e,
+        let ignore_empty = if matches!(args[1], Node::EmptyArgKind) {
+            true
+        } else {
+            match self.get_boolean(&args[1], cell) {
+                Ok(b) => b,
+                Err(e) => return e,
+            }
         };
         let mut result = String::new();
         let mut length = 0usize;
@@ -1074,7 +1078,7 @@ impl<'a> Model<'a> {
             length += text.chars().count() + if first { 0 } else { delimiter_len };
             if length > 32767 {
                 return Err(CalcResult::new_error(
-                    Error::VALUE,
+                    Error::CALC,
                     cell,
                     "TEXTJOIN result exceeds 32767 characters".into(),
                 ));
