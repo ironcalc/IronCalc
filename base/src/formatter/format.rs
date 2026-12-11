@@ -108,6 +108,186 @@ fn select_conditional_section(value: f64, parts: &[ParsePart]) -> Option<usize> 
     Some(if fallback < parts.len() { fallback } else { 0 })
 }
 
+/// Excel's General format, for `TEXT` and for a cell.
+///
+/// General shows at most 11 characters, and the decimal point counts as one
+/// of them. A leading minus is extra. Twelve or more digits to the left of the
+/// point are written in scientific notation.
+/// <https://support.microsoft.com/kb/65903>
+///
+/// Digits are dropped from the right so the text fits. Scientific notation
+/// (six significant digits, `2.97619E-05`) is used when that fixed text would
+/// show fewer significant digits than scientific notation does, unless the
+/// number's own decimal text already fits in 11 characters (`0.000000001`).
+fn format_general(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    if !value.is_finite() {
+        return format!("{value}");
+    }
+    let negative = value.is_sign_negative();
+    let magnitude = value.abs();
+    let rendered = format!("{magnitude:.14e}");
+    let Some((mantissa, exponent_text)) = rendered.split_once('e') else {
+        return format!("{value}");
+    };
+    let Ok(exponent) = exponent_text.parse::<i32>() else {
+        return format!("{value}");
+    };
+    let digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() != 15 {
+        return format!("{value}");
+    }
+    let body = general_body(&digits, exponent, magnitude);
+    if negative {
+        format!("-{body}")
+    } else {
+        body
+    }
+}
+
+/// How many significant digits fixed notation can show in 11 characters.
+/// Zero means it cannot: the integer part already has 12 or more digits, or
+/// the first significant digit would sit past the 11th character.
+fn fixed_significant_cap(exponent: i32) -> i32 {
+    if exponent >= 0 {
+        if exponent < 11 {
+            10.max(exponent + 1)
+        } else {
+            0
+        }
+    } else {
+        10 + exponent
+    }
+}
+
+/// Significant digits of `d.dddddE±ee` inside 11 characters. Trailing zeros
+/// are removed afterwards, so a power of ten is `1E+11` rather than
+/// `1.00000E+11`.
+fn scientific_digit_count(exponent: i32) -> usize {
+    let width = exponent.unsigned_abs().to_string().len().max(2);
+    (11 - 3 - width).max(1)
+}
+
+/// Characters of the plain decimal text, not counting a sign.
+fn plain_length(significant_digits: usize, exponent: i32) -> usize {
+    if exponent >= 0 {
+        let integer_digits = exponent as usize + 1;
+        if significant_digits <= integer_digits {
+            integer_digits
+        } else {
+            significant_digits + 1
+        }
+    } else {
+        // "0." plus the zeros before the first significant digit, plus the digits.
+        significant_digits + (-exponent as usize) + 1
+    }
+}
+
+/// `digits` are the significant digits, most significant first, with no
+/// trailing zeros. `exponent` is the power of ten of the first digit.
+fn place_digits(digits: &str, exponent: i32) -> String {
+    if digits.is_empty() || digits == "0" {
+        return "0".to_string();
+    }
+    if exponent < 0 {
+        let zeros = (-exponent - 1) as usize;
+        return format!("0.{}{digits}", "0".repeat(zeros));
+    }
+    let integer_digits = exponent as usize + 1;
+    if digits.len() <= integer_digits {
+        format!("{digits}{}", "0".repeat(integer_digits - digits.len()))
+    } else {
+        format!(
+            "{}.{}",
+            &digits[..integer_digits],
+            &digits[integer_digits..]
+        )
+    }
+}
+
+fn general_fixed(magnitude: f64, decimals: i32) -> String {
+    let text = format!("{magnitude:.prec$}", prec = decimals as usize);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Round the 15-digit mantissa to `keep` significant digits, half away from zero.
+fn round_significant(digits: &str, exponent: i32, keep: usize) -> (String, i32) {
+    let bytes = digits.as_bytes();
+    if keep == 0 || bytes.is_empty() {
+        return ("0".to_string(), exponent);
+    }
+    if keep >= bytes.len() {
+        let trimmed = digits.trim_end_matches('0');
+        let trimmed = if trimmed.is_empty() { "0" } else { trimmed };
+        return (trimmed.to_string(), exponent);
+    }
+    let mut rounded = bytes[..keep].to_vec();
+    if bytes[keep] >= b'5' {
+        let mut index = keep;
+        loop {
+            if index == 0 {
+                return ("1".to_string(), exponent + 1);
+            }
+            index -= 1;
+            if rounded[index] < b'9' {
+                rounded[index] += 1;
+                break;
+            }
+            rounded[index] = b'0';
+        }
+    }
+    while rounded.last() == Some(&b'0') {
+        rounded.pop();
+    }
+    if rounded.is_empty() {
+        return ("0".to_string(), exponent);
+    }
+    let text: String = rounded.iter().map(|byte| char::from(*byte)).collect();
+    (text, exponent)
+}
+
+fn scientific_text(digits: &str, exponent: i32) -> String {
+    let sign = if exponent < 0 { '-' } else { '+' };
+    let power = format!("{sign}{:02}", exponent.unsigned_abs());
+    if digits.len() <= 1 {
+        format!("{digits}E{power}")
+    } else {
+        format!("{}.{}E{power}", &digits[..1], &digits[1..])
+    }
+}
+
+fn general_body(digits: &str, exponent: i32, magnitude: f64) -> String {
+    let significant = digits.trim_end_matches('0');
+    let significant = if significant.is_empty() {
+        "0"
+    } else {
+        significant
+    };
+    // The 15-digit decimal text already fits, so nothing is dropped.
+    // `0.000000001` is this case; `1/33600` is not.
+    if plain_length(significant.len(), exponent) <= 11 {
+        return place_digits(significant, exponent);
+    }
+    let sci_digits = scientific_digit_count(exponent);
+    let fixed_cap = fixed_significant_cap(exponent);
+    let need = significant.len() as i32;
+    if fixed_cap > 0 && (need <= fixed_cap || fixed_cap >= sci_digits as i32) {
+        let decimals = if exponent >= 0 {
+            (9 - exponent).max(0)
+        } else {
+            9
+        };
+        let text = general_fixed(magnitude, decimals);
+        if text.len() <= 11 && text != "0" {
+            return text;
+        }
+    }
+    let (rounded, rounded_exponent) = round_significant(digits, exponent, sci_digits);
+    scientific_text(&rounded, rounded_exponent)
+}
+
 pub fn format_number(
     value_original: f64,
     format: &str,
@@ -191,46 +371,14 @@ pub fn format_number(
             error: Some("Problem parsing format string".to_owned()),
         },
         ParsePart::General(..) => {
-            // FIXME: This is "General formatting"
-            // We should have different codepaths for general formatting and errors
-            let value_abs = value.abs();
-            if (1.0e-8..1.0e+11).contains(&value_abs) {
-                let mut text = format!("{value:.9}");
-                text = text.trim_end_matches('0').trim_end_matches('.').to_string();
-                if locale.numbers.symbols.decimal != "." {
-                    text = text.replace('.', &locale.numbers.symbols.decimal.to_string());
-                }
-                Formatted {
-                    text,
-                    color: None,
-                    error: None,
-                }
-            } else {
-                if value_abs == 0.0 {
-                    return Formatted {
-                        text: "0".to_string(),
-                        color: None,
-                        error: None,
-                    };
-                }
-                let exponent = value_abs.log10().floor();
-                value /= 10.0_f64.powf(exponent);
-                let sign = if exponent < 0.0 { '-' } else { '+' };
-                let s = format!("{value:.5}");
-                let mut text = format!(
-                    "{}E{}{:02}",
-                    s.trim_end_matches('0').trim_end_matches('.'),
-                    sign,
-                    exponent.abs()
-                );
-                if locale.numbers.symbols.decimal != "." {
-                    text = text.replace('.', &locale.numbers.symbols.decimal.to_string());
-                }
-                Formatted {
-                    text,
-                    color: None,
-                    error: None,
-                }
+            let mut text = format_general(value);
+            if locale.numbers.symbols.decimal != "." {
+                text = text.replace('.', &locale.numbers.symbols.decimal.to_string());
+            }
+            Formatted {
+                text,
+                color: None,
+                error: None,
             }
         }
         ParsePart::Date(p) => {
