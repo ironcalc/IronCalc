@@ -276,3 +276,31 @@ fn defined_names() {
     assert_eq!(model._get_text("Sheet2!A1"), *"0");
     assert_eq!(model._get_text("Sheet2!A2"), *"20");
 }
+
+#[test]
+fn maxa_mina_text_in_references_counts_as_zero() {
+    let mut model = new_empty_model();
+    model._set("B6", "-5");
+    model._set("B7", "Hello");
+    // In a range
+    model._set("A1", "=MAXA(-1, B6:B7)");
+    model._set("A2", "=MINA(1, B7:B8)");
+    // Also when the reference is a single cell
+    model._set("A3", "=MAXA(-1, B7)");
+    model._set("A4", "=MINA(1, B7)");
+    model._set("A5", "=MAXA(B7)");
+    // An empty cell is still ignored
+    model._set("A6", "=MAXA(-1, B8)");
+    // A boolean counts as 0 or 1
+    model._set("B9", "TRUE");
+    model._set("A7", "=MAXA(-1, B9)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0");
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"0");
+    assert_eq!(model._get_text("A4"), *"0");
+    assert_eq!(model._get_text("A5"), *"0");
+    assert_eq!(model._get_text("A6"), *"-1");
+    assert_eq!(model._get_text("A7"), *"1");
+}
