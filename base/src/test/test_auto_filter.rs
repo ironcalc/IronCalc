@@ -609,6 +609,80 @@ fn sort_fails_with_merged_cells_or_array_formulas() {
     assert_eq!(column_a(&model)[0], "banana");
 }
 
+#[test]
+fn sort_fails_with_spilled_arrays() {
+    let sort = Some(SortCondition {
+        column: 1,
+        descending: false,
+    });
+    let error = Err("Cannot sort rows: you cannot change part of an array".to_string());
+
+    // The whole array is in the range
+    let mut model = sample_model();
+    model._set("C2", "=B2:B7*10");
+    for row in 3..=7 {
+        model._set(&format!("C{row}"), "");
+    }
+    model.evaluate();
+    assert_eq!(model._get_text("C7"), "100");
+    model
+        .set_auto_filter(0, filter(sort.clone(), vec![]))
+        .unwrap();
+    assert_eq!(model.apply_auto_filter(0), error);
+    model.evaluate();
+    // Nothing moved and the array is still there
+    assert_eq!(column_a(&model)[0], "banana");
+    assert_eq!(model._get_formula("C2"), "=B2:B7*10");
+    assert_eq!(model._get_text("C2"), "300");
+    assert_eq!(model._get_text("C7"), "100");
+
+    // The array starts in the range and spills out of it
+    let mut model = sample_model();
+    model._set("D3", "=B3:B4*{1,2}");
+    model.evaluate();
+    assert_eq!(model._get_text("E4"), "0");
+    let with_range = |range: &str| AutoFilter {
+        range: range.to_string(),
+        ..filter(sort.clone(), vec![])
+    };
+    model.set_auto_filter(0, with_range("A1:D7")).unwrap();
+    assert_eq!(model.apply_auto_filter(0), error);
+    assert_eq!(column_a(&model)[0], "banana");
+
+    // Outside of the range it does not matter
+    model.set_auto_filter(0, with_range("A1:C7")).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(column_a(&model)[0], "Apple");
+
+    // The array starts in the header, that does not move, and spills into the rows
+    let mut model = sample_model();
+    model._set("D1", "=B1:B7");
+    model.evaluate();
+    assert_eq!(model._get_text("D7"), "10");
+    model.set_auto_filter(0, with_range("A1:D7")).unwrap();
+    assert_eq!(model.apply_auto_filter(0), error);
+    assert_eq!(column_a(&model)[0], "banana");
+}
+
+#[test]
+fn sort_moves_dynamic_formulas_that_do_not_spill() {
+    let mut model = sample_model();
+    // A formula that is evaluated as a dynamic array but is a single cell
+    model._set("C2", "=SUM(B2:B3*2)");
+    model.evaluate();
+    assert_eq!(model._get_text("C2"), "80");
+    let sort = Some(SortCondition {
+        column: 0,
+        descending: false,
+    });
+    model.set_auto_filter(0, filter(sort, vec![])).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    model.evaluate();
+    // "banana" is now in row 3, with its formula
+    assert_eq!(model._get_text("A3"), "banana");
+    assert_eq!(model._get_formula("C3"), "=SUM(B3:B4*2)");
+}
+
 // Insert, delete and move rows and columns
 
 /// The sample model with a filter in B3:D9 (so there is room around it),
