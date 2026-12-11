@@ -5,14 +5,17 @@ use wasm_bindgen::{
 };
 
 use ironcalc_base::{
-    cf_types::CfRuleInput,
+    cf_types::{CfCellFormat, CfDataBar, CfIcon, CfRating, CfRuleInput},
     colors,
     expressions::{
         lexer::util::get_tokens as tokenizer,
         types::Area,
-        utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
+        utils::{
+            column_to_number, is_valid_column_number, is_valid_row, number_to_column,
+            quote_name as quote_name_ic,
+        },
     },
-    types::{CellType, Color, Link, Style, StyleIncludes},
+    types::{CellType, Color, Dxf, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
     COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
@@ -128,6 +131,49 @@ impl From<ironcalc_base::FmtSettings> for FmtSettings {
     }
 }
 
+// Checks that the block of `width` x `height` cells at (`row`, `column`) is in the sheet
+fn check_block(row: i32, column: i32, width: i32, height: i32) -> Result<(), String> {
+    if width < 1 || height < 1 {
+        return Err(format!("Invalid block size: {width}x{height}"));
+    }
+    if !is_valid_row(row)
+        || !is_valid_row(row + height - 1)
+        || !is_valid_column_number(column)
+        || !is_valid_column_number(column + width - 1)
+    {
+        return Err(format!(
+            "Block at ({row}, {column}) of size {width}x{height} is out of the sheet"
+        ));
+    }
+    Ok(())
+}
+
+/// The conditional format of a cell, `CellConditionalFormat` in types.ts
+#[derive(Serialize)]
+struct CellConditionalFormat {
+    row: i32,
+    column: i32,
+    dxfs: Vec<Dxf>,
+    fill: Option<Color>,
+    data_bar: Option<CfDataBar>,
+    icon: Option<CfIcon>,
+    rating: Option<CfRating>,
+}
+
+impl CellConditionalFormat {
+    fn new(row: i32, column: i32, format: CfCellFormat) -> Self {
+        CellConditionalFormat {
+            row,
+            column,
+            dxfs: format.dxfs,
+            fill: format.fill,
+            data_bar: format.data_bar,
+            icon: format.icon,
+            rating: format.rating,
+        }
+    }
+}
+
 fn leak_str(s: &str) -> &'static str {
     Box::leak(s.to_owned().into_boxed_str())
 }
@@ -229,6 +275,63 @@ impl Model {
         self.model
             .get_cell_content(sheet, row, column)
             .map_err(to_js_error)
+    }
+
+    /// What conditional formatting does to a cell, apart from its own style, as
+    /// the last evaluation computed it, or `null` if no rule applies. These are
+    /// the results `getCellStyle` merges into the style.
+    #[wasm_bindgen(
+        js_name = "getCellConditionalFormat",
+        unchecked_return_type = "CellConditionalFormat | null"
+    )]
+    pub fn get_cell_conditional_format(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<JsValue, JsError> {
+        let format = self
+            .model
+            .get_cell_conditional_format(sheet, row, column)
+            .map_err(to_js_error)?
+            .map(|format| CellConditionalFormat::new(row, column, format));
+        match format {
+            Some(format) => {
+                serde_wasm_bindgen::to_value(&format).map_err(|e| to_js_error(e.to_string()))
+            }
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    /// The conditional formats of the cells of a block that have one, as
+    /// `getCellConditionalFormat` gives them, in one call, row by row from the
+    /// top. Cells without one are left out.
+    #[wasm_bindgen(
+        js_name = "getConditionalFormatsBlock",
+        unchecked_return_type = "CellConditionalFormat[]"
+    )]
+    pub fn get_conditional_formats_block(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        width: i32,
+        height: i32,
+    ) -> Result<JsValue, JsError> {
+        check_block(row, column, width, height).map_err(to_js_error)?;
+        let mut formats = Vec::new();
+        for r in row..row + height {
+            for c in column..column + width {
+                if let Some(format) = self
+                    .model
+                    .get_cell_conditional_format(sheet, r, c)
+                    .map_err(to_js_error)?
+                {
+                    formats.push(CellConditionalFormat::new(r, c, format));
+                }
+            }
+        }
+        serde_wasm_bindgen::to_value(&formats).map_err(|e| to_js_error(e.to_string()))
     }
 
     /// Returns completion information for a formula being edited in a cell.

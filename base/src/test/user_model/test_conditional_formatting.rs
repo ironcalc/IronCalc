@@ -4,7 +4,7 @@
 use crate::{
     cf_types::{CfRule, CfRuleInput, Cfvo, ColorScaleThreshold, Icon, ValueOperator},
     test::user_model::util::new_empty_user_model,
-    types::{Color, Dxf, Fill},
+    types::{Color, Dxf, DxfFont, Fill},
 };
 
 fn color_scale() -> CfRuleInput {
@@ -1219,4 +1219,83 @@ fn test_undo_redo_lower_priority() {
 
     model.redo().unwrap();
     assert_eq!(priorities(&model), vec![2, 1]);
+}
+
+// ---------------------------------------------------------------------------
+// The conditional format of a cell, apart from its style
+// ---------------------------------------------------------------------------
+
+fn formula_rule(formula: &str, format: Dxf) -> CfRuleInput {
+    CfRuleInput::Formula {
+        formula: formula.to_string(),
+        format,
+        stop_if_true: false,
+    }
+}
+
+#[test]
+fn test_cell_conditional_format() {
+    let mut model = new_empty_user_model();
+    for row in 1i32..=5 {
+        model
+            .set_user_input(0, row, 1, &(row * 10).to_string())
+            .unwrap();
+        model.set_user_input(0, row, 2, &row.to_string()).unwrap();
+    }
+    let red_fill = Dxf {
+        fill: Some(Fill {
+            color: Color::Rgb("#FF0000".to_string()),
+        }),
+        ..Default::default()
+    };
+    // An override equal to the default: not bold
+    let not_bold = Dxf {
+        font: Some(DxfFont {
+            b: Some(false),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    model
+        .add_conditional_formatting(0, "A1:A5", formula_rule("=A1>20", red_fill.clone()))
+        .unwrap();
+    model
+        .add_conditional_formatting(0, "A1:A5", formula_rule("=A1>30", not_bold.clone()))
+        .unwrap();
+    model
+        .add_conditional_formatting(0, "B1:B5", color_scale())
+        .unwrap();
+    model
+        .add_conditional_formatting(0, "B1:B5", data_bar())
+        .unwrap();
+
+    // No rule applies
+    assert!(model
+        .get_cell_conditional_format(0, 1, 1)
+        .unwrap()
+        .is_none());
+    assert!(model
+        .get_cell_conditional_format(0, 9, 9)
+        .unwrap()
+        .is_none());
+
+    let format = model.get_cell_conditional_format(0, 3, 1).unwrap().unwrap();
+    assert_eq!(format.dxfs, vec![red_fill.clone()]);
+
+    // The formats come in the order they are applied
+    let format = model.get_cell_conditional_format(0, 4, 1).unwrap().unwrap();
+    assert_eq!(format.dxfs, vec![red_fill, not_bold]);
+    assert!(format.fill.is_none());
+    assert!(format.data_bar.is_none());
+    assert!(format.icon.is_none());
+    assert!(format.rating.is_none());
+
+    let format = model.get_cell_conditional_format(0, 5, 2).unwrap().unwrap();
+    assert!(format.dxfs.is_empty());
+    assert_eq!(format.fill, Some(Color::Rgb("#00FF00".to_string())));
+    let data_bar = format.data_bar.unwrap();
+    assert_eq!(data_bar.value, 1.0);
+    assert_eq!(data_bar.positive_color, Color::Rgb("#0000FF".to_string()));
+
+    assert!(model.get_cell_conditional_format(9, 1, 1).is_err());
 }
