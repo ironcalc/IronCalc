@@ -8,31 +8,47 @@ lang: en-US
 
 From within your keyboard you can navigate and interact with the spreadsheet.
 
+With a cell selected, press Ctrl + / (⌘ + / on Mac) to see this list next to
+your spreadsheet.
+
 ## Navigation Shortcuts
 
-| Action                  | Linux/Windows     | Mac            |
-| ----------------------- | ----------------- | -------------- |
-| Move one cell           | Arrow Keys        | Arrow Keys     |
-| Move down (Excel-style) | Enter             | Enter          |
-| Move right              | Tab               | Tab            |
-| Move left               | Shift + Tab       | Shift + Tab    |
-| Jump to first column    | Home              | Fn + ←         |
-| Jump to last column     | End               | Fn + →         |
-| Scroll one screen down  | PageDown          | Fn + ↓         |
-| Scroll one screen up    | PageUp            | Fn + ↑         |
-| Jump to cell edge       | Ctrl + Arrow Keys | ⌘ + Arrow Keys |
-| Jump to start of sheet  | Ctrl + Home       | ⌘ + Fn + ←     |
-| Jump to end of sheet    | Ctrl + End        | ⌘ + Fn + →     |
+| Action                      | Linux/Windows     | Mac            |
+| --------------------------- | ----------------- | -------------- |
+| Move one cell               | Arrow Keys        | Arrow Keys     |
+| Move down (Excel-style)     | Enter             | Enter          |
+| Move right                  | Tab               | Tab            |
+| Move left                   | Shift + Tab       | Shift + Tab    |
+| Jump to first column        | Home              | Fn + ←         |
+| Jump to last column         | End               | Fn + →         |
+| Scroll one screen down      | PageDown          | Fn + ↓         |
+| Scroll one screen up        | PageUp            | Fn + ↑         |
+| Jump to edge of data        | Ctrl + Arrow Keys | ⌘ + Arrow Keys |
+| Jump to first cell          | Ctrl + Home       | ⌘ + Fn + ←     |
+| Jump to last cell with data | Ctrl + End        | ⌘ + Fn + →     |
 
 ## Selection & Editing
 
-| Action               | Linux/Windows      | Mac                |
-| -------------------- | ------------------ | ------------------ |
-| Expand selection     | Shift + Arrow Keys | Shift + Arrow Keys |
-| Select entire column | Ctrl + Space       | Ctrl + Space       |
-| Select entire row    | Shift + Space      | Shift + Space      |
-| Start editing a cell | F2                 | F2                 |
-| Edit directly        | Any key            | Any key            |
+| Action                        | Linux/Windows             | Mac                    |
+| ----------------------------- | ------------------------- | ---------------------- |
+| Expand selection              | Shift + Arrow Keys        | Shift + Arrow Keys     |
+| Expand to edge of data        | Ctrl + Shift + Arrow Keys | ⌘ + Shift + Arrow Keys |
+| Expand to first cell          | Ctrl + Shift + Home       | ⌘ + Shift + Fn + ←     |
+| Expand to last cell with data | Ctrl + Shift + End        | ⌘ + Shift + Fn + →     |
+| Select entire column          | Ctrl + Space              | Ctrl + Space           |
+| Select entire row             | Shift + Space             | Shift + Space          |
+| Start editing a cell          | F2                        | F2                     |
+| Edit directly                 | Any key                   | Any key                |
+
+While typing in a cell:
+
+| Action                       | Linux/Windows        | Mac                  |
+| ---------------------------- | -------------------- | -------------------- |
+| Confirm and move down        | Enter                | Enter                |
+| Confirm and move up          | Shift + Enter        | Shift + Enter        |
+| New line in the cell         | Alt + Enter          | ⌥ + Enter            |
+| Enter as an array formula    | Ctrl + Shift + Enter | Ctrl + Shift + Enter |
+| Change reference type ($A$1) | F4                   | F4                   |
 
 ## Clipboard
 
@@ -44,11 +60,12 @@ From within your keyboard you can navigate and interact with the spreadsheet.
 
 ## Text Styling
 
-| Action    | Linux/Windows  | Mac   |
-| --------- | -------------- | ----- |
-| Bold      | Ctrl + B       | ⌘ + B |
-| Italic    | Ctrl + I       | ⌘ + I |
-| Underline | Ctrl + U       | ⌘ + U |
+| Action              | Linux/Windows | Mac   |
+| ------------------- | ------------- | ----- |
+| Bold                | Ctrl + B      | ⌘ + B |
+| Italic              | Ctrl + I      | ⌘ + I |
+| Underline           | Ctrl + U      | ⌘ + U |
+| Insert or edit link | Ctrl + K      | ⌘ + K |
 
 ## Undo / Redo
 
@@ -80,4 +97,4 @@ toolbar offers the same actions and a few preset levels.
 | Action        | Linux/Windows/Mac    |
 | ------------- | -------------------- |
 | Cancel action | Escape               |
-| Delete cells  | Delete               |
+| Clear cells   | Delete               |
