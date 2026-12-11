@@ -46,6 +46,7 @@ use crate::calc_result::CalcResult;
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::token::Error;
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::criteria_index::{CriteriaIndex, CriteriaIndexKey};
 use crate::model::Model;
 use crate::types::{ArrayKind, Cell, Worksheet};
 
@@ -395,6 +396,10 @@ pub(crate) struct Evaluation {
     pub(crate) seen: HashMap<CellKey, SeenRecord, KeyBuild>,
     /// Rectangles read as empty in one go, with their root (`SeenRange`).
     pub(crate) seen_ranges: Vec<SeenRange>,
+    /// The criteria indexes of the current pass (`Model::criteria_index`).
+    pub(crate) criteria_indexes: HashMap<CriteriaIndexKey, Arc<CriteriaIndex>>,
+    /// The blocks the current pass has asked for an index once.
+    pub(crate) criteria_index_requests: HashSet<CriteriaIndexKey>,
     /// Set when the current pass must be abandoned. Every evaluation in
     /// progress then returns without storing anything.
     pub(crate) restart: Option<Restart>,
@@ -467,6 +472,8 @@ impl Default for Evaluation {
             circular: HashSet::default(),
             seen: HashMap::default(),
             seen_ranges: Vec::new(),
+            criteria_indexes: HashMap::new(),
+            criteria_index_requests: HashSet::new(),
             restart: None,
             in_pass: false,
             record_reads: false,
@@ -714,6 +721,8 @@ impl<'a> Model<'a> {
         state.stack.clear();
         state.seen.clear();
         state.seen_ranges.clear();
+        state.criteria_indexes.clear();
+        state.criteria_index_requests.clear();
         state.restart = None;
         state.depth = 0;
         state.unwinding = false;
