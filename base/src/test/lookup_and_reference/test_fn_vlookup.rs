@@ -134,20 +134,21 @@ fn test_vlookup_exact_empty_cell() {
             &format!("=VLOOKUP(FALSE,{table},2,FALSE)"),
         );
         model._set(&format!("J{r}"), &format!("=VLOOKUP(B2,{table},2,FALSE)"));
+        model._set(&format!("K{r}"), &format!("=VLOOKUP(,{table},2,FALSE)"));
     }
     model.evaluate();
     // Rows are the keys (empty cell, 0, FALSE, ""), columns the lookup values
-    // (empty cell, 0, FALSE, ""). An empty key is never found, and an empty
-    // lookup value is the number 0.
+    // (empty cell, 0, FALSE, "", omitted). An empty key is never found, and an
+    // empty lookup value or an omitted one is the number 0.
     let expected = [
-        ["#N/A", "#N/A", "#N/A", "#N/A"],
-        ["2", "2", "#N/A", "#N/A"],
-        ["#N/A", "#N/A", "3", "#N/A"],
-        ["#N/A", "#N/A", "#N/A", "4"],
+        ["#N/A", "#N/A", "#N/A", "#N/A", "#N/A"],
+        ["2", "2", "#N/A", "#N/A", "2"],
+        ["#N/A", "#N/A", "3", "#N/A", "#N/A"],
+        ["#N/A", "#N/A", "#N/A", "4", "#N/A"],
     ];
     for (row, values) in expected.iter().enumerate() {
         for (column, value) in values.iter().enumerate() {
-            let cell = format!("{}{}", ["G", "H", "I", "J"][column], row + 1);
+            let cell = format!("{}{}", ["G", "H", "I", "J", "K"][column], row + 1);
             assert_eq!(model._get_text(&cell), *value, "{cell}");
         }
     }
