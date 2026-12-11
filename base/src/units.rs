@@ -74,6 +74,13 @@ fn get_units_from_format_string(num_fmt: &str) -> Option<Units> {
                     precision: part.precision,
                     currency: "€".to_string(),
                 })
+            } else if num_fmt.contains('£') {
+                Some(Units::Currency {
+                    num_fmt: num_fmt.to_string(),
+                    group_separator: part.use_thousands,
+                    precision: part.precision,
+                    currency: "£".to_string(),
+                })
             } else {
                 Some(Units::Number {
                     num_fmt: num_fmt.to_string(),
