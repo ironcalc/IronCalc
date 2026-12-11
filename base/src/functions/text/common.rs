@@ -322,6 +322,16 @@ fn search(search_for: &str, text: &str, start: usize) -> Option<i32> {
 
 /// Numbers join the concatenation as Excel formats them (`number_to_text`),
 /// not with Rust's `{}` formatting (CONCAT, TEXTJOIN #1665).
+fn array_node_into_calc_result(node: ArrayNode, cell: CellReferenceIndex) -> CalcResult {
+    match node {
+        ArrayNode::Number(n) => CalcResult::Number(n),
+        ArrayNode::String(s) => CalcResult::String(s),
+        ArrayNode::Boolean(b) => CalcResult::Boolean(b),
+        ArrayNode::Empty => CalcResult::EmptyCell,
+        ArrayNode::Error(e) => CalcResult::new_error(e, cell, "Array error".into()),
+    }
+}
+
 fn concat_number(result: String, value: f64) -> String {
     result + &number_to_text(value)
 }
@@ -1041,49 +1051,97 @@ impl<'a> Model<'a> {
         if !(3..=254).contains(&args.len()) {
             return CalcResult::new_args_number_error(cell);
         }
-        let delimiter = match self.get_string(&args[0], cell) {
-            Ok(s) => s,
-            Err(e) => return e,
+        let to_text = |v: CalcResult| -> Result<String, CalcResult> {
+            match v {
+                CalcResult::String(s) => Ok(s),
+                CalcResult::Number(n) => Ok(concat_number(String::new(), n)),
+                CalcResult::Boolean(b) => Ok(if b { "TRUE" } else { "FALSE" }.into()),
+                CalcResult::EmptyCell | CalcResult::EmptyArg => Ok(String::new()),
+                e @ CalcResult::Error { .. } => Err(e),
+                _ => Err(CalcResult::new_error(
+                    Error::VALUE,
+                    cell,
+                    "Expected text or values".into(),
+                )),
+            }
         };
-        let ignore_empty = match self.get_boolean(&args[1], cell) {
-            Ok(b) => b,
-            Err(e) => return e,
+        // The delimiter might be a range or an array: its values are used in
+        // turn, row by row, starting again from the first after the last.
+        let mut delimiters = Vec::new();
+        match self.evaluate_node_in_context(&args[0], cell) {
+            CalcResult::Range { left, right } => {
+                if left.sheet != right.sheet {
+                    return CalcResult::new_error(
+                        Error::VALUE,
+                        cell,
+                        "Ranges are in different sheets".into(),
+                    );
+                }
+                for row in left.row..=right.row {
+                    for column in left.column..=right.column {
+                        match to_text(self.evaluate_cell(CellReferenceIndex {
+                            sheet: left.sheet,
+                            row,
+                            column,
+                        })) {
+                            Ok(s) => delimiters.push(s),
+                            Err(e) => return e,
+                        }
+                    }
+                }
+            }
+            CalcResult::Array(rows) => {
+                for v in rows.into_iter().flatten() {
+                    match to_text(array_node_into_calc_result(v, cell)) {
+                        Ok(s) => delimiters.push(s),
+                        Err(e) => return e,
+                    }
+                }
+            }
+            v => match to_text(v) {
+                Ok(s) => delimiters.push(s),
+                Err(e) => return e,
+            },
+        }
+        if delimiters.is_empty() {
+            delimiters.push(String::new());
+        }
+        let no_delimiter = delimiters.iter().all(|d| d.is_empty());
+        // An omitted ignore_empty is TRUE: =TEXTJOIN("-",,"a",,"b") is "a-b"
+        let ignore_empty = if matches!(args[1], Node::EmptyArgKind) {
+            true
+        } else {
+            match self.get_boolean(&args[1], cell) {
+                Ok(b) => b,
+                Err(e) => return e,
+            }
         };
         let mut result = String::new();
         let mut length = 0usize;
-        let mut first = true;
-        let delimiter_len = delimiter.chars().count();
+        // number of texts joined so far
+        let mut count = 0usize;
         let mut append = |v: CalcResult| -> Result<(), CalcResult> {
-            let text = match v {
-                CalcResult::String(s) => s,
-                CalcResult::Number(n) => concat_number(String::new(), n),
-                CalcResult::Boolean(b) => if b { "TRUE" } else { "FALSE" }.into(),
-                CalcResult::EmptyCell | CalcResult::EmptyArg => String::new(),
-                e @ CalcResult::Error { .. } => return Err(e),
-                _ => {
-                    return Err(CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        "Expected text or values".into(),
-                    ))
-                }
-            };
+            let text = to_text(v)?;
             if ignore_empty && text.is_empty() {
                 return Ok(());
             }
-            length += text.chars().count() + if first { 0 } else { delimiter_len };
+            let delimiter = if count == 0 {
+                ""
+            } else {
+                delimiters[(count - 1) % delimiters.len()].as_str()
+            };
+            length += delimiter.chars().count() + text.chars().count();
             if length > 32767 {
+                // Excel returns #CALC! here (stored as #VALUE! for old readers)
                 return Err(CalcResult::new_error(
-                    Error::VALUE,
+                    Error::CALC,
                     cell,
                     "TEXTJOIN result exceeds 32767 characters".into(),
                 ));
             }
-            if !first {
-                result.push_str(&delimiter);
-            }
-            first = false;
+            result.push_str(delimiter);
             result.push_str(&text);
+            count += 1;
             Ok(())
         };
         for arg in &args[2..] {
@@ -1098,7 +1156,7 @@ impl<'a> Model<'a> {
                     }
                     let (mut row2, mut col2) = (right.row, right.column);
                     // Clipping is safe only when omitted blanks contribute no delimiters.
-                    if ignore_empty || delimiter.is_empty() {
+                    if ignore_empty || no_delimiter {
                         match self.clip_to_used_area(left.sheet, left.row, left.column, row2, col2)
                         {
                             Ok((r, c)) => {
@@ -1122,16 +1180,7 @@ impl<'a> Model<'a> {
                 }
                 CalcResult::Array(rows) => {
                     for v in rows.into_iter().flatten() {
-                        let v = match v {
-                            ArrayNode::Number(n) => CalcResult::Number(n),
-                            ArrayNode::String(s) => CalcResult::String(s),
-                            ArrayNode::Boolean(b) => CalcResult::Boolean(b),
-                            ArrayNode::Empty => CalcResult::EmptyCell,
-                            ArrayNode::Error(e) => {
-                                CalcResult::new_error(e, cell, "Array error".into())
-                            }
-                        };
-                        if let Err(e) = append(v) {
+                        if let Err(e) = append(array_node_into_calc_result(v, cell)) {
                             return e;
                         }
                     }
