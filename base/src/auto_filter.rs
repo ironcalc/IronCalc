@@ -491,7 +491,8 @@ impl<'a> Model<'a> {
     /// pointing to the same relative position and formulas in other cells keep
     /// pointing to the same position, not to the same content.
     ///
-    /// Fails if a merged cell or a CSE array formula has cells in the range.
+    /// Fails if a merged cell or an array (a CSE array formula or a dynamic array
+    /// that spills) has cells in the range.
     pub(crate) fn permute_rows(
         &mut self,
         sheet: u32,
@@ -535,21 +536,20 @@ impl<'a> Model<'a> {
                     .sheet_data
                     .cells_in_row_between(row, first_column, last_column)
             {
-                let anchor = match &*cell {
-                    Cell::ArrayFormula { kind, .. } => Some(kind.clone()),
-                    Cell::SpillCell { a, .. } => match worksheet.cell(a.0, a.1).as_deref() {
-                        Some(Cell::ArrayFormula { kind, .. }) => Some(kind.clone()),
-                        _ => None,
-                    },
-                    _ => None,
+                // Sorting would move part of an array, Excel does not do it either.
+                // A dynamic array formula that does not spill is a normal cell.
+                let in_array = match &*cell {
+                    Cell::ArrayFormula { kind, r, .. } => *kind == ArrayKind::Cse || *r != (1, 1),
+                    Cell::SpillCell { .. } => true,
+                    _ => false,
                 };
-                if anchor == Some(ArrayKind::Cse) {
-                    return Err("Cannot sort rows with array formulas".to_string());
+                if in_array {
+                    return Err("Cannot sort rows: you cannot change part of an array".to_string());
                 }
             }
         }
 
-        // Dynamic arrays spill again in the next evaluation
+        // The dynamic arrays of the sheet might spill differently in the next evaluation
         self.reset_dynamic_array_spills(sheet)?;
 
         let new_row = |row: i32| {
