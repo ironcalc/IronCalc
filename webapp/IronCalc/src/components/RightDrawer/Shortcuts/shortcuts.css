@@ -1,0 +1,108 @@
+.ic-shortcuts-container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--typography-font-family);
+  font-size: var(--typography-font-size);
+  color: var(--palette-common-black);
+}
+
+.ic-shortcuts-header {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--palette-grey-300);
+  flex-shrink: 0;
+}
+
+.ic-shortcuts-search {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--palette-grey-300);
+}
+
+.ic-shortcuts-search .ic-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ic-shortcuts-search .ic-input-control {
+  border: none;
+  border-radius: 0;
+  width: 100%;
+  background-color: var(--palette-common-white);
+}
+
+.ic-shortcuts-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+  color: var(--palette-grey-600);
+}
+
+.ic-shortcuts-content {
+  flex: 1;
+  overflow: auto;
+}
+
+.ic-shortcuts-section {
+  padding: 12px;
+  border-bottom: 1px solid var(--palette-grey-300);
+}
+
+.ic-shortcuts-title {
+  margin: 0 0 8px;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--palette-grey-500);
+}
+
+.ic-shortcuts-list {
+  margin: 0;
+}
+
+.ic-shortcuts-list-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.ic-shortcuts-list-row dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 0;
+}
+
+.ic-shortcuts-combo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--palette-grey-500);
+}
+
+.ic-shortcuts-combo kbd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--palette-grey-300);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--palette-grey-700);
+  white-space: nowrap;
+}

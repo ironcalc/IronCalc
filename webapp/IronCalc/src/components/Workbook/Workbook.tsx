@@ -756,6 +756,13 @@ const Workbook = (
       });
       setRedrawId((id) => id + 1);
     },
+    onToggleShortcuts: (): void => {
+      if (isDrawerOpen && drawerType === "shortcuts") {
+        setDrawerOpen(false);
+      } else {
+        openDrawer("shortcuts");
+      }
+    },
     onBold: actions.toggleBold,
     onItalic: actions.toggleItalic,
     onUnderline: actions.toggleUnderline,

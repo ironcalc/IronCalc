@@ -13,6 +13,7 @@ import ConditionalFormatting from "./ConditionalFormatting/ConditionalFormatting
 import NamedRanges from "./NamedRanges/NamedRanges";
 import NamedStylesPanel from "./NamedStyles/NamedStylesPanel";
 import Settings from "./Settings/Settings";
+import Shortcuts from "./Shortcuts/Shortcuts";
 import Themes from "./Themes/themes";
 import "./rightdrawer.css";
 import { useTranslation } from "react-i18next";
@@ -35,7 +36,8 @@ export type DrawerType =
   | "settings"
   | "conditionalFormatting"
   | "autoFilter"
-  | "themes";
+  | "themes"
+  | "shortcuts";
 
 interface RightDrawerProps {
   isOpen: boolean;
@@ -248,6 +250,8 @@ const RightDrawer = ({
             focus={autoFilterFocus}
           />
         );
+      case "shortcuts":
+        return <Shortcuts onClose={onClose} />;
       case "themes":
         return (
           <Themes

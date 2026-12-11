@@ -14,6 +14,7 @@ interface Options {
     key: "ArrowRight" | "ArrowLeft" | "ArrowUp" | "ArrowDown",
   ) => void;
   onEditKeyPressStart: (initText: string) => void;
+  onToggleShortcuts: () => void;
   onCellEditStart: () => void;
   onBold: () => void;
   onItalic: () => void;
@@ -66,6 +67,7 @@ interface Options {
 // * Ctrl+k: insert/edit link
 // * Ctrl+z/y: undo/redo
 // * F2: start editing
+// * Ctrl+/: show or hide the list of shortcuts
 // * Ctrl+Space: select column
 // * Shift+Space: select row
 // * Ctrl+Plus/Minus: zoom in/out, Ctrl+0: zoom to 100%
@@ -101,6 +103,13 @@ const useKeyboardNavigation = (
       const isCtrl = event.metaKey || event.ctrlKey;
       const isShift = event.shiftKey;
       const isAlt = event.altKey;
+      // Whatever Shift says: some layouts need it to type "/"
+      if (isCtrl && !isAlt && key === "/") {
+        options.onToggleShortcuts();
+        event.stopPropagation();
+        event.preventDefault();
+        return;
+      }
       if (isCtrl && !isShift && !isAlt) {
         // Ctrl+...
         switch (lowerKey) {
