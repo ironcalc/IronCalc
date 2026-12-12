@@ -3,14 +3,19 @@ macro_rules! single_number_fn {
     // The macro takes:
     //   1) A function name to define (e.g. fn_sin)
     //   2) The operation to apply (e.g. f64::sin)
+    // Optionally, between them, the method that reads the argument
+    // (get_number_or_array by default, get_number_or_array_no_bools to reject booleans)
     ($fn_name:ident, $op:expr) => {
+        single_number_fn!($fn_name, get_number_or_array, $op);
+    };
+    ($fn_name:ident, $get_arg:ident, $op:expr) => {
         pub(crate) fn $fn_name(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
             // 1) Check exactly one argument
             if args.len() != 1 {
                 return CalcResult::new_args_number_error(cell);
             }
             // 2) Try to get a "NumberOrArray"
-            match self.get_number_or_array(&args[0], cell) {
+            match self.$get_arg(&args[0], cell) {
                 // -----------------------------------------
                 // Case A: It's a single number
                 // -----------------------------------------
