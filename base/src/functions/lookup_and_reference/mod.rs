@@ -419,13 +419,6 @@ impl<'a> Model<'a> {
         if target.is_error() {
             return target;
         }
-        if matches!(target, CalcResult::EmptyCell) {
-            return CalcResult::Error {
-                error: Error::NA,
-                origin: cell,
-                message: "Cannot match empty cell".to_string(),
-            };
-        }
         let match_type = if args.len() == 3 {
             match self.get_number(&args[2], cell) {
                 Ok(v) => v as i32,
@@ -433,6 +426,21 @@ impl<'a> Model<'a> {
             }
         } else {
             1
+        };
+        let target = match target {
+            // An exact MATCH uses numeric zero for a blank or omitted lookup
+            // value, without treating blank or boolean entries as numeric zeros.
+            CalcResult::EmptyCell | CalcResult::EmptyArg if match_type == 0 => {
+                CalcResult::Number(0.0)
+            }
+            CalcResult::EmptyCell => {
+                return CalcResult::Error {
+                    error: Error::NA,
+                    origin: cell,
+                    message: "Cannot match empty cell".to_string(),
+                };
+            }
+            _ => target,
         };
         let match_range = self.evaluate_node_in_context(&args[1], cell);
 
