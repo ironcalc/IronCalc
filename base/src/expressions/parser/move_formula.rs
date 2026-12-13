@@ -543,6 +543,12 @@ fn to_string_moved(
                 }
             }
         },
+        ParenthesesKind(inner) => {
+            format!(
+                "({})",
+                to_string_moved(inner, move_context, locale, language)
+            )
+        }
         ErrorKind(kind) => kind.to_localized_error_string(language),
         ParseErrorKind { formula, .. } => formula.to_string(),
         EmptyArgKind => "".to_string(),

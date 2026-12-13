@@ -64,6 +64,7 @@ mod tests;
 /// (intersection) operator takes on its left.
 fn is_reference_node(node: &Node) -> bool {
     match node {
+        Node::ParenthesesKind(inner) => is_reference_node(inner),
         Node::ReferenceKind { .. }
         | Node::RangeKind { .. }
         | Node::OpRangeKind { .. }
@@ -340,6 +341,9 @@ pub enum Node {
         kind: OpUnary,
         right: Box<Node>,
     },
+    /// Parentheses around a reference, as in `(B1)`. The reference is what
+    /// is inside. The parentheses stay so FORMULATEXT can show them.
+    ParenthesesKind(Box<Node>),
     ErrorKind(token::Error),
     ParseErrorKind {
         formula: String,
@@ -974,7 +978,24 @@ impl<'a> Parser<'a> {
                         message: err.message,
                     };
                 }
-                t
+                // `(A1,C1)` is a union; those parentheses are its syntax.
+                // Parentheses around a reference are kept, so `(B1)` is still
+                // that reference and FORMULATEXT can show them. Other
+                // grouping is rebuilt from precedence when the formula is
+                // written back.
+                if matches!(
+                    t,
+                    Node::ReferenceKind { .. }
+                        | Node::RangeKind { .. }
+                        | Node::DefinedNameKind { .. }
+                        | Node::NamedVariableKind { .. }
+                        | Node::WrongReferenceKind { .. }
+                        | Node::WrongRangeKind { .. }
+                ) {
+                    Node::ParenthesesKind(Box::new(t))
+                } else {
+                    t
+                }
             }
             TokenType::Number(s) => Node::NumberKind(s),
             TokenType::String(s) => Node::StringKind(s),

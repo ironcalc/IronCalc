@@ -277,7 +277,7 @@ impl<'a> Model<'a> {
                 }
             }
             Node::FunctionKind { kind, args } => self.compute_function_units(kind, args, cell),
-            Node::UnaryKind { kind: _, right } => {
+            Node::UnaryKind { kind: _, right } | Node::ParenthesesKind(right) => {
                 // What happens if kind => OpUnary::Percentage?
                 self.compute_node_units(right, cell)
             }

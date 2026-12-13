@@ -413,6 +413,12 @@ impl<'a> Model<'a> {
             },
             // A variable holds what it was bound to, a reference included
             Node::NamedVariableKind { .. } => self.variable_value(node, cell),
+            // `(B1)` is still the reference B1.
+            Node::ParenthesesKind(inner) => self.evaluate_node_with_reference(inner, cell),
+            // IF, INDEX and the other functions that can hand a reference back
+            // do so here, including a reference to one cell. In value context
+            // that cell is read instead.
+            Node::FunctionKind { kind, args } => self.evaluate_function_reference(kind, args, cell),
             // A defined name that stands for a reference is that reference,
             // to a single cell as well
             Node::DefinedNameKind { name, scope, .. } => {
@@ -1115,6 +1121,7 @@ impl<'a> Model<'a> {
             CompareKind { kind, left, right } => self.handle_comparison(left, right, cell, kind),
             // What they are applied to is turned into a number, and they work
             // element by element on a range or an array
+            ParenthesesKind(inner) => self.evaluate_node_in_context(inner, cell),
             UnaryKind { kind, right } => match kind {
                 OpUnary::Minus => self.apply_number_unary(right, cell, |f| Ok(-f)),
                 OpUnary::Percentage => self.apply_number_unary(right, cell, |f| Ok(f / 100.0)),

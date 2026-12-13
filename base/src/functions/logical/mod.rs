@@ -110,6 +110,25 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_if(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        self.if_branches(args, cell, false)
+    }
+
+    /// `IF` where a reference is wanted. The chosen branch stays a reference,
+    /// including a reference to one cell.
+    pub(crate) fn fn_if_reference(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        self.if_branches(args, cell, true)
+    }
+
+    fn if_branches(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        reference: bool,
+    ) -> CalcResult {
         if args.len() != 2 && args.len() != 3 {
             return CalcResult::new_args_number_error(cell);
         }
@@ -128,12 +147,17 @@ impl<'a> Model<'a> {
                     Ok(b) => b,
                     Err(e) => return e,
                 };
-                return if b {
-                    self.evaluate_node_in_context(&args[1], cell)
+                let branch = if b {
+                    Some(&args[1])
                 } else if has_else {
-                    self.evaluate_node_in_context(&args[2], cell)
+                    Some(&args[2])
                 } else {
-                    CalcResult::Boolean(false)
+                    None
+                };
+                return match branch {
+                    Some(branch) if reference => self.evaluate_node_with_reference(branch, cell),
+                    Some(branch) => self.evaluate_node_in_context(branch, cell),
+                    None => CalcResult::Boolean(false),
                 };
             }
         };
@@ -281,6 +305,24 @@ impl<'a> Model<'a> {
 
     /// =IFS(condition1, value, [condition, value]*)
     pub(crate) fn fn_ifs(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        self.ifs_value(args, cell, false)
+    }
+
+    /// `IFS` where a reference is wanted. The chosen value stays a reference.
+    pub(crate) fn fn_ifs_reference(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        self.ifs_value(args, cell, true)
+    }
+
+    fn ifs_value(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        reference: bool,
+    ) -> CalcResult {
         let args_count = args.len();
         if args_count < 2 {
             return CalcResult::new_args_number_error(cell);
@@ -295,7 +337,12 @@ impl<'a> Model<'a> {
             match value {
                 Ok(b) => {
                     if b {
-                        return self.evaluate_node_in_context(&args[2 * case_index + 1], cell);
+                        let chosen = &args[2 * case_index + 1];
+                        return if reference {
+                            self.evaluate_node_with_reference(chosen, cell)
+                        } else {
+                            self.evaluate_node_in_context(chosen, cell)
+                        };
                     }
                 }
                 Err(s) => return s,

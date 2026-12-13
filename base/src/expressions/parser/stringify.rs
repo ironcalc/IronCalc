@@ -270,7 +270,9 @@ fn visit_names(
                 visit_names(area, bound, visit);
             }
         }
-        Node::UnaryKind { right, .. } => visit_names(right, bound, visit),
+        Node::UnaryKind { right, .. } | Node::ParenthesesKind(right) => {
+            visit_names(right, bound, visit)
+        }
         Node::ImplicitIntersection { child, .. } | Node::SpillRangeOperator { child } => {
             visit_names(child, bound, visit)
         }
@@ -1116,6 +1118,7 @@ fn stringify(
                 BooleanKind(_)
                 | NumberKind(_)
                 | UnaryKind { .. }
+                | ParenthesesKind(_)
                 | StringKind(_)
                 | ReferenceKind { .. }
                 | RangeKind { .. }
@@ -1164,6 +1167,7 @@ fn stringify(
                 BooleanKind(_)
                 | NumberKind(_)
                 | StringKind(_)
+                | ParenthesesKind(_)
                 | ReferenceKind { .. }
                 | RangeKind { .. }
                 | WrongReferenceKind { .. }
@@ -1291,6 +1295,7 @@ fn stringify(
                     BooleanKind(_)
                     | NumberKind(_)
                     | StringKind(_)
+                    | ParenthesesKind(_)
                     | ReferenceKind { .. }
                     | RangeKind { .. }
                     | WrongReferenceKind { .. }
@@ -1368,6 +1373,17 @@ fn stringify(
                 }
             }
         },
+        ParenthesesKind(inner) => format!(
+            "({})",
+            stringify(
+                inner,
+                context,
+                displace_data,
+                export_to_excel,
+                locale,
+                language
+            )
+        ),
         ErrorKind(kind) => kind.to_localized_error_string(language),
         ParseErrorKind { formula, .. } => formula.to_string(),
         EmptyArgKind => "".to_string(),
@@ -1494,6 +1510,7 @@ fn stringify(
             let is_primary = match **child {
                 BooleanKind(_)
                 | StringKind(_)
+                | ParenthesesKind(_)
                 | ReferenceKind { .. }
                 | RangeKind { .. }
                 | WrongReferenceKind { .. }
@@ -1623,7 +1640,7 @@ pub(crate) fn rename_sheet_in_node(node: &mut Node, sheet_index: u32, new_name: 
             rename_sheet_in_node(left, sheet_index, new_name);
             rename_sheet_in_node(right, sheet_index, new_name);
         }
-        Node::UnaryKind { kind: _, right } => {
+        Node::UnaryKind { kind: _, right } | Node::ParenthesesKind(right) => {
             rename_sheet_in_node(right, sheet_index, new_name);
         }
         Node::ImplicitIntersection {
@@ -1739,7 +1756,7 @@ pub(crate) fn rename_defined_name_in_node(
             rename_defined_name_in_node(left, name, scope, new_name);
             rename_defined_name_in_node(right, name, scope, new_name);
         }
-        Node::UnaryKind { kind: _, right } => {
+        Node::UnaryKind { kind: _, right } | Node::ParenthesesKind(right) => {
             rename_defined_name_in_node(right, name, scope, new_name);
         }
         Node::ImplicitIntersection {
