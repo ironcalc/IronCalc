@@ -873,3 +873,67 @@ fn paste_several_cells_beyond_dimension_clears_all_targets() {
     let style = model.get_cell_style(0, 3, 1).unwrap();
     assert_ne!(style.fill.color, Color::None);
 }
+
+#[test]
+fn copy_trailing_blanks_inside_data_and_at_sheet_edges() {
+    use crate::constants::{LAST_COLUMN, LAST_ROW};
+    for (row, col, across) in [
+        (5, 1, false),
+        (LAST_ROW - 4, 1, false),
+        (1, LAST_COLUMN - 4, true),
+    ] {
+        let mut model = new_empty_user_model();
+        let target = |i| if across { (3, i) } else { (i, 3) };
+        for i in 1..=5 {
+            let (r, c) = target(i);
+            model.set_user_input(0, r, c, &i.to_string()).unwrap();
+        }
+        model.set_user_input(0, row, col, "5").unwrap();
+        let (end_row, end_col) = if across {
+            (row, col + 4)
+        } else {
+            (row + 4, col)
+        };
+        model.set_selected_cell(row, col).unwrap();
+        model
+            .set_selected_range(row, col, end_row, end_col)
+            .unwrap();
+        let clip = model.copy_to_clipboard().unwrap();
+        assert_eq!(clip.range, (row, col, end_row, end_col));
+        let (r, c) = target(1);
+        model.set_selected_cell(r, c).unwrap();
+        model
+            .paste_from_clipboard(0, clip.range, &clip.data, false)
+            .unwrap();
+        for i in 1..=5 {
+            let (r, c) = target(i);
+            assert_eq!(
+                model.get_formatted_cell_value(0, r, c).unwrap(),
+                if i == 1 { "5" } else { "" }
+            );
+        }
+        model.undo().unwrap();
+        for i in 1..=5 {
+            let (r, c) = target(i);
+            assert_eq!(
+                model.get_formatted_cell_value(0, r, c).unwrap(),
+                i.to_string()
+            );
+        }
+    }
+}
+
+#[test]
+fn bounded_clipboard_still_copies_whole_axes_on_small_sheets() {
+    use crate::constants::{LAST_COLUMN, LAST_ROW};
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 5, 3, "5").unwrap();
+    model.set_selected_cell(1, 1).unwrap();
+    model.set_selected_range(1, 1, LAST_ROW, 1).unwrap();
+    assert_eq!(model.copy_to_clipboard().unwrap().range, (1, 1, 5, 1));
+    model.set_selected_range(1, 1, 1, LAST_COLUMN).unwrap();
+    assert_eq!(model.copy_to_clipboard().unwrap().range, (1, 1, 1, 3));
+    model.set_selected_cell(100, 5).unwrap();
+    model.set_selected_range(100, 5, 500, 305).unwrap();
+    assert!(matches!(model.copy_to_clipboard(),Err(e) if e.contains("too large")));
+}

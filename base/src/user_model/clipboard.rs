@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cf_types::ConditionalFormatting,
+    constants::{LAST_COLUMN, LAST_ROW},
     expressions::types::{Area, CellReferenceIndex},
     model::{CellStructure, DefinedNameEntry},
     types::{ArrayKind, Cell, Link, MergedCell, Style},
@@ -139,20 +140,27 @@ impl<'a> UserModel<'a> {
 
         let mut data = HashMap::new();
         let [row_start, column_start, row_end, column_end] = selected_area.range;
+        // A short selection may end at the edge of the sheet. Only trim a
+        // dimension when the selection spans the entire axis.
         let dimension = self.model.workbook.worksheet(sheet)?.dimension();
-        // Clamp the selection to the used area of the sheet. A selection that starts
-        // outside of it only has empty cells and is copied whole, so that pasting it
-        // clears every target cell and not only the first row or column.
-        let row_end = if row_start > dimension.max_row {
+        let row_end = if row_start == 1 && row_end == LAST_ROW {
+            dimension.max_row.max(1)
+        } else {
             row_end
-        } else {
-            row_end.min(dimension.max_row)
         };
-        let column_end = if column_start > dimension.max_column {
+        let column_end = if column_start == 1 && column_end == LAST_COLUMN {
+            dimension.max_column.max(1)
+        } else {
             column_end
-        } else {
-            column_end.min(dimension.max_column)
         };
+        // Each cell is materialized even when blank. Check the rectangle in
+        // 64 bits before allocating any rows or modifying the clipboard.
+        const MAX_COPY_CELLS: i64 = 100_000;
+        let height = i64::from(row_end) - i64::from(row_start) + 1;
+        let width = i64::from(column_end) - i64::from(column_start) + 1;
+        if height * width > MAX_COPY_CELLS {
+            return Err("Selection too large to copy. Select a smaller range.".to_string());
+        }
         for row in row_start..=row_end {
             let mut data_row = HashMap::new();
             let mut text_row = Vec::new();
