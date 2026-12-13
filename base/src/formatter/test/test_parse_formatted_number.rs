@@ -171,14 +171,24 @@ fn accounting_parentheses() {
         parse("$ ( 1,000.50 )", &["$"]),
         Ok((-1000.5, Some("$#,##0.00".to_string())))
     );
-    // Suffix currency is already accepted (`400$`); parentheses negate it.
+    // A suffix currency parses on its own and is rejected inside parentheses.
     assert_eq!(
-        parse("(400$)", &["$"]),
-        Ok((-400.0, Some("#,##0$".to_string())))
+        parse("400$", &["$"]),
+        Ok((400.0, Some("#,##0$".to_string())))
     );
+    assert!(parse("(400$)", &["$"]).is_err());
+    assert!(parse("(5$)", &["$"]).is_err());
 
     assert_eq!(
         parse("(5%)", &["$"]),
+        Ok((-0.05, Some("#,##0%".to_string())))
+    );
+    assert_eq!(
+        parse("%(5)", &["$"]),
+        Ok((-0.05, Some("#,##0%".to_string())))
+    );
+    assert_eq!(
+        parse("(%5)", &["$"]),
         Ok((-0.05, Some("#,##0%".to_string())))
     );
     assert_eq!(
@@ -217,11 +227,40 @@ fn accounting_parentheses() {
     assert!(parse("$($5)", &["$"]).is_err());
     assert!(parse("($5%)", &["$"]).is_err());
     assert!(parse("(5%)%", &["$"]).is_err());
+    assert!(parse("%(5)%", &["$"]).is_err());
     assert!(parse("(5) % %", &["$"]).is_err());
     assert!(parse("(5)$", &["$"]).is_err());
     assert!(parse("$(5)%", &["$"]).is_err());
     // A date wrapped in parentheses is not a negative serial number.
     assert!(parse("(03/02/2024)", &["$"]).is_err());
+    assert!(parse("(1/2/2024)", &["$"]).is_err());
+}
+
+/// Cases checked in desktop Excel (en-US, 2026-12-12).
+#[test]
+fn accounting_parentheses_excel_cases() {
+    let currencies = ["$", "€"];
+    assert_eq!(
+        parse("$ (5)", &currencies),
+        Ok((-5.0, Some("$#,##0".to_string())))
+    );
+    assert_eq!(
+        parse("(5) %", &currencies),
+        Ok((-0.05, Some("#,##0%".to_string())))
+    );
+    assert!(parse("$(5)%", &currencies).is_err());
+    assert!(parse("(5$)", &currencies).is_err());
+    assert_eq!(
+        parse("%(5)", &currencies),
+        Ok((-0.05, Some("#,##0%".to_string())))
+    );
+    assert_eq!(
+        parse("(%5)", &currencies),
+        Ok((-0.05, Some("#,##0%".to_string())))
+    );
+    assert!(parse("(1/2/2024)", &currencies).is_err());
+    assert!(parse("(5%)%", &currencies).is_err());
+    assert!(parse("%(5)%", &currencies).is_err());
 }
 
 #[test]
@@ -234,10 +273,12 @@ fn accounting_parentheses_de() {
         parse_de("(12,5%)", &["€"]),
         Ok((-0.125, Some("#,##0.00%".to_string())))
     );
+    // Suffix euro still parses, and the same text inside parentheses does not.
     assert_eq!(
-        parse_de("(1.234,50€)", &["€"]),
-        Ok((-1234.5, Some("#,##0.00€".to_string())))
+        parse_de("1.234,50€", &["€"]),
+        Ok((1234.5, Some("#,##0.00€".to_string())))
     );
+    assert!(parse_de("(1.234,50€)", &["€"]).is_err());
     assert!(parse_de("(-1,5)", &["€"]).is_err());
 }
 

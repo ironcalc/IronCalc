@@ -63,3 +63,29 @@ fn arithmetic_coerces_accounting_parentheses() {
     assert_eq!(model._get_text("C1"), *"#VALUE!");
     assert_eq!(model._get_text("C2"), *"#VALUE!");
 }
+
+/// Desktop Excel en-US, 2026-12-12.
+#[test]
+fn value_excel_verified_accounting_edges() {
+    let mut model = new_empty_model();
+    model._set("A1", r#"=VALUE("$ (5)")"#);
+    model._set("A2", r#"=VALUE("(5) %")"#);
+    model._set("A3", r#"=VALUE("$(5)%")"#);
+    model._set("A4", r#"=VALUE("(5$)")"#);
+    model._set("A5", r#"=VALUE("%(5)")"#);
+    model._set("A6", r#"=VALUE("(%5)")"#);
+    model._set("A7", r#"=VALUE("(1/2/2024)")"#);
+    model._set("A8", r#"=VALUE("(5%)%")"#);
+    model._set("A9", r#"=VALUE("%(5)%")"#);
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), "-5");
+    assert_eq!(model._get_text("A2"), "-0.05");
+    assert_eq!(model._get_text("A3"), *"#VALUE!");
+    assert_eq!(model._get_text("A4"), *"#VALUE!");
+    assert_eq!(model._get_text("A5"), "-0.05");
+    assert_eq!(model._get_text("A6"), "-0.05");
+    assert_eq!(model._get_text("A7"), *"#VALUE!");
+    assert_eq!(model._get_text("A8"), *"#VALUE!");
+    assert_eq!(model._get_text("A9"), *"#VALUE!");
+}
