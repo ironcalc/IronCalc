@@ -39,3 +39,39 @@ fn test_fn_weibull_dist_smoke() {
     assert_eq!(model._get_text("A8"), *"#NUM!");
     assert_eq!(model._get_text("A9"), *"#NUM!");
 }
+
+#[test]
+fn weibull_dist_at_zero() {
+    let mut model = new_empty_model();
+    model._set("A1", "=WEIBULL.DIST(0, 2, 1, FALSE)");
+    model._set("A2", "=WEIBULL.DIST(0, 1, 2400, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0");
+    assert_eq!(model._get_text("A2"), *"0");
+}
+
+#[test]
+fn weibull_dist_reads_a_boolean_x_as_a_number() {
+    let mut model = new_empty_model();
+    model._set("A1", "=WEIBULL.DIST(TRUE, 2, 1, TRUE)");
+    model._set("A2", "=WEIBULL.DIST(FALSE, 2, 1, TRUE)");
+    model._set("A3", "=WEIBULL.DIST(\"TRUE\", 2, 1, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0.632120559");
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"#VALUE!");
+}
+
+#[test]
+fn weibull_dist_reads_a_boolean_alpha_and_beta_as_numbers() {
+    let mut model = new_empty_model();
+    // FALSE is 0, which is not a valid alpha or beta
+    model._set("A1", "=WEIBULL.DIST(0, 2, FALSE, TRUE)");
+    model._set("A2", "=WEIBULL.DIST(0, FALSE, 2, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#NUM!");
+    assert_eq!(model._get_text("A2"), *"#NUM!");
+}
