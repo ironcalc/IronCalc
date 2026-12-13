@@ -73,3 +73,44 @@ fn precedence() {
     let result = to_english_localized_string(&parsed, &cell_reference);
     assert_eq!(result, expected, "Failed for formula '{}'", formula);
 }
+
+fn assert_formula_round_trip(formula: &str, expected: &str) {
+    let cell = CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 4,
+    };
+    let mut parser = new_parser(vec![cell.sheet.clone()], vec![], HashMap::new());
+    let parsed = parser.parse(formula, &cell);
+    let written = to_english_localized_string(&parsed, &cell);
+    assert_eq!(written, expected);
+    assert_eq!(parser.parse(&written, &cell), parsed);
+}
+
+#[test]
+fn preserves_concatenation_under_addition_and_subtraction() {
+    assert_formula_round_trip("(A1&A2)+A3", "(A1&A2)+A3");
+    assert_formula_round_trip("A1-(A2&A3)", "A1-(A2&A3)");
+    assert_formula_round_trip("A1+A2&A3", "A1+A2&A3");
+}
+
+#[test]
+fn preserves_concatenation_under_multiplication_and_division() {
+    assert_formula_round_trip("(A1&A2)*A3", "(A1&A2)*A3");
+    assert_formula_round_trip("A1*(A2&A3)", "A1*(A2&A3)");
+    assert_formula_round_trip("A1/(A2&A3)", "A1/(A2&A3)");
+    assert_formula_round_trip("A1&A2*A3", "A1&A2*A3");
+}
+
+#[test]
+fn preserves_comparisons_grouped_on_the_right() {
+    assert_formula_round_trip("A1<(A2<A3)", "A1<(A2<A3)");
+    assert_formula_round_trip("(A1<A2)<A3", "A1<A2<A3");
+}
+
+#[test]
+fn preserves_sums_grouped_on_the_right() {
+    assert_formula_round_trip("0.1+(0.2+0.3)", "0.1+(0.2+0.3)");
+    assert_formula_round_trip("A1+(A2-A3)", "A1+(A2-A3)");
+    assert_formula_round_trip("(A1+A2)+A3", "A1+A2+A3");
+}

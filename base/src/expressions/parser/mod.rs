@@ -114,6 +114,27 @@ pub(crate) fn range_operand_needs_parentheses(node: &Node) -> bool {
     matches!(node, Node::OpIntersectKind { .. })
 }
 
+/// Comparisons and arithmetic are left-associative. Keep lower-precedence
+/// operands and equally binding right operands grouped in both formula writers.
+fn comparison_or_arithmetic_operand_needs_parentheses(
+    parent: &Node,
+    operand: &Node,
+    is_right: bool,
+) -> bool {
+    use Node::*;
+    let precedence = |node: &Node| match node {
+        CompareKind { .. } => Some(0),
+        OpConcatenateKind { .. } => Some(1),
+        OpSumKind { .. } => Some(2),
+        OpProductKind { .. } => Some(3),
+        _ => None,
+    };
+    match (precedence(parent), precedence(operand)) {
+        (Some(parent), Some(operand)) => operand < parent || (is_right && operand == parent),
+        _ => false,
+    }
+}
+
 /// Postfix percent binds more tightly than the binary value operators.
 fn percentage_operand_needs_parentheses(node: &Node) -> bool {
     matches!(
