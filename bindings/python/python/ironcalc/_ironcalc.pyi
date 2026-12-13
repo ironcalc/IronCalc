@@ -715,6 +715,11 @@ class UserModel:
         clipboard: dict[Any, Any],
         is_cut: bool,
     ) -> None: ...
+    def paste_from_other_workbook(
+        self,
+        source_range: tuple[int, int, int, int],
+        clipboard: dict[Any, Any],
+    ) -> None: ...
     def paste_csv_string(
         self,
         sheet: int,

@@ -1276,6 +1276,24 @@ impl UserModel {
       .map_err(to_js_error)
   }
 
+  /// Pastes data copied with `copyToClipboard` in another workbook into the
+  /// selected area. Merged cells are not pasted and a cut pastes as a copy.
+  #[napi]
+  pub fn paste_from_other_workbook(
+    &mut self,
+    env: Env,
+    #[napi(ts_arg_type = "[number, number, number, number]")] source_range: Unknown,
+    #[napi(ts_arg_type = "ClipboardData")] clipboard: Unknown,
+  ) -> Result<()> {
+    let source_range: (i32, i32, i32, i32) =
+      env.from_js_value(source_range).map_err(to_js_error)?;
+    let clipboard: ClipboardData = env.from_js_value(clipboard).map_err(to_js_error)?;
+    self
+      .model
+      .paste_from_other_workbook(source_range, &clipboard)
+      .map_err(to_js_error)
+  }
+
   /// Pastes a csv string starting at the top-left corner of the given area
   #[napi]
   pub fn paste_csv_string(

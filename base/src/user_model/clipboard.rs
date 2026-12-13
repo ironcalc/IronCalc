@@ -192,6 +192,26 @@ impl<'a> UserModel<'a> {
         clipboard: &ClipboardData,
         is_cut: bool,
     ) -> Result<(), String> {
+        self.paste(Some(source_sheet), source_range, clipboard, is_cut)
+    }
+
+    /// Paste text copied in another workbook. The source sheet is not in this
+    /// workbook, so its merged cells are not pasted and a cut pastes as a copy.
+    pub fn paste_from_other_workbook(
+        &mut self,
+        source_range: ClipboardTuple,
+        clipboard: &ClipboardData,
+    ) -> Result<(), String> {
+        self.paste(None, source_range, clipboard, false)
+    }
+
+    fn paste(
+        &mut self,
+        source_sheet: Option<u32>,
+        source_range: ClipboardTuple,
+        clipboard: &ClipboardData,
+        is_cut: bool,
+    ) -> Result<(), String> {
         let mut diff_list = Vec::new();
         let view = self.get_selected_view();
         let (source_first_row, source_first_column, source_last_row, source_last_column) =
@@ -221,20 +241,23 @@ impl<'a> UserModel<'a> {
         // step below can remove target merges: when the paste overlaps its
         // own source, a source merge can also be a replaced target merge and
         // must still be recreated.
-        let source_merges: Vec<MergedCell> = self
-            .model
-            .get_merged_cells(source_sheet)?
-            .iter()
-            .filter(|m| {
-                m.intersects(
-                    source_first_row,
-                    source_first_column,
-                    source_last_column - source_first_column + 1,
-                    source_last_row - source_first_row + 1,
-                )
-            })
-            .copied()
-            .collect();
+        let source_merges: Vec<MergedCell> = match source_sheet {
+            Some(source_sheet) => self
+                .model
+                .get_merged_cells(source_sheet)?
+                .iter()
+                .filter(|m| {
+                    m.intersects(
+                        source_first_row,
+                        source_first_column,
+                        source_last_column - source_first_column + 1,
+                        source_last_row - source_first_row + 1,
+                    )
+                })
+                .copied()
+                .collect(),
+            None => Vec::new(),
+        };
 
         // Merged cells in the target are replaced by the paste (or reject it)
         let pasted_merges: Vec<MergedCell> = source_merges
@@ -377,7 +400,7 @@ impl<'a> UserModel<'a> {
                 });
             }
         }
-        if is_cut {
+        if let (true, Some(source_sheet)) = (is_cut, source_sheet) {
             // A cut moves the merged cells of the source area to the target:
             // they are removed from the source and recreated, translated by
             // the paste offset. A merge is matched by intersection: it can
@@ -696,15 +719,18 @@ impl<'a> UserModel<'a> {
             }
 
             // Copy-paste: duplicate CF rules from the source area to the target.
-            let cf_copies = self.model.get_cf_rules_to_copy(
-                source_sheet,
-                source_first_row,
-                source_first_column,
-                source_last_row,
-                source_last_column,
-                selected_row,
-                selected_column,
-            );
+            let cf_copies = match source_sheet {
+                Some(source_sheet) => self.model.get_cf_rules_to_copy(
+                    source_sheet,
+                    source_first_row,
+                    source_first_column,
+                    source_last_row,
+                    source_last_column,
+                    selected_row,
+                    selected_column,
+                ),
+                None => Vec::new(),
+            };
             for (new_range, new_rule) in cf_copies {
                 let priority = self
                     .model
