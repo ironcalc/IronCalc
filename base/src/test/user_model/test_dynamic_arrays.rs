@@ -233,3 +233,34 @@ fn undo_spill_error_preserves_styling_on_spilled_cells() {
     let style = model.get_cell_style(0, 2, 1).unwrap();
     assert_eq!(style.fill.color, Color::Rgb("#FF0000".to_owned()));
 }
+
+// Typing a percentage over a spill cell and undoing must leave the spill cell
+// exactly as it was: its own style back, and no percent format left behind.
+#[test]
+fn undo_percentage_typed_over_spill_cell() {
+    let mut model = new_empty_user_model();
+    for row in 1..=3 {
+        model.set_user_input(0, row, 1, &(row * 10).to_string()).unwrap();
+    }
+    // B1 = A1:A3*2 spills into B1:B3 (20, 40, 60); B2 has a yellow background.
+    model.set_user_input(0, 1, 2, "=A1:A3*2").unwrap();
+    let b2 = Area {
+        sheet: 0,
+        row: 2,
+        column: 2,
+        width: 1,
+        height: 1,
+    };
+    model
+        .update_range_style(&b2, "fill.bg_color", "#FFFF00")
+        .unwrap();
+    let style_before = model.get_cell_style(0, 2, 2).unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 2).unwrap(), "40");
+
+    model.set_user_input(0, 2, 2, "10%").unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 1, 2).unwrap(), "#SPILL!");
+
+    model.undo().unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 2).unwrap(), "40");
+    assert_eq!(model.get_cell_style(0, 2, 2).unwrap(), style_before);
+}
