@@ -839,6 +839,14 @@ impl<'a> Model<'a> {
         for arg in &args[1..] {
             match self.evaluate_node_in_context(arg, cell) {
                 CalcResult::Number(value) => values.push(value),
+                // A boolean written as an argument (`TRUE`, `TRUE()`, `1=1`) is
+                // 1 or 0 and keeps its period. A cell reference evaluates to
+                // the same `CalcResult::Boolean`, so the node has to be
+                // checked, as AVERAGE and COUNT do. That boolean is not a
+                // cash flow.
+                CalcResult::Boolean(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                    values.push(if value { 1.0 } else { 0.0 });
+                }
                 CalcResult::Range { left, right } => {
                     if left.sheet != right.sheet {
                         return CalcResult::new_error(
@@ -870,7 +878,8 @@ impl<'a> Model<'a> {
                                 }
                                 error @ CalcResult::Error { .. } => return error,
                                 _ => {
-                                    // We ignore booleans and strings
+                                    // Booleans, text and blanks in a range are not
+                                    // cash flows, and they do not take a period.
                                 }
                             }
                         }
@@ -878,7 +887,7 @@ impl<'a> Model<'a> {
                 }
                 error @ CalcResult::Error { .. } => return error,
                 _ => {
-                    // We ignore booleans and strings
+                    // Booleans from cell references, plus text and blanks, are not cash flows.
                 }
             };
         }

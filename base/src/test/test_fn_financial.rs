@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use crate::{cell::CellValue, test::util::new_empty_model};
+use crate::{cell::CellValue, model::Model, test::util::new_empty_model};
 
 #[test]
 fn fn_arguments() {
@@ -168,6 +168,82 @@ fn fn_npv_rate_minus_one() {
     assert_eq!(model._get_text("A10"), *"#N/A");
     assert_eq!(model._get_text("A11"), *"$1.00");
     assert_eq!(model._get_text("A12"), *"$6.00");
+}
+
+#[test]
+fn fn_npv_direct_boolean_keeps_its_period() {
+    // A boolean typed as an argument is 1 or 0 and keeps its place in the
+    // series. A boolean in a cell, a range, or INDIRECT is skipped and does
+    // not take a period, so the next number moves forward.
+    // Rate 1 discounts period i by 2^i: 1/2, 1/4, 1/8, ...
+    let mut model = new_empty_model();
+    model._set("B1", "TRUE");
+    model._set("B2", "1");
+    model._set("B3", "FALSE");
+    model._set("B4", "=TRUE()");
+    model._set("B5", "=NA()");
+    model._set("B6", "1");
+    model._set("B7", "TRUE");
+    model._set("B8", "1");
+
+    model._set("A1", "=NPV(1,TRUE(),1)");
+    model._set("A2", "=NPV(1,TRUE,1)");
+    model._set("A3", "=NPV(1,FALSE(),1)");
+    model._set("A4", "=NPV(1,FALSE,1)");
+    model._set("A5", "=NPV(1,1=1,1)");
+    model._set("A6", "=NPV(1,1=0,1)");
+    model._set("A7", "=NPV(1,B1)");
+    model._set("A8", "=NPV(1,B3)");
+    model._set("A9", "=NPV(1,B4)");
+    model._set("A10", "=NPV(1,B1:B2)");
+    model._set("A11", "=NPV(1,B6:B8)");
+    model._set("A12", "=NPV(1,B1,1)");
+    model._set("A13", "=NPV(1,1,B1)");
+    model._set("A14", "=NPV(1,TRUE(),FALSE(),1)");
+    model._set("A15", "=NPV(1,INDIRECT(\"B1\"))");
+    model._set("A16", "=NPV(1,INDIRECT(\"B1:B2\"))");
+    model._set("A17", "=NPV(1,TRUE())");
+    model._set("A18", "=NPV(1,FALSE())");
+    model._set("A19", "=NPV(1,TRUE(),NA())");
+    model._set("A20", "=NPV(1,B5)");
+    model._set("A21", "=NPV(1,4,TRUE(),8)");
+    model._set("A22", "=NPV(1,B1:B2,1)");
+
+    model.evaluate();
+
+    let npv = |model: &Model<'_>, cell: &str| {
+        model
+            .get_cell_value_by_ref(&format!("Sheet1!{cell}"))
+            .unwrap()
+    };
+    assert_eq!(npv(&model, "A1"), CellValue::Number(0.75));
+    assert_eq!(npv(&model, "A2"), CellValue::Number(0.75));
+    assert_eq!(npv(&model, "A3"), CellValue::Number(0.25));
+    assert_eq!(npv(&model, "A4"), CellValue::Number(0.25));
+    assert_eq!(npv(&model, "A5"), CellValue::Number(0.75));
+    assert_eq!(npv(&model, "A6"), CellValue::Number(0.25));
+    assert_eq!(npv(&model, "A7"), CellValue::Number(0.0));
+    assert_eq!(npv(&model, "A8"), CellValue::Number(0.0));
+    assert_eq!(npv(&model, "A9"), CellValue::Number(0.0));
+    // TRUE then 1 in a range: only the 1 is counted, at period 1.
+    assert_eq!(npv(&model, "A10"), CellValue::Number(0.5));
+    // 1, TRUE, 1 in a range: the boolean drops out, so 1/2 + 1/4.
+    assert_eq!(npv(&model, "A11"), CellValue::Number(0.75));
+    // A boolean cell reference does not take a period either.
+    assert_eq!(npv(&model, "A12"), CellValue::Number(0.5));
+    assert_eq!(npv(&model, "A13"), CellValue::Number(0.5));
+    // FALSE is a zero cash flow and still occupies its period: 1/2 + 0/4 + 1/8.
+    assert_eq!(npv(&model, "A14"), CellValue::Number(0.625));
+    assert_eq!(npv(&model, "A15"), CellValue::Number(0.0));
+    assert_eq!(npv(&model, "A16"), CellValue::Number(0.5));
+    assert_eq!(npv(&model, "A17"), CellValue::Number(0.5));
+    assert_eq!(npv(&model, "A18"), CellValue::Number(0.0));
+    assert_eq!(model._get_text("A19"), *"#N/A");
+    assert_eq!(model._get_text("A20"), *"#N/A");
+    // 4/2 + 1/4 + 8/8.
+    assert_eq!(npv(&model, "A21"), CellValue::Number(3.25));
+    // Range TRUE, 1, then a direct 1: 1/2 + 1/4.
+    assert_eq!(npv(&model, "A22"), CellValue::Number(0.75));
 }
 
 #[test]
