@@ -240,7 +240,9 @@ fn undo_spill_error_preserves_styling_on_spilled_cells() {
 fn undo_percentage_typed_over_spill_cell() {
     let mut model = new_empty_user_model();
     for row in 1..=3 {
-        model.set_user_input(0, row, 1, &(row * 10).to_string()).unwrap();
+        model
+            .set_user_input(0, row, 1, &(row * 10).to_string())
+            .unwrap();
     }
     // B1 = A1:A3*2 spills into B1:B3 (20, 40, 60); B2 has a yellow background.
     model.set_user_input(0, 1, 2, "=A1:A3*2").unwrap();
