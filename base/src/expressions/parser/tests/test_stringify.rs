@@ -64,8 +64,9 @@ fn correct_parenthesis() {
         "-(1.05*(0.0284+0.0046)-0.0284)"
     );
 
+    // Keep the grouping: reassociating addition can change rounding.
     let t = parser.parse("1 + (3+5)", &cell_reference);
-    assert_eq!(to_english_localized_string(&t, &cell_reference), "1+3+5");
+    assert_eq!(to_english_localized_string(&t, &cell_reference), "1+(3+5)");
 
     let t = parser.parse("1 - (3+5)", &cell_reference);
     assert_eq!(to_english_localized_string(&t, &cell_reference), "1-(3+5)");

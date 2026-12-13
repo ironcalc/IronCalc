@@ -1,6 +1,6 @@
 use super::{
-    intersection_operand_needs_parentheses, percentage_operand_needs_parentheses,
-    range_operand_needs_parentheses,
+    comparison_or_arithmetic_operand_needs_parentheses, intersection_operand_needs_parentheses,
+    percentage_operand_needs_parentheses, range_operand_needs_parentheses,
     stringify::{defined_name_to_string, stringify_reference, DisplaceData},
     ArrayNode, Node, Reference,
 };
@@ -112,6 +112,18 @@ fn to_string_moved(
     language: &Language,
 ) -> String {
     use self::Node::*;
+    let side = |operand: &Node, is_right| {
+        let text = to_string_moved(operand, move_context, locale, language);
+        if comparison_or_arithmetic_operand_needs_parentheses(node, operand, is_right)
+            || (is_right
+                && matches!(node, OpProductKind { .. })
+                && matches!(operand, UnaryKind { .. }))
+        {
+            format!("({text})")
+        } else {
+            text
+        }
+    };
     match node {
         BooleanKind(value) => format!("{value}").to_uppercase(),
         NumberKind(number) => format_number_locale(*number, locale),
@@ -417,46 +429,14 @@ fn to_string_moved(
             to_string_moved(left, move_context, locale, language),
             to_string_moved(right, move_context, locale, language),
         ),
-        OpSumKind { kind, left, right } => format!(
-            "{}{}{}",
-            to_string_moved(left, move_context, locale, language),
-            kind,
-            to_string_moved(right, move_context, locale, language),
-        ),
+        CompareKind { kind, left, right } => {
+            format!("{}{}{}", side(left, false), kind, side(right, true))
+        }
+        OpSumKind { kind, left, right } => {
+            format!("{}{}{}", side(left, false), kind, side(right, true))
+        }
         OpProductKind { kind, left, right } => {
-            let x = match **left {
-                OpSumKind { .. } => format!(
-                    "({})",
-                    to_string_moved(left, move_context, locale, language)
-                ),
-                CompareKind { .. } => format!(
-                    "({})",
-                    to_string_moved(left, move_context, locale, language)
-                ),
-                _ => to_string_moved(left, move_context, locale, language),
-            };
-            let y = match **right {
-                OpSumKind { .. } => format!(
-                    "({})",
-                    to_string_moved(right, move_context, locale, language)
-                ),
-                CompareKind { .. } => format!(
-                    "({})",
-                    to_string_moved(right, move_context, locale, language)
-                ),
-                OpProductKind { .. } => format!(
-                    "({})",
-                    to_string_moved(right, move_context, locale, language)
-                ),
-                UnaryKind { .. } => {
-                    format!(
-                        "({})",
-                        to_string_moved(right, move_context, locale, language)
-                    )
-                }
-                _ => to_string_moved(right, move_context, locale, language),
-            };
-            format!("{x}{kind}{y}")
+            format!("{}{}{}", side(left, false), kind, side(right, true))
         }
         OpPowerKind { left, right } => format!(
             "{}^{}",
@@ -506,12 +486,6 @@ fn to_string_moved(
         DefinedNameKind { name, sheet, .. } => defined_name_to_string(name, sheet),
         TableNameKind(name) => name.to_string(),
         NamedVariableKind { name, id: _ } => name.to_string(),
-        CompareKind { kind, left, right } => format!(
-            "{}{}{}",
-            to_string_moved(left, move_context, locale, language),
-            kind,
-            to_string_moved(right, move_context, locale, language),
-        ),
         UnaryKind { kind, right } => match kind {
             OpUnary::Minus => {
                 let x = to_string_moved(right, move_context, locale, language);
