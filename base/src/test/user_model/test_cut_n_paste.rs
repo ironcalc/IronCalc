@@ -828,3 +828,48 @@ fn reenter_array_formula_over_its_own_range() {
     assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "={1,2,3}");
     assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "3");
 }
+
+// Regression test: copying several empty cells that lie beyond the worksheet's
+// max_row must copy all of them, so that pasting clears every target cell and
+// not only the first row.
+#[test]
+fn paste_several_cells_beyond_dimension_clears_all_targets() {
+    let mut model = new_empty_user_model();
+    // A1:A5 = 1..5, A3 has a green background. max_row is 5.
+    for row in 1..=5 {
+        model.set_user_input(0, row, 1, &row.to_string()).unwrap();
+    }
+    let range = Area {
+        sheet: 0,
+        row: 3,
+        column: 1,
+        width: 1,
+        height: 1,
+    };
+    model
+        .update_range_style(&range, "fill.bg_color", "#00FF00")
+        .unwrap();
+
+    // Copy the two empty cells A8:A9 (below max_row) and paste them onto A3.
+    model.set_selected_cell(8, 1).unwrap();
+    model.set_selected_range(8, 1, 9, 1).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    assert_eq!(clipboard.range, (8, 1, 9, 1));
+    model.set_selected_cell(3, 1).unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, false)
+        .unwrap();
+
+    // Both A3 and A4 are now empty and A3 has lost its background.
+    assert_eq!(model.get_formatted_cell_value(0, 3, 1).unwrap(), "");
+    assert_eq!(model.get_formatted_cell_value(0, 4, 1).unwrap(), "");
+    let style = model.get_cell_style(0, 3, 1).unwrap();
+    assert_eq!(style.fill.color, Color::None);
+
+    // Undo brings both back.
+    model.undo().unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 3, 1).unwrap(), "3");
+    assert_eq!(model.get_formatted_cell_value(0, 4, 1).unwrap(), "4");
+    let style = model.get_cell_style(0, 3, 1).unwrap();
+    assert_ne!(style.fill.color, Color::None);
+}

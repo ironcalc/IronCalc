@@ -140,8 +140,19 @@ impl<'a> UserModel<'a> {
         let mut data = HashMap::new();
         let [row_start, column_start, row_end, column_end] = selected_area.range;
         let dimension = self.model.workbook.worksheet(sheet)?.dimension();
-        let row_end = row_end.min(dimension.max_row).max(row_start);
-        let column_end = column_end.min(dimension.max_column).max(column_start);
+        // Clamp the selection to the used area of the sheet. A selection that starts
+        // outside of it only has empty cells and is copied whole, so that pasting it
+        // clears every target cell and not only the first row or column.
+        let row_end = if row_start > dimension.max_row {
+            row_end
+        } else {
+            row_end.min(dimension.max_row)
+        };
+        let column_end = if column_start > dimension.max_column {
+            column_end
+        } else {
+            column_end.min(dimension.max_column)
+        };
         for row in row_start..=row_end {
             let mut data_row = HashMap::new();
             let mut text_row = Vec::new();
