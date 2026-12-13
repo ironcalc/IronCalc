@@ -119,6 +119,10 @@ impl<'a> Model<'a> {
         }
         self.apply_number_to_text_unary(&args[0], cell, |f| {
             let n = f.floor() as u32;
+            // A surrogate half is not a character on its own: Excel returns #N/A
+            if (0xD800..=0xDFFF).contains(&n) {
+                return Err(Error::NA);
+            }
             match char::from_u32(n) {
                 Some(c) if n > 0 => Ok(c.to_string()),
                 _ => Err(Error::VALUE),

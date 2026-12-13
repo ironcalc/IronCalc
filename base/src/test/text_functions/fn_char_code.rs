@@ -181,6 +181,23 @@ fn test_unichar_error() {
 }
 
 #[test]
+fn test_unichar_surrogate_halves() {
+    // Excel: "If numbers are partial surrogates ... UNICHAR returns #N/A"
+    let mut model = new_empty_model();
+    model._set("A1", "=UNICHAR(55296)"); // U+D800
+    model._set("A2", "=UNICHAR(57343)"); // U+DFFF
+    model._set("A3", "=UNICHAR(55295)"); // U+D7FF
+    model._set("A4", "=UNICHAR(57344)"); // U+E000
+    model._set("A5", "=UNICHAR(1114112)"); // past U+10FFFF
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "#N/A");
+    assert_eq!(model._get_text("A2"), "#N/A");
+    assert_eq!(model._get_text("A3"), "\u{D7FF}");
+    assert_eq!(model._get_text("A4"), "\u{E000}");
+    assert_eq!(model._get_text("A5"), "#VALUE!");
+}
+
+#[test]
 fn test_unichar_inline_array_spills() {
     let mut model = new_empty_model();
     model._set("A1", "=UNICHAR({65,9786,8364})");
@@ -215,13 +232,13 @@ fn test_unichar_array_element_errors() {
     let mut model = new_empty_model();
     model._set("A1", "65");
     model._set("A3", "=1/0");
-    // 0, a surrogate code point and non-numeric text error per element
+    // 0, a surrogate code point (#N/A) and non-numeric text error per element
     model._set("C1", "=UNICHAR({66,0,55296,\"x\",\"67\"})");
     model._set("C2", "=UNICHAR(A1:A3)");
     model.evaluate();
     assert_eq!(model._get_text("C1"), "B");
     assert_eq!(model._get_text("D1"), "#VALUE!");
-    assert_eq!(model._get_text("E1"), "#VALUE!");
+    assert_eq!(model._get_text("E1"), "#N/A");
     assert_eq!(model._get_text("F1"), "#VALUE!");
     assert_eq!(model._get_text("G1"), "C");
     assert_eq!(model._get_text("C2"), "A");
