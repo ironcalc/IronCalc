@@ -16,17 +16,17 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let x = match self.get_number_no_bools(&args[0], cell) {
+        let x = match self.get_number(&args[0], cell) {
             Ok(f) => f,
             Err(e) => return e,
         };
 
-        let alpha = match self.get_number_no_bools(&args[1], cell) {
+        let alpha = match self.get_number(&args[1], cell) {
             Ok(f) => f,
             Err(e) => return e,
         };
 
-        let beta = match self.get_number_no_bools(&args[2], cell) {
+        let beta = match self.get_number(&args[2], cell) {
             Ok(f) => f,
             Err(e) => return e,
         };
