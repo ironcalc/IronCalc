@@ -1751,7 +1751,10 @@ export default class WorksheetCanvas {
     priority: BorderPriority,
     segment: BorderSegment,
   ): void {
-    const key = `${style}|${color}`;
+    // Grid lines are drawn apart from the borders (see drawGridLines): they
+    // never share a group with a border of the same style and colour
+    const grid = priority === BorderPriority.Grid ? "|grid" : "";
+    const key = `${style}|${color}${grid}`;
     const group = this.borders.get(key);
     if (group) {
       group.segments.push(segment);
@@ -1780,10 +1783,56 @@ export default class WorksheetCanvas {
         a.style.localeCompare(b.style) ||
         a.color.localeCompare(b.color),
     );
-    for (const { style, color, segments } of groups) {
-      drawBorders(this.ctx, style, color, segments);
+    for (const { style, color, priority, segments } of groups) {
+      if (priority === BorderPriority.Grid) {
+        this.drawGridLines(color, segments);
+      } else {
+        drawBorders(this.ctx, style, color, segments);
+      }
     }
     this.borders.clear();
+  }
+
+  // Draws grid lines one screen pixel wide whatever the zoom. A grid line
+  // owns a strip one sheet pixel wide (the first pixel row or column of the
+  // cell after it), which the zoom scales: the line is drawn at the start
+  // of the strip, snapped to the backing pixels so it stays sharp, and the
+  // rest of the strip is painted in the background colour. Along its length
+  // a line covers what a stroke of the segment would (from the centre of
+  // the first strip it crosses to the centre of the last), so at 100% it is
+  // that stroke.
+  private drawGridLines(color: string, segments: BorderSegment[]): void {
+    const context = this.ctx;
+    const scale = this.backingScale();
+    const lineWidth = Math.max(1, Math.round(devicePixelRatio())) / scale;
+    // The start of the strip at `position` (its centre), snapped
+    const lineStart = (position: number): number =>
+      Math.round((position - 0.5) * scale) / scale;
+    context.save();
+    // The rest of the strips first: one must not cover a line already
+    // drawn where two cross
+    context.fillStyle = this.theme.backgroundColor;
+    for (const [x1, y1, x2, y2, isVertical] of segments) {
+      const start = lineStart(isVertical ? x1 : y1) + lineWidth;
+      const rest = (isVertical ? x1 : y1) + 0.5 - start;
+      if (rest <= 0) {
+        continue;
+      }
+      if (isVertical) {
+        context.fillRect(start, y1, rest, y2 - y1);
+      } else {
+        context.fillRect(x1, start, x2 - x1, rest);
+      }
+    }
+    context.fillStyle = color;
+    for (const [x1, y1, x2, y2, isVertical] of segments) {
+      if (isVertical) {
+        context.fillRect(lineStart(x1), y1, lineWidth, y2 - y1);
+      } else {
+        context.fillRect(x1, lineStart(y1), x2 - x1, lineWidth);
+      }
+    }
+    context.restore();
   }
 
   // Grid line color for a cell: the theme grid color, or the cell's
@@ -2509,14 +2558,17 @@ export default class WorksheetCanvas {
       rowEnd,
       columnEnd,
     );
-    extendToOutline.style.border = `1px dashed ${this.theme.outlineColor}`;
-    extendToOutline.style.borderRadius = "3px";
+    // The outline keeps its screen size whatever the zoom: one screen pixel
+    // is `unit` sheet pixels
+    const unit = 1 / this.zoom;
+    extendToOutline.style.border = `${unit}px dashed ${this.theme.outlineColor}`;
+    extendToOutline.style.borderRadius = `${3 * unit}px`;
 
     extendToOutline.style.left = `${areaX}px`;
     extendToOutline.style.top = `${areaY}px`;
     // All the rows or columns of the area might be hidden
-    extendToOutline.style.width = `${Math.max(areaWidth - 1, 0)}px`;
-    extendToOutline.style.height = `${Math.max(areaHeight - 1, 0)}px`;
+    extendToOutline.style.width = `${Math.max(areaWidth - unit, 0)}px`;
+    extendToOutline.style.height = `${Math.max(areaHeight - unit, 0)}px`;
     const selectedSheet = this.selectedSheet();
     extendToOutline.style.clip = this.getClipCSS(
       areaX,
@@ -2761,20 +2813,29 @@ export default class WorksheetCanvas {
       lastColumn > frozenColumns && lastColumn < topLeftCell.column
         ? "none"
         : "";
+    // The outlines keep their screen size whatever the zoom (their border
+    // widths are divided by the zoom in the CSS): one screen pixel is `unit`
+    // sheet pixels. The cell outline's border (two screen pixels) is
+    // centred on the start of the cell's grid line strip.
+    const unit = 1 / this.zoom;
+    const outlineX = x - padding - 1 - unit;
+    const outlineY = y - padding - 1 - unit;
+    const outlineWidth = width - 2 * padding - unit;
+    const outlineHeight = height - 2 * padding - unit;
     // A cell partially scrolled under the headers or the frozen panes is
     // clipped
     cellOutline.style.clip = this.getClipCSS(
-      x - padding - 2,
-      y - padding - 2,
-      width + 1,
-      height + 1,
+      outlineX,
+      outlineY,
+      outlineWidth,
+      outlineHeight,
       selectedRow > frozenRows,
       selectedColumn > frozenColumns,
     );
 
     // Position the cell outline and clip it
-    cellOutline.style.left = `${x - padding - 2}px`;
-    cellOutline.style.top = `${y - padding - 2}px`;
+    cellOutline.style.left = `${outlineX}px`;
+    cellOutline.style.top = `${outlineY}px`;
     // Reset CSS properties
     cellOutline.style.minWidth = "";
     cellOutline.style.minHeight = "";
@@ -2782,8 +2843,8 @@ export default class WorksheetCanvas {
     cellOutline.style.maxHeight = "";
     cellOutline.style.overflow = "hidden";
     // New properties
-    cellOutline.style.width = `${Math.max(width + 1, 0)}px`;
-    cellOutline.style.height = `${Math.max(height + 1, 0)}px`;
+    cellOutline.style.width = `${Math.max(outlineWidth, 0)}px`;
+    cellOutline.style.height = `${Math.max(outlineHeight, 0)}px`;
 
     cellOutline.style.background = "none";
 
@@ -2846,23 +2907,33 @@ export default class WorksheetCanvas {
         cellOutlineHandle.style.visibility = "hidden";
       }
       const isSelecting = this.workbookState.isSelecting();
-      // Add 1px when selecting to compensate for missing border
-      const borderCompensation = isSelecting ? 1 : 0;
-      areaOutline.style.left = `${areaX - padding - 1}px`;
-      areaOutline.style.top = `${areaY - padding - 1}px`;
-      areaOutline.style.width = `${Math.max(areaWidth + 2 * padding + 1 + borderCompensation, 0)}px`;
-      areaOutline.style.height = `${Math.max(areaHeight + 2 * padding + 1 + borderCompensation, 0)}px`;
+      // The border (one screen pixel) lies on the grid lines around the
+      // area. Add its width when selecting to compensate for the missing
+      // border. All the rows or columns of the area might be hidden.
+      const borderCompensation = isSelecting ? unit : 0;
+      const areaOutlineWidth = Math.max(
+        areaWidth - unit + borderCompensation,
+        0,
+      );
+      const areaOutlineHeight = Math.max(
+        areaHeight - unit + borderCompensation,
+        0,
+      );
+      areaOutline.style.left = `${areaX}px`;
+      areaOutline.style.top = `${areaY}px`;
+      areaOutline.style.width = `${areaOutlineWidth}px`;
+      areaOutline.style.height = `${areaOutlineHeight}px`;
       areaOutline.style.clip = this.getClipCSS(
-        areaX - padding - 1,
-        areaY - padding - 1,
-        areaWidth + 2 * padding + 1 + borderCompensation,
-        areaHeight + 2 * padding + 1 + borderCompensation,
+        areaX,
+        areaY,
+        areaOutlineWidth,
+        areaOutlineHeight,
         rowStart > frozenRows,
         columnStart > frozenColumns,
       );
       areaOutline.style.border = isSelecting
         ? "none"
-        : `1px solid ${this.theme.outlineColor}`;
+        : `${unit}px solid ${this.theme.outlineColor}`;
       // hide the handle if it is out of the visible area
       if (
         (rowEnd > frozenRows && rowEnd < topLeftCell.row - 1) ||
@@ -2895,8 +2966,8 @@ export default class WorksheetCanvas {
     const handleBBox = cellOutlineHandle.getBoundingClientRect();
     const handleWidth = handleBBox.width / this.zoom;
     const handleHeight = handleBBox.height / this.zoom;
-    cellOutlineHandle.style.left = `${handleX - handleWidth / 2 - 1}px`;
-    cellOutlineHandle.style.top = `${handleY - handleHeight / 2 - 1}px`;
+    cellOutlineHandle.style.left = `${handleX - handleWidth / 2 - unit}px`;
+    cellOutlineHandle.style.top = `${handleY - handleHeight / 2 - unit}px`;
   }
 
   private drawCutRange(): void {

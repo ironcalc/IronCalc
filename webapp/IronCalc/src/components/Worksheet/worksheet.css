@@ -1,12 +1,15 @@
+/* The handle and the outlines below keep their screen size whatever the
+   zoom: their sizes are divided by the zoom (--ic-zoom, set on the sheet
+   container, which is scaled by it) */
 .ironcalc-cell-handle {
   box-sizing: content-box;
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: calc(5px / var(--ic-zoom, 1));
+  height: calc(5px / var(--ic-zoom, 1));
   background: var(--palette-sheet-outline-color);
   cursor: crosshair;
-  border-radius: 1px;
-  border: 1px solid var(--palette-common-white);
+  border-radius: calc(1px / var(--ic-zoom, 1));
+  border: calc(1px / var(--ic-zoom, 1)) solid var(--palette-common-white);
 }
 
 /* The handle auto-fills (drags) cell content, so it is an edit affordance. */
@@ -106,7 +109,8 @@
   display: none;
   height: 100%;
   width: 0;
-  border-left: 1px dashed var(--palette-sheet-outline-color);
+  border-left: calc(1px / var(--ic-zoom, 1)) dashed
+    var(--palette-sheet-outline-color);
 }
 
 /* Column headers */
@@ -133,7 +137,8 @@
   left: 0;
   height: 0;
   width: 100%;
-  border-top: 1px dashed var(--palette-sheet-outline-color);
+  border-top: calc(1px / var(--ic-zoom, 1)) dashed
+    var(--palette-sheet-outline-color);
 }
 
 /* Area outline */
@@ -141,26 +146,28 @@
   box-sizing: content-box;
   position: absolute;
   border: 0px solid var(--palette-sheet-outline-color);
-  border-radius: 1px;
+  border-radius: calc(1px / var(--ic-zoom, 1));
   background-color: var(--palette-sheet-outline-background-color);
 }
 
 .ic-worksheet-cell-array-structure {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--palette-sheet-cell-array-structure-color);
+  border: calc(1px / var(--ic-zoom, 1)) solid
+    var(--palette-sheet-cell-array-structure-color);
 }
 
 /* Cell outline */
 .ic-worksheet-cell-outline {
   box-sizing: content-box;
   position: absolute;
-  border: 2px solid var(--palette-sheet-outline-color);
-  border-radius: 3px;
+  border: calc(2px / var(--ic-zoom, 1)) solid var(--palette-sheet-outline-color);
+  border-radius: calc(3px / var(--ic-zoom, 1));
   word-break: break-word;
   font-size: 12px;
   display: flex;
-  box-shadow: inset 0 0 0 1px var(--palette-common-white);
+  box-shadow: inset 0 0 0 calc(1px / var(--ic-zoom, 1))
+    var(--palette-common-white);
 }
 
 /* Extend-to outline */
