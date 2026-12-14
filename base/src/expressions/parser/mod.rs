@@ -639,14 +639,20 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // Sheet names are case-insensitive: `sheet1!A1` is `Sheet1!A1`
     fn get_sheet_index_by_name(&self, name: &str) -> Option<u32> {
-        let worksheets = &self.worksheets;
-        for (i, sheet) in worksheets.iter().enumerate() {
-            if sheet == name {
-                return Some(i as u32);
-            }
-        }
-        None
+        let name = name.to_uppercase();
+        self.worksheets
+            .iter()
+            .position(|sheet| sheet.to_uppercase() == name)
+            .map(|i| i as u32)
+    }
+
+    // The sheet named `name` in any case, as (index, name as the sheet is
+    // called), so that `sheet1!A1` is written back as `Sheet1!A1`.
+    fn resolve_sheet(&self, name: &str) -> Option<(u32, String)> {
+        let index = self.get_sheet_index_by_name(name)?;
+        Some((index, self.worksheets[index as usize].clone()))
     }
 
     // Returns:
@@ -1069,9 +1075,12 @@ impl<'a> Parser<'a> {
                 absolute_row,
             } => {
                 let context = &self.context;
-                let sheet_index = match &sheet {
-                    Some(name) => self.get_sheet_index_by_name(name),
-                    None => self.get_sheet_index_by_name(&context.sheet),
+                let (sheet_index, sheet) = match sheet {
+                    Some(name) => match self.resolve_sheet(&name) {
+                        Some((index, name)) => (Some(index), Some(name)),
+                        None => (None, Some(name)),
+                    },
+                    None => (self.get_sheet_index_by_name(&context.sheet), None),
                 };
                 let a1_mode = self.lexer.is_a1_mode();
                 let row = if absolute_row || !a1_mode {
@@ -1104,9 +1113,12 @@ impl<'a> Parser<'a> {
             }
             TokenType::Range { sheet, left, right } => {
                 let context = &self.context;
-                let sheet_index = match &sheet {
-                    Some(name) => self.get_sheet_index_by_name(name),
-                    None => self.get_sheet_index_by_name(&context.sheet),
+                let (sheet_index, sheet) = match sheet {
+                    Some(name) => match self.resolve_sheet(&name) {
+                        Some((index, name)) => (Some(index), Some(name)),
+                        None => (None, Some(name)),
+                    },
+                    None => (self.get_sheet_index_by_name(&context.sheet), None),
                 };
                 let mut row1 = left.row;
                 let mut column1 = left.column;
@@ -1313,8 +1325,8 @@ impl<'a> Parser<'a> {
             // It is the name local to that sheet if there is one, the
             // workbook name otherwise.
             TokenType::QualifiedIdent { sheet, name } => {
-                let sheet_index = match self.get_sheet_index_by_name(&sheet) {
-                    Some(i) => i,
+                let (sheet_index, sheet) = match self.resolve_sheet(&sheet) {
+                    Some(resolved) => resolved,
                     None => {
                         return Node::ParseErrorKind {
                             formula: self.lexer.get_formula(),
