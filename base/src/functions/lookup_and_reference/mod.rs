@@ -262,7 +262,12 @@ impl<'a> Model<'a> {
     // INDEX(range, row_num, [column_num], [area_num])
     // At the moment IronCalc does not support references with multiple areas,
     // so area_num = 1 (or missing).
-    pub(crate) fn fn_index(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+    pub(crate) fn fn_index(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        keep_reference: bool,
+    ) -> CalcResult {
         if !(2..=4).contains(&args.len()) {
             return CalcResult::new_args_number_error(cell);
         }
@@ -360,11 +365,21 @@ impl<'a> Model<'a> {
                     (c, c)
                 };
                 if row_start == row_end && col_start == col_end {
-                    self.evaluate_cell(CellReferenceIndex {
+                    let reference = CellReferenceIndex {
                         sheet: left.sheet,
                         row: row_start,
                         column: col_start,
-                    })
+                    };
+                    // Where a reference is wanted, one cell is still that
+                    // cell. Where a value is wanted, it is what the cell holds.
+                    if keep_reference {
+                        CalcResult::Range {
+                            left: reference,
+                            right: reference,
+                        }
+                    } else {
+                        self.evaluate_cell(reference)
+                    }
                 } else {
                     CalcResult::Range {
                         left: CellReferenceIndex {

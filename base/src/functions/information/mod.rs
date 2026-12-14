@@ -115,6 +115,7 @@ impl<'a> Model<'a> {
     /// Whether what `node` gives is a reference, as ISREF sees it.
     fn gives_reference(&mut self, node: &Node, cell: CellReferenceIndex) -> bool {
         match node {
+            Node::ParenthesesKind(inner) => self.gives_reference(inner, cell),
             Node::ReferenceKind { .. } | Node::RangeKind { .. } | Node::OpRangeKind { .. } => true,
             // INDEX gives a reference when what it indexes is one, even to a
             // single cell, where what it gives here is the value. So it is

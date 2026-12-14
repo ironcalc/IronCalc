@@ -276,7 +276,9 @@ fn has_unqualified_reference(node: &Node) -> bool {
             has_unqualified_reference(left) || has_unqualified_reference(right)
         }
         Node::OpUnionKind(areas) => areas.iter().any(has_unqualified_reference),
-        Node::UnaryKind { right, .. } => has_unqualified_reference(right),
+        Node::UnaryKind { right, .. } | Node::ParenthesesKind(right) => {
+            has_unqualified_reference(right)
+        }
         Node::ImplicitIntersection { child, .. } | Node::SpillRangeOperator { child } => {
             has_unqualified_reference(child)
         }

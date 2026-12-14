@@ -35,7 +35,10 @@ fn exp_order() {
     );
 
     let t = parser.parse("(C5)^(R4)", &cell_reference);
-    assert_eq!(to_english_localized_string(&t, &cell_reference), "C5^R4");
+    assert_eq!(
+        to_english_localized_string(&t, &cell_reference),
+        "(C5)^(R4)"
+    );
 
     let t = parser.parse("(5)^(4)", &cell_reference);
     assert_eq!(to_english_localized_string(&t, &cell_reference), "5^4");

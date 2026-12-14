@@ -552,6 +552,10 @@ pub(crate) fn displaced_node(node: &Node, displacement: &Displacement) -> Option
             kind: kind.clone(),
             right: Box::new(displaced_node(right, displacement)?),
         }),
+        ParenthesesKind(inner) => Some(ParenthesesKind(Box::new(displaced_node(
+            inner,
+            displacement,
+        )?))),
         ImplicitIntersection { automatic, child } => Some(ImplicitIntersection {
             automatic: *automatic,
             child: Box::new(displaced_node(child, displacement)?),

@@ -2316,6 +2316,26 @@ impl Function {
 }
 
 impl<'a> Model<'a> {
+    /// A function evaluated where a reference is wanted.
+    ///
+    /// `IF`, `IFS`, `SWITCH` and `INDEX` pass a reference through, a single
+    /// cell included. Callers that only want the value use
+    /// [`Model::evaluate_function`], which reads that cell.
+    pub(crate) fn evaluate_function_reference(
+        &mut self,
+        kind: &Function,
+        args: &[Node],
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        match kind {
+            Function::If => self.fn_if_reference(args, cell),
+            Function::Ifs => self.fn_ifs_reference(args, cell),
+            Function::Switch => self.fn_switch_reference(args, cell),
+            Function::Index => self.fn_index(args, cell, true),
+            _ => self.evaluate_function(kind, args, cell),
+        }
+    }
+
     pub(crate) fn evaluate_function(
         &mut self,
         kind: &Function,
@@ -2382,7 +2402,7 @@ impl<'a> Model<'a> {
             Function::Choosecols => self.fn_choosecols(args, cell),
             Function::Chooserows => self.fn_chooserows(args, cell),
             Function::Expand => self.fn_expand(args, cell),
-            Function::Index => self.fn_index(args, cell),
+            Function::Index => self.fn_index(args, cell, false),
             Function::Indirect => self.fn_indirect(args, cell),
             Function::Hlookup => self.fn_hlookup(args, cell),
             Function::Hstack => self.fn_hstack(args, cell),

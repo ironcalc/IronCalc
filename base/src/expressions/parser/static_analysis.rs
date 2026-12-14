@@ -186,7 +186,9 @@ fn add_implicit_intersection_to_ranges(node: &mut Node, add: bool) {
         Node::OpUnionKind(_) => {}
 
         // operations
-        Node::UnaryKind { right, .. } => add_implicit_intersection(right, add),
+        Node::UnaryKind { right, .. } | Node::ParenthesesKind(right) => {
+            add_implicit_intersection(right, add)
+        }
         Node::OpConcatenateKind { left, right }
         | Node::OpSumKind { left, right, .. }
         | Node::OpProductKind { left, right, .. }
@@ -316,7 +318,9 @@ pub fn remove_redundant_implicit_intersection(node: &mut Node, add: bool) {
         Node::SpillRangeOperator { child } => {
             remove_redundant_implicit_intersection(child, add);
         }
-        Node::UnaryKind { right, .. } => remove_redundant_implicit_intersection(right, add),
+        Node::UnaryKind { right, .. } | Node::ParenthesesKind(right) => {
+            remove_redundant_implicit_intersection(right, add)
+        }
         Node::OpConcatenateKind { left, right }
         | Node::OpSumKind { left, right, .. }
         | Node::OpProductKind { left, right, .. }
@@ -386,7 +390,9 @@ pub(crate) fn run_static_analysis_on_node(node: &Node) -> StaticResult {
         | Node::StringKind(_)
         | Node::ErrorKind(_)
         | Node::EmptyArgKind => StaticResult::Scalar,
-        Node::UnaryKind { right, .. } => run_static_analysis_on_node(right),
+        Node::UnaryKind { right, .. } | Node::ParenthesesKind(right) => {
+            run_static_analysis_on_node(right)
+        }
         Node::ParseErrorKind { .. } => {
             // StaticResult::Unknown is also valid
             StaticResult::Scalar

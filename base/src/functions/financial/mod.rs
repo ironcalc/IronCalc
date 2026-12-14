@@ -837,8 +837,15 @@ impl<'a> Model<'a> {
         };
         let mut values = Vec::new();
         for arg in &args[1..] {
-            match self.evaluate_node_in_context(arg, cell) {
+            // Reference context keeps a cell as a range, however the formula
+            // reached it: an address, a name, LET, INDEX, IF, CHOOSE, OFFSET.
+            // A boolean only remains a boolean when the formula produced it
+            // (`TRUE`, `TRUE()`, `1=1`, `NOT(...)`).
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Number(value) => values.push(value),
+                CalcResult::Boolean(value) => {
+                    values.push(if value { 1.0 } else { 0.0 });
+                }
                 CalcResult::Range { left, right } => {
                     if left.sheet != right.sheet {
                         return CalcResult::new_error(
@@ -847,10 +854,10 @@ impl<'a> Model<'a> {
                             "Ranges are in different sheets".to_string(),
                         );
                     }
-                    let row1 = left.row;
-                    let mut row2 = right.row;
-                    let column1 = left.column;
-                    let mut column2 = right.column;
+                    let row1 = left.row.min(right.row);
+                    let mut row2 = left.row.max(right.row);
+                    let column1 = left.column.min(right.column);
+                    let mut column2 = left.column.max(right.column);
                     match self.clip_to_used_area(left.sheet, row1, column1, row2, column2) {
                         Ok((r, c)) => {
                             row2 = r;
@@ -870,7 +877,27 @@ impl<'a> Model<'a> {
                                 }
                                 error @ CalcResult::Error { .. } => return error,
                                 _ => {
-                                    // We ignore booleans and strings
+                                    // Booleans, text and blanks in a reference are
+                                    // not cash flows, and they do not take a period.
+                                }
+                            }
+                        }
+                    }
+                }
+                CalcResult::Array(array) => {
+                    for row in array {
+                        for value in row {
+                            match value {
+                                ArrayNode::Number(value) => values.push(value),
+                                ArrayNode::Error(error) => {
+                                    return CalcResult::Error {
+                                        error,
+                                        origin: cell,
+                                        message: "Error in array".to_string(),
+                                    };
+                                }
+                                ArrayNode::Boolean(_) | ArrayNode::String(_) | ArrayNode::Empty => {
+                                    // Same as a range: not a cash flow, no period.
                                 }
                             }
                         }
@@ -878,7 +905,7 @@ impl<'a> Model<'a> {
                 }
                 error @ CalcResult::Error { .. } => return error,
                 _ => {
-                    // We ignore booleans and strings
+                    // Text and blanks are not cash flows.
                 }
             };
         }

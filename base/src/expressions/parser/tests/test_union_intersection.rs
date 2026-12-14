@@ -128,7 +128,7 @@ fn a_space_is_not_always_an_operator() {
         ("IF(A1 =1, 2, 3)", "IF(A1=1,2,3)"),
         ("A1 &A2", "A1&A2"),
         ("A1:A3 %", "A1:A3%"),
-        ("( A1 )", "A1"),
+        ("( A1 )", "(A1)"),
     ] {
         let t = parser.parse(formula, &cell_a1());
         assert_eq!(
