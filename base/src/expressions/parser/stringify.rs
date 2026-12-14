@@ -1554,18 +1554,9 @@ pub(crate) fn rename_sheet_in_node(node: &mut Node, sheet_index: u32, new_name: 
                 *sheet_name = Some(new_name.to_owned());
             }
         }
-        Node::WrongReferenceKind { sheet_name, .. } => {
-            if let Some(name) = sheet_name {
-                if name.to_uppercase() == new_name.to_uppercase() {
-                    *sheet_name = Some(name.to_owned())
-                }
-            }
-        }
-        Node::WrongRangeKind { sheet_name, .. } => {
-            if sheet_name.is_some() {
-                *sheet_name = Some(new_name.to_owned());
-            }
-        }
+        // A reference to a sheet that does not exist points to no sheet, so
+        // renaming one does not change it: `=SUM(Gone!A1:B2)` stays #REF!
+        Node::WrongReferenceKind { .. } | Node::WrongRangeKind { .. } => {}
 
         // Go next level
         Node::OpRangeKind { left, right } | Node::OpIntersectKind { left, right } => {
