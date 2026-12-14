@@ -105,7 +105,7 @@ fn add_implicit_intersection_to_ranges(node: &mut Node, add: bool) {
         | Node::StringKind(_)
         | Node::ErrorKind(_)
         | Node::EmptyArgKind
-        | Node::ParseErrorKind { .. }
+        | Node::ParseErrorKind(_)
         | Node::WrongReferenceKind { .. }
         | Node::WrongRangeKind { .. }
         | Node::NamedFunctionKind { .. }
@@ -279,7 +279,7 @@ pub fn remove_redundant_implicit_intersection(node: &mut Node, add: bool) {
         | Node::StringKind(_)
         | Node::ErrorKind(_)
         | Node::EmptyArgKind
-        | Node::ParseErrorKind { .. }
+        | Node::ParseErrorKind(_)
         | Node::WrongReferenceKind { .. }
         | Node::WrongRangeKind { .. }
         | Node::NamedFunctionKind { .. }
@@ -387,7 +387,7 @@ pub(crate) fn run_static_analysis_on_node(node: &Node) -> StaticResult {
         | Node::ErrorKind(_)
         | Node::EmptyArgKind => StaticResult::Scalar,
         Node::UnaryKind { right, .. } => run_static_analysis_on_node(right),
-        Node::ParseErrorKind { .. } => {
+        Node::ParseErrorKind(_) => {
             // StaticResult::Unknown is also valid
             StaticResult::Scalar
         }

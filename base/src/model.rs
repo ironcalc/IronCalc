@@ -797,12 +797,12 @@ impl<'a> Model<'a> {
         let had_equals = trimmed.starts_with('=');
         let body = trimmed.strip_prefix('=').unwrap_or(trimmed);
         let mut node = self.parser.parse_with_bound_names(body, context, bound);
-        if let Node::ParseErrorKind { .. } = node {
+        if let Node::ParseErrorKind(_) = node {
             // The user's language could not parse it: it might already be in the
             // internal English form.
             node = self.parse_internal_body(body, context, bound);
         }
-        if let Node::ParseErrorKind { .. } = node {
+        if let Node::ParseErrorKind(_) = node {
             return Err(format!("Invalid formula: '{formula}'"));
         }
         let english = to_english_string(&node, context);
@@ -879,7 +879,7 @@ impl<'a> Model<'a> {
             new_parser_english(worksheet_names, defined_names, self.workbook.tables.clone());
         parser.set_named_functions(self.workbook.get_named_functions_with_scope());
         let node = parser.parse_with_bound_names(body, context, bound);
-        if let Node::ParseErrorKind { .. } = node {
+        if let Node::ParseErrorKind(_) = node {
             return formula.to_string();
         }
         let local = to_localized_string(&node, context, self.locale, self.language);
@@ -1120,12 +1120,10 @@ impl<'a> Model<'a> {
                 OpUnary::Percentage => self.apply_number_unary(right, cell, |f| Ok(f / 100.0)),
             },
             ErrorKind(kind) => CalcResult::new_error(kind.clone(), cell, "".to_string()),
-            ParseErrorKind {
-                formula, message, ..
-            } => CalcResult::new_error(
+            ParseErrorKind(error) => CalcResult::new_error(
                 Error::ERROR,
                 cell,
-                format!("Error parsing {formula}: {message}"),
+                format!("Error parsing {}: {}", error.formula, error.message),
             ),
             EmptyArgKind => CalcResult::EmptyArg,
             SpillRangeOperator { child } => match self.evaluate_node_with_reference(child, cell) {
@@ -3107,10 +3105,10 @@ impl<'a> Model<'a> {
         let mut parsed_formula = self.parser.parse(formula, &cell_reference);
         // If the formula fails to parse try adding a parenthesis
         // SUM(A1:A3  => SUM(A1:A3)
-        if let Node::ParseErrorKind { .. } = parsed_formula {
+        if let Node::ParseErrorKind(_) = parsed_formula {
             let new_parsed_formula = self.parser.parse(&format!("{formula})"), &cell_reference);
             match new_parsed_formula {
-                Node::ParseErrorKind { .. } => {}
+                Node::ParseErrorKind(_) => {}
                 _ => parsed_formula = new_parsed_formula,
             }
         }
@@ -3148,10 +3146,10 @@ impl<'a> Model<'a> {
         let mut parsed_formula = self.parser.parse(formula, &cell_reference);
         // If the formula fails to parse try adding a parenthesis
         // SUM(A1:A3  => SUM(A1:A3)
-        if let Node::ParseErrorKind { .. } = parsed_formula {
+        if let Node::ParseErrorKind(_) = parsed_formula {
             let new_parsed_formula = self.parser.parse(&format!("{formula})"), &cell_reference);
             match new_parsed_formula {
-                Node::ParseErrorKind { .. } => {}
+                Node::ParseErrorKind(_) => {}
                 _ => parsed_formula = new_parsed_formula,
             }
         }

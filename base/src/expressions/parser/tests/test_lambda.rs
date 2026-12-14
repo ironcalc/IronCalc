@@ -210,7 +210,7 @@ fn lambda_empty_is_parse_error() {
     let mut p = parser();
     let t = p.parse("LAMBDA()", &cell());
     assert!(
-        matches!(t, Node::ParseErrorKind { .. }),
+        matches!(t, Node::ParseErrorKind(_)),
         "LAMBDA() should be a parse error, got {t:?}"
     );
 }
@@ -221,7 +221,7 @@ fn lambda_non_name_parameter_is_parse_error() {
     let mut p = parser();
     let t = p.parse("LAMBDA(1, 2, 1+2)", &cell());
     assert!(
-        matches!(t, Node::ParseErrorKind { .. }),
+        matches!(t, Node::ParseErrorKind(_)),
         "LAMBDA with numeric param should be a parse error, got {t:?}"
     );
 }
@@ -302,7 +302,7 @@ fn sin_is_not_immediately_invocable() {
     let mut p = parser();
     let t = p.parse("SIN(x)(3)", &cell());
     assert!(
-        matches!(t, Node::ParseErrorKind { .. }),
+        matches!(t, Node::ParseErrorKind(_)),
         "SIN(x)(3) should be a parse error, got {t:?}"
     );
 }
@@ -319,7 +319,7 @@ fn lambda_single_char_rc_param_roundtrips_in_r1c1_mode() {
     p.set_lexer_mode(LexerMode::R1C1);
     let t = p.parse("BYROW(R[-21]C[-1]:R[-21]C[1],LAMBDA(c,MAX(c)))", &cell());
     assert!(
-        !matches!(t, Node::ParseErrorKind { .. }),
+        !matches!(t, Node::ParseErrorKind(_)),
         "R1C1 reload should not be a parse error, got {t:?}"
     );
     assert!(

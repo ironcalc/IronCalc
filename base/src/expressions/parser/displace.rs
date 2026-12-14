@@ -592,7 +592,7 @@ pub(crate) fn displaced_node(node: &Node, displacement: &Displacement) -> Option
         | TableNameKind(_)
         | NamedVariableKind { .. }
         | ErrorKind(_)
-        | ParseErrorKind { .. }
+        | ParseErrorKind(_)
         | EmptyArgKind => None,
     }
 }

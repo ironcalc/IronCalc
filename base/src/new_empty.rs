@@ -166,7 +166,7 @@ impl<'a> Model<'a> {
                     // A reference to a sheet that no longer exists
                     Node::WrongReferenceKind { .. }
                     | Node::WrongRangeKind { .. }
-                    | Node::ParseErrorKind { .. } => ParsedDefinedName::InvalidDefinedNameFormula,
+                    | Node::ParseErrorKind(_) => ParsedDefinedName::InvalidDefinedNameFormula,
                     node => ParsedDefinedName::Formula(node),
                 }
             };

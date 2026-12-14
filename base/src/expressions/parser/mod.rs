@@ -247,8 +247,8 @@ pub enum ExpectedTokens {
     Other,
 }
 
-/// A formula that could not be parsed. The parser returns it as a
-/// [`Node::ParseErrorKind`] with the same fields.
+/// A formula that could not be parsed. `Parser::parse` returns it inside a
+/// [`Node::ParseErrorKind`].
 #[derive(PartialEq, Clone, Debug)]
 pub struct ParseError {
     pub formula: String,
@@ -260,20 +260,7 @@ pub struct ParseError {
 
 impl From<ParseError> for Node {
     fn from(error: ParseError) -> Node {
-        // Every field is named, so that a field added to `ParseError` and not
-        // to `Node::ParseErrorKind` does not compile
-        let ParseError {
-            formula,
-            message,
-            position,
-            expecting,
-        } = error;
-        Node::ParseErrorKind {
-            formula,
-            message,
-            position,
-            expecting,
-        }
+        Node::ParseErrorKind(error)
     }
 }
 
@@ -413,13 +400,9 @@ pub enum Node {
         right: Box<Node>,
     },
     ErrorKind(token::Error),
-    ParseErrorKind {
-        formula: String,
-        message: String,
-        position: usize,
-        // What tokens were expected at this position.
-        expecting: Vec<ExpectedTokens>,
-    },
+    /// A formula that could not be parsed. It is stored as the formula of
+    /// its cell, evaluates to #ERROR! and is written back as it was typed.
+    ParseErrorKind(ParseError),
     EmptyArgKind,
 }
 
@@ -633,11 +616,11 @@ impl<'a> Parser<'a> {
 
         match node {
             // (a) The prefix is incomplete: the EOF frame stamped `expecting`.
-            Node::ParseErrorKind {
+            Node::ParseErrorKind(ParseError {
                 expecting,
                 position,
                 ..
-            } => CompletionContext {
+            }) => CompletionContext {
                 expecting,
                 replace_from: position,
             },

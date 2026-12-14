@@ -292,7 +292,7 @@ impl<'a> Model<'a> {
             Node::OpUnionKind(_) => None,
             Node::OpConcatenateKind { .. } => None,
             Node::ErrorKind(_) => None,
-            Node::ParseErrorKind { .. } => None,
+            Node::ParseErrorKind(_) => None,
             Node::EmptyArgKind => None,
             Node::NamedFunctionKind { .. } => None,
             Node::ArrayKind(_) => None,
