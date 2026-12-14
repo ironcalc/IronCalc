@@ -846,6 +846,7 @@ const Worksheet = forwardRef(
           {linkTooltipCell ? (
             <LinkTooltip
               cell={linkTooltipCell}
+              zoom={zoom}
               onFollow={(link) => {
                 worksheetCanvas.current?.followLink(link);
               }}

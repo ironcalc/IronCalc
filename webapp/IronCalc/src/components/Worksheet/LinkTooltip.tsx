@@ -29,6 +29,10 @@ function linkLabel(link: CellLink): string {
 
 const LinkTooltip = (props: {
   cell: LinkHoverCell;
+  // The zoom of the sheet, as a factor. The tooltip lives in the scaled sheet
+  // container (so it is positioned in sheet pixels) but is counter-scaled so
+  // that it always shows at the same size on screen.
+  zoom: number;
   onFollow: (link: CellLink) => void;
   onEdit?: (row: number, column: number) => void;
   onDelete?: (row: number, column: number) => void;
@@ -36,7 +40,7 @@ const LinkTooltip = (props: {
   onPointerEnter: () => void;
   onPointerLeave: () => void;
 }) => {
-  const { cell, onFollow, onEdit, onDelete, onHide } = props;
+  const { cell, zoom, onFollow, onEdit, onDelete, onHide } = props;
   const { t } = useTranslation();
   const rootElement = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -56,7 +60,9 @@ const LinkTooltip = (props: {
   // flush with the cell edge: any gap in between would make the pointer
   // cross a neighboring cell on its way to the tooltip, hiding it (or
   // showing the neighbor's tooltip) before it can be reached.
-  let top = cell.y - (height ?? 26) + 1;
+  // The measured height is in screen pixels (layout ignores the transform):
+  // in sheet pixels it is that over the zoom.
+  let top = cell.y - (height ?? 26) / zoom + 1;
   if (top < headerRowHeight) {
     top = cell.y + cell.height - 1;
   }
@@ -66,7 +72,12 @@ const LinkTooltip = (props: {
     <div
       ref={rootElement}
       className="ic-worksheet-link-tooltip"
-      style={{ left, top, visibility: height === null ? "hidden" : "visible" }}
+      style={{
+        left,
+        top,
+        transform: `scale(${1 / zoom})`,
+        visibility: height === null ? "hidden" : "visible",
+      }}
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}
       // Interacting with the tooltip must not select the cells underneath
