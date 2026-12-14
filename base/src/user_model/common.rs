@@ -576,8 +576,8 @@ impl<'a> UserModel<'a> {
         let formula = formula.trim();
         let body = formula.strip_prefix('=').unwrap_or(formula);
         let node = model.parse_internal_formula(body, &context);
-        if let Node::ParseErrorKind { message, .. } = &node {
-            return Err(message.clone());
+        if let Node::ParseErrorKind(error) = &node {
+            return Err(error.message.clone());
         }
         let cell = CellReferenceIndex { sheet, row, column };
         let result = match model.evaluate_node_in_context(&node, cell) {
