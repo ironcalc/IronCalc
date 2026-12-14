@@ -121,7 +121,7 @@ fn qualified_unknown_name_keeps_its_text() {
 fn qualified_name_unknown_sheet_is_an_error() {
     let mut parser = parser();
     let t = parser.parse("Nope!TaxRate", &tests_a1());
-    assert!(matches!(t, Node::ParseErrorKind { .. }));
+    assert!(matches!(t, Node::ParseErrorKind(_)));
 }
 
 // Sheet names are case-insensitive: the qualifier resolves to the sheet and

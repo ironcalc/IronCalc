@@ -145,7 +145,7 @@ fn not_everything_can_be_intersected() {
     for formula in ["1 A2", "A1 2", "\"a\" A1", "A1 \"a\"", "A1 A2 3", "A1 +"] {
         let t = parser.parse(formula, &cell_a1());
         assert!(
-            matches!(t, Node::ParseErrorKind { .. }),
+            matches!(t, Node::ParseErrorKind(_)),
             "Expected an error in {formula}, got {t:?}"
         );
     }
@@ -193,7 +193,7 @@ fn round_trip() {
     ] {
         let t = parser.parse(formula, &cell);
         assert!(
-            !matches!(t, Node::ParseErrorKind { .. }),
+            !matches!(t, Node::ParseErrorKind(_)),
             "Error parsing {formula}: {t:?}"
         );
         assert_eq!(to_english_localized_string(&t, &cell), formula);
@@ -223,7 +223,7 @@ fn deleted_references() {
     for formula in ["SUM(A1:A4 #REF!)", "SUM(#REF! A1:A4)", "SUM((A1,#REF!))"] {
         let t = parser.parse(formula, &cell_a1());
         assert!(
-            !matches!(t, Node::ParseErrorKind { .. }),
+            !matches!(t, Node::ParseErrorKind(_)),
             "Error parsing {formula}: {t:?}"
         );
         assert_eq!(to_english_localized_string(&t, &cell_a1()), formula);
@@ -238,7 +238,7 @@ fn locale_with_decimal_comma() {
     let mut parser = Parser::new(sheets(), vec![], HashMap::new(), locale, language);
     let t = parser.parse("SUM((A1:A2;C1:C2) A2:C2; 1,5)", &cell_a1());
     assert!(
-        !matches!(t, Node::ParseErrorKind { .. }),
+        !matches!(t, Node::ParseErrorKind(_)),
         "Error parsing: {t:?}"
     );
     assert_eq!(
@@ -328,7 +328,7 @@ fn union_at_the_top_level() {
     for formula in ["A1,", ",A1", "A1,,B1", "A1,B1)"] {
         let t = parser.parse(formula, &cell_a1());
         assert!(
-            matches!(t, Node::ParseErrorKind { .. }),
+            matches!(t, Node::ParseErrorKind(_)),
             "Expected an error in {formula}, got {t:?}"
         );
     }

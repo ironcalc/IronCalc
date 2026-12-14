@@ -544,7 +544,7 @@ fn to_string_moved(
             }
         },
         ErrorKind(kind) => kind.to_localized_error_string(language),
-        ParseErrorKind { formula, .. } => formula.to_string(),
+        ParseErrorKind(error) => error.formula.to_string(),
         EmptyArgKind => "".to_string(),
         ImplicitIntersection {
             automatic: _,

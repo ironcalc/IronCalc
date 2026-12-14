@@ -120,19 +120,21 @@ fn test_parser_spaces_around_range_colon() {
         row: 1,
         column: 1,
     };
+    // The two ends of each range
     let ranges = [
-        "A1:B2",
-        "3:5",
-        "$3:$5",
-        "C:D",
-        "$C:$D",
-        "Sheet1!3:5",
-        "Sheet1!C:D",
+        ("A1", "B2"),
+        ("3", "5"),
+        ("$3", "$5"),
+        ("C", "D"),
+        ("$C", "$D"),
+        ("Sheet1!3", "5"),
+        ("Sheet1!C", "D"),
     ];
-    for range in ranges {
+    for (left, right) in ranges {
+        let range = format!("{left}:{right}");
+        let range = range.as_str();
         let expected = parser.parse(range, &cell_reference);
         let expected_rc = to_rc_format(&expected);
-        let (left, right) = range.split_once(':').unwrap();
         for spaced in [
             format!("{left} :{right}"),
             format!("{left}: {right}"),

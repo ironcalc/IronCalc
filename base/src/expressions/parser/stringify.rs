@@ -285,7 +285,7 @@ fn visit_names(
         | Node::DefinedNameKind { sheet: None, .. }
         | Node::TableNameKind(_)
         | Node::ErrorKind(_)
-        | Node::ParseErrorKind { .. }
+        | Node::ParseErrorKind(_)
         | Node::EmptyArgKind => {}
     }
 }
@@ -1143,7 +1143,7 @@ fn stringify(
                 | LambdaCallKind { .. }
                 | ArrayKind(_)
                 | ErrorKind(_)
-                | ParseErrorKind { .. }
+                | ParseErrorKind(_)
                 | OpSumKind { .. }
                 | CompareKind { .. }
                 | ImplicitIntersection { .. }
@@ -1191,7 +1191,7 @@ fn stringify(
                 | ArrayKind(_)
                 | UnaryKind { .. }
                 | ErrorKind(_)
-                | ParseErrorKind { .. }
+                | ParseErrorKind(_)
                 | OpSumKind { .. }
                 | CompareKind { .. }
                 | ImplicitIntersection { .. }
@@ -1310,7 +1310,7 @@ fn stringify(
                     | ImplicitIntersection { .. }
                     | SpillRangeOperator { .. }
                     | ErrorKind(_)
-                    | ParseErrorKind { .. }
+                    | ParseErrorKind(_)
                     | EmptyArgKind => false,
 
                     // Another minus goes right after this one: `--x`
@@ -1369,7 +1369,7 @@ fn stringify(
             }
         },
         ErrorKind(kind) => kind.to_localized_error_string(language),
-        ParseErrorKind { formula, .. } => formula.to_string(),
+        ParseErrorKind(error) => error.formula.to_string(),
         EmptyArgKind => "".to_string(),
         SpillRangeOperator { child } => {
             if export_to_excel {
@@ -1507,7 +1507,7 @@ fn stringify(
                 | LambdaCallKind { .. }
                 | ArrayKind(_)
                 | ErrorKind(_)
-                | ParseErrorKind { .. }
+                | ParseErrorKind(_)
                 | EmptyArgKind => true,
                 // A negative number prints with a leading minus.
                 NumberKind(f) => f >= 0.0,
@@ -1632,7 +1632,7 @@ pub(crate) fn rename_sheet_in_node(node: &mut Node, sheet_index: u32, new_name: 
         Node::NumberKind(_) => {}
         Node::StringKind(_) => {}
         Node::ErrorKind(_) => {}
-        Node::ParseErrorKind { .. } => {}
+        Node::ParseErrorKind(_) => {}
         Node::ArrayKind(_) => {}
         Node::DefinedNameKind { sheet, .. } => {
             if let Some((index, sheet_name)) = sheet {
@@ -1747,7 +1747,7 @@ pub(crate) fn rename_defined_name_in_node(
         Node::NumberKind(_) => {}
         Node::StringKind(_) => {}
         Node::ErrorKind(_) => {}
-        Node::ParseErrorKind { .. } => {}
+        Node::ParseErrorKind(_) => {}
         Node::ArrayKind(_) => {}
         Node::EmptyArgKind => {}
         Node::ReferenceKind { .. } => {}

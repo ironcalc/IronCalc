@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::expressions::lexer::LexerMode;
 use crate::expressions::parser::stringify::{to_rc_format, to_string_displaced, DisplaceData};
-use crate::expressions::parser::Node;
+use crate::expressions::parser::{Node, ParseError};
 use crate::expressions::types::CellReferenceRC;
 use crate::language::get_default_language;
 use crate::locale::get_default_locale;
@@ -121,12 +121,12 @@ fn test_parser_bad_formula() {
     };
     let t = parser.parse("#Value", &cell_reference);
     match &t {
-        Node::ParseErrorKind {
+        Node::ParseErrorKind(ParseError {
             formula,
             message,
             position,
             ..
-        } => {
+        }) => {
             assert_eq!(formula, "#Value");
             assert_eq!(message, "Unexpected token: 'Spill'");
             assert_eq!(*position, 0);
@@ -151,12 +151,12 @@ fn test_parser_bad_formula_1() {
     };
     let t = parser.parse("<5", &cell_reference);
     match &t {
-        Node::ParseErrorKind {
+        Node::ParseErrorKind(ParseError {
             formula,
             message,
             position,
             ..
-        } => {
+        }) => {
             assert_eq!(formula, "<5");
             assert_eq!(message, "Unexpected token: 'COMPARE'");
             assert_eq!(*position, 0);
@@ -181,12 +181,12 @@ fn test_parser_bad_formula_2() {
     };
     let t = parser.parse("*5", &cell_reference);
     match &t {
-        Node::ParseErrorKind {
+        Node::ParseErrorKind(ParseError {
             formula,
             message,
             position,
             ..
-        } => {
+        }) => {
             assert_eq!(formula, "*5");
             assert_eq!(message, "Unexpected token: 'PRODUCT'");
             assert_eq!(*position, 0);
@@ -211,12 +211,12 @@ fn test_parser_bad_formula_3() {
     };
     let t = parser.parse("SUM(#VALVE!)", &cell_reference);
     match &t {
-        Node::ParseErrorKind {
+        Node::ParseErrorKind(ParseError {
             formula,
             message,
             position,
             ..
-        } => {
+        }) => {
             assert_eq!(formula, "SUM(#VALVE!)");
             assert_eq!(message, "Unexpected token: 'Spill'");
             assert_eq!(*position, 0);
@@ -548,7 +548,7 @@ fn test_parser_trailing_tokens_are_an_error() {
     for formula in ["1+1 2", "SUM(1,2))", "1,2)", "1,", "1 A2", "(1+1 2)"] {
         let t = parser.parse(formula, &cell_reference);
         match &t {
-            Node::ParseErrorKind { formula: f, .. } => assert_eq!(f, formula),
+            Node::ParseErrorKind(error) => assert_eq!(error.formula, formula),
             _ => panic!("Expected error in formula: {formula}"),
         }
         assert_eq!(to_rc_format(&t), formula);
@@ -589,7 +589,7 @@ fn test_parser_errors_any_case() {
     for formula in formulas {
         let t = parser.parse(formula.initial, &cell_reference);
         assert!(
-            !matches!(t, Node::ParseErrorKind { .. }),
+            !matches!(t, Node::ParseErrorKind(_)),
             "{}: {t:?}",
             formula.initial
         );
@@ -638,7 +638,7 @@ fn test_parser_sheet_name_any_case() {
         assert!(
             !matches!(
                 t,
-                Node::ParseErrorKind { .. }
+                Node::ParseErrorKind(_)
                     | Node::WrongReferenceKind { .. }
                     | Node::WrongRangeKind { .. }
             ),
