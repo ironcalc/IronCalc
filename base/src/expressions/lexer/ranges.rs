@@ -117,10 +117,12 @@ impl<'a> Lexer<'a> {
                     }
                     position += 1;
                 }
+                // Spaces around the `:` are allowed and dropped: `3 : 5` is `3:5`
+                position = self.skip_whitespace_from(position);
                 if position >= len || self.chars[position] != ':' {
                     return Err(self.set_error("Expecting reference in range", self.position));
                 }
-                position += 1;
+                position = self.skip_whitespace_from(position + 1);
                 let mut absolute_right = false;
                 if position < len && self.chars[position] == '$' {
                     absolute_right = true;

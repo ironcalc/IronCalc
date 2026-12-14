@@ -106,3 +106,56 @@ fn test_range_inverse_order() {
         "SUM(C2:D4)*SUM(Sheet2!C4:D20)*SUM($C4:D$20)".to_string()
     );
 }
+
+// Spaces around the `:` of a range do not change what it is. `A1 : B2` is
+// `A1:B2`, and the same holds for whole rows (`3 : 5`) and whole columns
+// (`C : D`), which used to be a parse error and a range between two names
+// `C` and `D` respectively.
+#[test]
+fn test_parser_spaces_around_range_colon() {
+    let worksheets = vec!["Sheet1".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let cell_reference = CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 1,
+    };
+    let ranges = [
+        "A1:B2",
+        "3:5",
+        "$3:$5",
+        "C:D",
+        "$C:$D",
+        "Sheet1!3:5",
+        "Sheet1!C:D",
+    ];
+    for range in ranges {
+        let expected = parser.parse(range, &cell_reference);
+        let expected_rc = to_rc_format(&expected);
+        let (left, right) = range.split_once(':').unwrap();
+        for spaced in [
+            format!("{left} :{right}"),
+            format!("{left}: {right}"),
+            format!("{left} : {right}"),
+            format!("SUM({left} : {right})"),
+        ] {
+            let t = parser.parse(&spaced, &cell_reference);
+            let rc = to_rc_format(&t);
+            if spaced.starts_with("SUM(") {
+                assert_eq!(rc, format!("SUM({expected_rc})"), "{spaced}");
+                assert_eq!(
+                    to_english_localized_string(&t, &cell_reference),
+                    format!("SUM({range})"),
+                    "{spaced}"
+                );
+            } else {
+                assert_eq!(rc, expected_rc, "{spaced}");
+                assert_eq!(
+                    to_english_localized_string(&t, &cell_reference),
+                    range,
+                    "{spaced}"
+                );
+            }
+        }
+    }
+}
