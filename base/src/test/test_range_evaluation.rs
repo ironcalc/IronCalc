@@ -116,3 +116,29 @@ fn test_mixed_absolute_2d_range() {
     assert_eq!(model._get_text("Data!A4"), "45");
     assert_eq!(model._get_text("Data!E4"), "45");
 }
+
+// `=SUM(C : D)` used to be a range between two undefined names (#VALUE!),
+// stored as `=SUM(C:D)`, which is a column range when typed again.
+#[test]
+fn spaces_around_range_colon() {
+    let mut model = new_empty_model();
+    model._set("A3", "1");
+    model._set("B3", "2");
+    model._set("A4", "10");
+    model._set("C1", "100");
+    model._set("D1", "200");
+    model._set("F10", "=SUM(3 :4)");
+    model._set("F11", "=SUM(3 : 4)");
+    model._set("F12", "=SUM(C : D)");
+    model._set("F13", "=SUM(C: D)");
+    model._set("F14", "=SUM(A3 : B3)");
+    model.evaluate();
+    assert_eq!(model._get_text("F10"), "13");
+    assert_eq!(model._get_text("F11"), "13");
+    assert_eq!(model._get_text("F12"), "300");
+    assert_eq!(model._get_text("F13"), "300");
+    assert_eq!(model._get_text("F14"), "3");
+    assert_eq!(model._get_formula("F10"), "=SUM(3:4)");
+    assert_eq!(model._get_formula("F12"), "=SUM(C:D)");
+    assert_eq!(model._get_formula("F13"), "=SUM(C:D)");
+}

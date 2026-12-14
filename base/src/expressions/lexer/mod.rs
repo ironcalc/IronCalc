@@ -353,7 +353,11 @@ impl<'a> Lexer<'a> {
                             let position_indent = self.position;
 
                             let peek_char = self.peek_char();
-                            let next_char_is_colon = self.peek_char() == Some(':');
+                            let next_char_is_colon = peek_char == Some(':');
+                            // `C : D` is the column range `C:D`
+                            let colon_ahead =
+                                self.chars.get(self.skip_whitespace_from(self.position))
+                                    == Some(&':');
 
                             if peek_char == Some('!') {
                                 // reference
@@ -369,14 +373,14 @@ impl<'a> Lexer<'a> {
                             } else if name_upper == self.language.booleans.r#false {
                                 return TokenType::Boolean(false);
                             }
-                            if self.peek_char() == Some('(') {
+                            if peek_char == Some('(') {
                                 return TokenType::Ident(name);
                             }
                             if self.mode == LexerMode::A1 {
                                 let parsed_reference = utils::parse_reference_a1(&name_upper);
                                 if parsed_reference.is_some()
                                     || (utils::is_valid_column(name_upper.trim_start_matches('$'))
-                                        && next_char_is_colon)
+                                        && colon_ahead)
                                 {
                                     self.position = position - 1;
                                     match self.consume_range_a1() {
@@ -763,6 +767,14 @@ impl<'a> Lexer<'a> {
             position += 1;
         }
         Some(position)
+    }
+
+    // The first position at or after `position` that is not whitespace
+    fn skip_whitespace_from(&self, mut position: usize) -> usize {
+        while position < self.len && self.chars[position].is_whitespace() {
+            position += 1;
+        }
+        position
     }
 
     fn consume_whitespace(&mut self) {
