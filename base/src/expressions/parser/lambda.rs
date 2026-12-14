@@ -1,21 +1,23 @@
-use crate::expressions::parser::{ExpectedTokens, NamedVariable, Node, Parser};
+use crate::expressions::parser::{
+    ExpectedTokens, NamedVariable, Node, ParseError, ParseResult, Parser,
+};
 use crate::expressions::token::TokenType;
 
 impl<'a> Parser<'a> {
     // Called after `LAMBDA` and the opening `(` have been consumed.
     // Parses:  (param | '[' param ']')*, body ')' ['(' call_args ')']
     // Returns LambdaDefKind, or LambdaCallKind if immediately invoked.
-    pub(crate) fn parse_lambda(&mut self) -> Node {
+    pub(crate) fn parse_lambda(&mut self) -> ParseResult<Node> {
         let arg_separator = self.get_argument_separator_token();
 
         if self.lexer.peek_token() == TokenType::RightParenthesis {
             self.lexer.advance_token();
-            return Node::ParseErrorKind {
+            return Err(ParseError {
                 formula: self.lexer.get_formula(),
                 expecting: vec![ExpectedTokens::Other],
                 position: self.lexer.get_position() as usize,
                 message: "LAMBDA requires at least one argument (the body)".to_string(),
-            };
+            });
         }
 
         let mut parameters = Vec::new();
@@ -37,19 +39,16 @@ impl<'a> Parser<'a> {
                 self.lexer.advance_token();
             }
 
-            let expr = self.parse_expr();
-            if let Node::ParseErrorKind { .. } = expr {
-                return expr;
-            }
+            let expr = self.parse_expr()?;
 
             if bracket_optional {
                 if let Err(err) = self.lexer.expect(TokenType::RightBracket) {
-                    return Node::ParseErrorKind {
+                    return Err(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         position: err.position,
                         message: "Expected ']' after optional parameter name".to_string(),
-                    };
+                    });
                 }
             }
 
@@ -73,24 +72,24 @@ impl<'a> Parser<'a> {
                         });
                     }
                     _ => {
-                        return Node::ParseErrorKind {
+                        return Err(ParseError {
                             formula: self.lexer.get_formula(),
                             expecting: vec![ExpectedTokens::Other],
                             position: self.lexer.get_position() as usize,
                             message: "LAMBDA parameter must be a name".to_string(),
-                        };
+                        });
                     }
                 }
             } else if next == TokenType::RightParenthesis {
                 self.lexer.advance_token(); // consume ')'
                 break expr;
             } else {
-                return Node::ParseErrorKind {
+                return Err(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: self.lexer.get_position() as usize,
                     message: "Expected ',' or ')' in LAMBDA".to_string(),
-                };
+                });
             }
         };
 
@@ -102,24 +101,21 @@ impl<'a> Parser<'a> {
         // Immediate invocation: LAMBDA(params, body)(call_args)
         if self.lexer.peek_token() == TokenType::LeftParenthesis {
             self.lexer.advance_token(); // consume '('
-            let call_args = match self.parse_function_args("LAMBDA") {
-                Ok(args) => args,
-                Err(e) => return e,
-            };
+            let call_args = self.parse_function_args("LAMBDA")?;
             if let Err(err) = self.lexer.expect(TokenType::RightParenthesis) {
-                return Node::ParseErrorKind {
+                return Err(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: err.position,
                     message: err.message,
-                };
+                });
             }
-            return Node::LambdaCallKind {
+            return Ok(Node::LambdaCallKind {
                 lambda: Box::new(def),
                 args: call_args,
-            };
+            });
         }
 
-        def
+        Ok(def)
     }
 }
