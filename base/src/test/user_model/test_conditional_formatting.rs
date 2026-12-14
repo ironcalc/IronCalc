@@ -1220,3 +1220,162 @@ fn test_undo_redo_lower_priority() {
     model.redo().unwrap();
     assert_eq!(priorities(&model), vec![2, 1]);
 }
+
+// ---------------------------------------------------------------------------
+// Structural changes: rows and columns deleted, inserted and moved
+// ---------------------------------------------------------------------------
+
+fn formula_rule(formula: &str) -> CfRuleInput {
+    CfRuleInput::Formula {
+        formula: formula.to_string(),
+        format: Dxf::default(),
+        stop_if_true: false,
+    }
+}
+
+fn ranges(model: &crate::UserModel) -> Vec<String> {
+    model
+        .get_conditional_formatting_list(0)
+        .unwrap()
+        .into_iter()
+        .map(|cf| cf.range)
+        .collect()
+}
+
+fn formula_of(model: &crate::UserModel, index: usize) -> String {
+    match &model.get_conditional_formatting_list(0).unwrap()[index].cf_rule {
+        CfRule::Formula { formula, .. } => formula.clone(),
+        _ => panic!("Expected Formula CF rule"),
+    }
+}
+
+#[test]
+fn delete_row_shrinks_range_and_keeps_relative_formula() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "M12:M14", formula_rule("=N12>0"))
+        .unwrap();
+    model.delete_rows(0, 12, 1).unwrap();
+    assert_eq!(ranges(&model), vec!["M12:M13"]);
+    assert_eq!(formula_of(&model, 0), "=N12>0");
+
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["M12:M14"]);
+    assert_eq!(formula_of(&model, 0), "=N12>0");
+    model.redo().unwrap();
+    assert_eq!(ranges(&model), vec!["M12:M13"]);
+}
+
+#[test]
+fn delete_last_row_and_column_shrink_range() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A1:C5", color_scale())
+        .unwrap();
+    model.delete_columns(0, 3, 1).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:B5"]);
+    model.delete_rows(0, 5, 1).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:B4"]);
+    model.undo().unwrap();
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A1:C5"]);
+}
+
+#[test]
+fn delete_all_cells_removes_rule_and_undo_restores_it() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A2:B3", color_scale())
+        .unwrap();
+    model
+        .add_conditional_formatting(0, "D1", color_scale())
+        .unwrap();
+    let before = ranges(&model);
+    model.delete_rows(0, 2, 2).unwrap();
+    assert_eq!(ranges(&model), vec!["D1"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), before);
+    model.redo().unwrap();
+    assert_eq!(ranges(&model), vec!["D1"]);
+}
+
+#[test]
+fn delete_with_multi_range_sqref() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A1:A3 C5:C8 E6", color_scale())
+        .unwrap();
+    model.delete_rows(0, 1, 3).unwrap();
+    assert_eq!(ranges(&model), vec!["C2:C5 E3"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A3 C5:C8 E6"]);
+}
+
+#[test]
+fn insert_row_inside_range_grows_it() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A1:A5", color_scale())
+        .unwrap();
+    model.insert_rows(0, 3, 2).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A7"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A5"]);
+}
+
+#[test]
+fn move_row_out_of_range_splits_it() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A1:A5", color_scale())
+        .unwrap();
+    // Move row 5 up to row 1: the range follows its cells, so it is unchanged
+    model.move_rows_action(0, 5, 1, -4).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A5"]);
+    // Move row 2 out of the range, below it: the formatting stays with the cells
+    model.move_rows_action(0, 2, 1, 6).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A4 A8"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A1:A5"]);
+}
+
+#[test]
+fn move_row_into_range_and_first_row_of_range() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "B3:B6", color_scale())
+        .unwrap();
+    // The first row of the range goes above it
+    model.move_rows_action(0, 3, 1, -2).unwrap();
+    assert_eq!(ranges(&model), vec!["B1 B4:B6"]);
+    // A row above the range moved into it
+    model.undo().unwrap();
+    model.move_rows_action(0, 1, 1, 4).unwrap();
+    assert_eq!(ranges(&model), vec!["B2:B4 B6"]);
+}
+
+#[test]
+fn move_column_out_of_range_splits_it() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A1:C2", color_scale())
+        .unwrap();
+    // The first column goes to the right of the range
+    model.move_columns_action(0, 1, 1, 4).unwrap();
+    assert_eq!(ranges(&model), vec!["A1:B2 E1:E2"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A1:C2"]);
+}
+
+#[test]
+fn move_row_in_the_middle_splits_range() {
+    let mut model = new_empty_user_model();
+    model
+        .add_conditional_formatting(0, "A2:A4", color_scale())
+        .unwrap();
+    // A row from below the range lands between its rows, and pushes the rest down
+    model.move_rows_action(0, 6, 1, -3).unwrap();
+    assert_eq!(ranges(&model), vec!["A2 A4:A5"]);
+    model.undo().unwrap();
+    assert_eq!(ranges(&model), vec!["A2:A4"]);
+}

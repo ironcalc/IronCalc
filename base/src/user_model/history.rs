@@ -4,7 +4,7 @@ use bitcode::{Decode, Encode};
 
 use crate::{
     actions::DisplacedFormula,
-    cf_types::CfRule,
+    cf_types::{CfRule, ConditionalFormatting},
     model::NamedFunctionEntry,
     types::{
         Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
@@ -350,6 +350,16 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<MergedCell>,
         new_value: Vec<MergedCell>,
+    },
+    /// Sets the full list of conditional formatting rules of a sheet: apply
+    /// installs `new_value`, undo installs `old_value`. Same contract as
+    /// `SetMergedCells`: structural actions shrink, split, move or remove rules
+    /// on their own when they are replayed, but their undo cannot reconstruct
+    /// them, so they push this diff with `old_value == new_value`.
+    SetConditionalFormattingList {
+        sheet: u32,
+        old_value: Vec<ConditionalFormatting>,
+        new_value: Vec<ConditionalFormatting>,
     },
 }
 
