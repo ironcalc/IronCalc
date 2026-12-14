@@ -721,49 +721,48 @@ impl<'a> Lexer<'a> {
         Ok(chars)
     }
 
-    // Reads an error from the input stream
+    // Reads an error from the input stream, the `#` already consumed.
+    // Errors are case-insensitive, like booleans and function names: `#n/a`
+    // is `#N/A`.
     fn consume_error(&mut self) -> TokenType {
         let errors = &self.language.errors;
-        let rest_of_formula: String = self.chars[self.position - 1..self.len].iter().collect();
-        if rest_of_formula.starts_with(&errors.r#ref) {
-            self.position += errors.r#ref.chars().count() - 1;
-            return TokenType::Error(Error::REF);
-        } else if rest_of_formula.starts_with(&errors.name) {
-            self.position += errors.name.chars().count() - 1;
-            return TokenType::Error(Error::NAME);
-        } else if rest_of_formula.starts_with(&errors.value) {
-            self.position += errors.value.chars().count() - 1;
-            return TokenType::Error(Error::VALUE);
-        } else if rest_of_formula.starts_with(&errors.div) {
-            self.position += errors.div.chars().count() - 1;
-            return TokenType::Error(Error::DIV);
-        } else if rest_of_formula.starts_with(&errors.na) {
-            self.position += errors.na.chars().count() - 1;
-            return TokenType::Error(Error::NA);
-        } else if rest_of_formula.starts_with(&errors.num) {
-            self.position += errors.num.chars().count() - 1;
-            return TokenType::Error(Error::NUM);
-        } else if rest_of_formula.starts_with(&errors.error) {
-            self.position += errors.error.chars().count() - 1;
-            return TokenType::Error(Error::ERROR);
-        } else if rest_of_formula.starts_with(&errors.nimpl) {
-            self.position += errors.nimpl.chars().count() - 1;
-            return TokenType::Error(Error::NIMPL);
-        } else if rest_of_formula.starts_with(&errors.spill) {
-            self.position += errors.spill.chars().count() - 1;
-            return TokenType::Error(Error::SPILL);
-        } else if rest_of_formula.starts_with(&errors.calc) {
-            self.position += errors.calc.chars().count() - 1;
-            return TokenType::Error(Error::CALC);
-        } else if rest_of_formula.starts_with(&errors.null) {
-            self.position += errors.null.chars().count() - 1;
-            return TokenType::Error(Error::NULL);
-        } else if rest_of_formula.starts_with(&errors.circ) {
-            self.position += errors.circ.chars().count() - 1;
-            return TokenType::Error(Error::CIRC);
+        let start = self.position - 1;
+        let candidates = [
+            (&errors.r#ref, Error::REF),
+            (&errors.name, Error::NAME),
+            (&errors.value, Error::VALUE),
+            (&errors.div, Error::DIV),
+            (&errors.na, Error::NA),
+            (&errors.num, Error::NUM),
+            (&errors.error, Error::ERROR),
+            (&errors.nimpl, Error::NIMPL),
+            (&errors.spill, Error::SPILL),
+            (&errors.calc, Error::CALC),
+            (&errors.null, Error::NULL),
+            (&errors.circ, Error::CIRC),
+        ];
+        for (text, error) in candidates {
+            if let Some(end) = self.match_ignore_case(start, text) {
+                self.position = end;
+                return TokenType::Error(error);
+            }
         }
         // If it is not an error it _might_ be a spill operator.
         TokenType::Spill
+    }
+
+    // If the input at `start` is `text`, ignoring case, returns the position
+    // right after it.
+    fn match_ignore_case(&self, start: usize, text: &str) -> Option<usize> {
+        let mut position = start;
+        for expected in text.chars() {
+            let found = *self.chars.get(position)?;
+            if !found.to_lowercase().eq(expected.to_lowercase()) {
+                return None;
+            }
+            position += 1;
+        }
+        Some(position)
     }
 
     fn consume_whitespace(&mut self) {

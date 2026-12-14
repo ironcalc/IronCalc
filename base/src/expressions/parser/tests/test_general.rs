@@ -554,3 +554,48 @@ fn test_parser_trailing_tokens_are_an_error() {
         assert_eq!(to_rc_format(&t), formula);
     }
 }
+
+#[test]
+fn test_parser_errors_any_case() {
+    let worksheets = vec!["Sheet1".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let cell_reference = CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 1,
+    };
+    let formulas = vec![
+        Formula {
+            initial: "#ref!",
+            expected: "#REF!",
+        },
+        Formula {
+            initial: "#n/a",
+            expected: "#N/A",
+        },
+        Formula {
+            initial: "#div/0!+1",
+            expected: "#DIV/0!+1",
+        },
+        Formula {
+            initial: "IFERROR(#Value!, 2)",
+            expected: "IFERROR(#VALUE!,2)",
+        },
+        Formula {
+            initial: "{1,#num!}",
+            expected: "{1,#NUM!}",
+        },
+    ];
+    for formula in formulas {
+        let t = parser.parse(formula.initial, &cell_reference);
+        assert!(
+            !matches!(t, Node::ParseErrorKind { .. }),
+            "{}: {t:?}",
+            formula.initial
+        );
+        assert_eq!(
+            to_english_localized_string(&t, &cell_reference),
+            formula.expected
+        );
+    }
+}

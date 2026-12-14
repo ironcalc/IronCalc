@@ -3,7 +3,7 @@
 use crate::{
     expressions::{
         lexer::{Lexer, LexerMode},
-        token::{Error, TokenType},
+        token::{Error, OpSum, TokenType},
     },
     language::get_language,
     locale::get_default_locale,
@@ -98,4 +98,63 @@ fn test_english_with_spanish_words() {
     assert_eq!(lx.next_token(), TokenType::Ident("FALSO".to_string()));
     assert_eq!(lx.next_token(), TokenType::RightParenthesis);
     assert_eq!(lx.next_token(), TokenType::EOF);
+}
+
+// Error literals are case-insensitive, like booleans and function names
+
+#[test]
+fn test_errors_any_case() {
+    for id in ["en", "es", "fr", "de", "it"] {
+        let language = get_language(id).unwrap();
+        let errors = &language.errors;
+        let all = [
+            (&errors.r#ref, Error::REF),
+            (&errors.name, Error::NAME),
+            (&errors.value, Error::VALUE),
+            (&errors.div, Error::DIV),
+            (&errors.na, Error::NA),
+            (&errors.num, Error::NUM),
+            (&errors.error, Error::ERROR),
+            (&errors.nimpl, Error::NIMPL),
+            (&errors.spill, Error::SPILL),
+            (&errors.calc, Error::CALC),
+            (&errors.null, Error::NULL),
+            (&errors.circ, Error::CIRC),
+        ];
+        for (text, error) in all {
+            for formula in [text.to_lowercase(), text.to_uppercase()] {
+                let formula = format!("{formula}+1");
+                let mut lx = new_language_lexer(&formula, id);
+                assert_eq!(
+                    lx.next_token(),
+                    TokenType::Error(error.clone()),
+                    "{id}: {formula}"
+                );
+                assert_eq!(
+                    lx.next_token(),
+                    TokenType::Addition(OpSum::Add),
+                    "{id}: {formula}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_errors_mixed_case() {
+    let mut lx = new_language_lexer("#Ref!", "en");
+    assert_eq!(lx.next_token(), TokenType::Error(Error::REF));
+    assert_eq!(lx.next_token(), TokenType::EOF);
+    let mut lx = new_language_lexer("#n/A", "en");
+    assert_eq!(lx.next_token(), TokenType::Error(Error::NA));
+    assert_eq!(lx.next_token(), TokenType::EOF);
+}
+
+#[test]
+fn test_lowercase_spill_still_spill() {
+    // `A1#` is the spill operator, whatever follows
+    let mut lx = new_language_lexer("A1#+1", "en");
+    assert!(matches!(lx.next_token(), TokenType::Reference { .. }));
+    assert_eq!(lx.next_token(), TokenType::Spill);
+    assert_eq!(lx.next_token(), TokenType::Addition(OpSum::Add));
 }
