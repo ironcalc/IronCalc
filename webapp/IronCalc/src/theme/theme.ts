@@ -4,7 +4,7 @@ import type {
 } from "./themeVariables";
 
 export const defaultThemeVariables: IronCalcThemeVariables = {
-  "--typography-font-family": "Inter",
+  "--typography-font-family": "Inter, sans-serif",
   "--typography-font-size": "12px",
 
   "--palette-common-black": "#272525",
@@ -82,7 +82,7 @@ export const defaultThemeVariables: IronCalcThemeVariables = {
 };
 
 export const darkThemeVariables: IronCalcThemeVariables = {
-  "--typography-font-family": "Inter",
+  "--typography-font-family": "Inter, sans-serif",
   "--typography-font-size": "12px",
 
   "--palette-common-black": "#E8E6E3",
