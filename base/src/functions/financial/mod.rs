@@ -71,21 +71,9 @@ fn is_less_than_one_year(
     Ok(end_day <= start_day)
 }
 
-/// `(1 + rate)^nper` and `((1 + rate)^nper - 1) / rate`.
-///
-/// For a rate close to zero, `1 + rate` drops most of the rate's digits and
-/// `(1 + rate)^nper - 1` cancels, so `=PMT(1E-15,360,100000)` came out as
-/// -250.2 instead of -277.78. `ln_1p` and `exp_m1` keep the digits. A rate
-/// at or below -1 keeps `powf`, which handles a negative base.
-fn growth_factors(rate: f64, nper: f64) -> (f64, f64) {
-    if rate > -1.0 {
-        let log_growth = nper * rate.ln_1p();
-        (log_growth.exp(), log_growth.exp_m1() / rate)
-    } else {
-        let rate_nper = (1.0 + rate).powf(nper);
-        (rate_nper, (rate_nper - 1.0) / rate)
-    }
-}
+/// Below this absolute rate, PMT computes `(1 + rate)^nper` from `ln_1p`
+/// and `exp_m1`, see `compute_payment`.
+const SMALL_RATE: f64 = 1e-6;
 
 fn compute_payment(
     rate: f64,
@@ -103,12 +91,32 @@ fn compute_payment(
     if rate <= -1.0 {
         return Err((Error::NUM, "Rate must be > -1".to_string()));
     };
-    let (rate_nper, annuity) = growth_factors(rate, nper);
-    let result = if period_start {
-        // type = 1
-        -(fv + pv * rate_nper) / ((1.0 + rate) * annuity)
+    let result = if rate.abs() < SMALL_RATE && nper != 0.0 {
+        // For a rate close to zero, `1 + rate` drops most of the rate's
+        // digits and `1 - (1 + rate)^nper` cancels, so `=PMT(1E-15,360,100000)`
+        // came out as -250.2 instead of -277.78. `ln_1p` and `exp_m1` keep
+        // the digits, as Excel does for PMT.
+        let log_growth = nper * rate.ln_1p();
+        let rate_nper = log_growth.exp();
+        let annuity = log_growth.exp_m1() / rate;
+        if period_start {
+            // type = 1
+            -(fv + pv * rate_nper) / ((1.0 + rate) * annuity)
+        } else {
+            -(fv + pv * rate_nper) / annuity
+        }
     } else {
-        -(fv + pv * rate_nper) / annuity
+        let rate_nper = if nper == 0.0 {
+            1.0
+        } else {
+            (1.0 + rate).powf(nper)
+        };
+        if period_start {
+            // type = 1
+            (fv + pv * rate_nper) * rate / ((1.0 + rate) * (1.0 - rate_nper))
+        } else {
+            (fv * rate + pv * rate * rate_nper) / (1.0 - rate_nper)
+        }
     };
     if result.is_nan() || result.is_infinite() {
         return Err((Error::NUM, "Invalid result".to_string()));
@@ -130,12 +138,12 @@ fn compute_future_value(
         return Err((Error::DIV, "Divide by zero".to_string()));
     }
 
-    let (rate_nper, annuity) = growth_factors(rate, nper);
+    let rate_nper = (1.0 + rate).powf(nper);
     let fv = if period_start {
         // type = 1
-        -pv * rate_nper - pmt * (1.0 + rate) * annuity
+        -pv * rate_nper - pmt * (1.0 + rate) * (rate_nper - 1.0) / rate
     } else {
-        -pv * rate_nper - pmt * annuity
+        -pv * rate_nper - pmt * (rate_nper - 1.0) / rate
     };
     if fv.is_nan() {
         return Err((Error::NUM, "Invalid result".to_string()));
@@ -504,12 +512,12 @@ impl<'a> Model<'a> {
                 message: "Rate must be != -1".to_string(),
             };
         };
-        let (rate_nper, annuity) = growth_factors(rate, period_count);
+        let rate_nper = (1.0 + rate).powf(period_count);
         let result = if period_start {
             // type = 1
-            -(future_value + payment * (1.0 + rate) * annuity) / rate_nper
+            -(future_value * rate + payment * (1.0 + rate) * (rate_nper - 1.0)) / (rate * rate_nper)
         } else {
-            -(future_value + payment * annuity) / rate_nper
+            (-future_value * rate - payment * (rate_nper - 1.0)) / (rate * rate_nper)
         };
         if result.is_nan() || result.is_infinite() {
             return CalcResult::Error {
