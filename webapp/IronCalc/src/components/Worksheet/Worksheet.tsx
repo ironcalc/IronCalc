@@ -1118,6 +1118,19 @@ const Worksheet = forwardRef(
             };
           })()}
           frozenRowsCount={model.getFrozenRowsCount(model.getSelectedSheet())}
+          hiddenRowsCount={(() => {
+            // Not a loop over the range: it can span every row of the sheet
+            const view = model.getSelectedView();
+            const [rowStart, , rowEnd] = view.range;
+            return model
+              .getRowSizes(view.sheet)
+              .runs.filter(
+                (run) =>
+                  run.size === 0 &&
+                  run.first >= rowStart &&
+                  run.first <= rowEnd,
+              ).length;
+          })()}
         />
         <Alert
           open={rowColErrorTitle !== null}

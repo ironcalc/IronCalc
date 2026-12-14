@@ -35,6 +35,7 @@ interface RowHeaderContextMenuProps {
     columnCount: number;
   };
   frozenRowsCount: number;
+  hiddenRowsCount: number;
 }
 
 const RowHeaderContextMenu = (properties: RowHeaderContextMenuProps) => {
@@ -55,6 +56,7 @@ const RowHeaderContextMenu = (properties: RowHeaderContextMenuProps) => {
     onShowHiddenRows,
     range,
     frozenRowsCount,
+    hiddenRowsCount,
   } = properties;
 
   const { rowStart, rowEnd } = range;
@@ -95,9 +97,11 @@ const RowHeaderContextMenu = (properties: RowHeaderContextMenuProps) => {
           ? t("context_menu.row_header.hide_row", { row: rowStart })
           : t("context_menu.row_header.hide_rows", { rowStart, rowEnd })}
       </MenuItem>
-      <MenuItem icon={<Eye />} onClick={onShowHiddenRows}>
-        {t("context_menu.row_header.show_hidden_rows")}
-      </MenuItem>
+      {hiddenRowsCount > 0 && (
+        <MenuItem icon={<Eye />} onClick={onShowHiddenRows}>
+          {t("context_menu.row_header.show_hidden_rows")}
+        </MenuItem>
+      )}
 
       <MenuDivider />
 
