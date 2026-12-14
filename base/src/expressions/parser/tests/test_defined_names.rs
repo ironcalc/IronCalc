@@ -123,3 +123,28 @@ fn qualified_name_unknown_sheet_is_an_error() {
     let t = parser.parse("Nope!TaxRate", &tests_a1());
     assert!(matches!(t, Node::ParseErrorKind { .. }));
 }
+
+// Sheet names are case-insensitive: the qualifier resolves to the sheet and
+// is written back as the sheet is called
+#[test]
+fn qualified_name_sheet_any_case() {
+    let mut parser = parser();
+    let t = parser.parse("data!Scope_Test", &tests_a1());
+    assert_eq!(
+        scope_and_sheet(&t),
+        (Some(1), Some((1, "Data".to_string())))
+    );
+    assert_eq!(
+        to_english_localized_string(&t, &tests_a1()),
+        "Data!Scope_Test"
+    );
+    let t = parser.parse("'q1 SALES'!TaxRate", &tests_a1());
+    assert_eq!(
+        scope_and_sheet(&t),
+        (None, Some((2, "Q1 Sales".to_string())))
+    );
+    assert_eq!(
+        to_english_localized_string(&t, &tests_a1()),
+        "'Q1 Sales'!TaxRate"
+    );
+}

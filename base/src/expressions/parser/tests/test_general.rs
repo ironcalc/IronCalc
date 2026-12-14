@@ -599,3 +599,58 @@ fn test_parser_errors_any_case() {
         );
     }
 }
+
+// Sheet names are case-insensitive: a reference resolves to the sheet and is
+// written back as the sheet is called
+#[test]
+fn test_parser_sheet_name_any_case() {
+    let worksheets = vec!["Sheet1".to_string(), "My Data".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let cell_reference = CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 1,
+    };
+    let formulas = vec![
+        Formula {
+            initial: "sheet1!A1",
+            expected: "Sheet1!A1",
+        },
+        Formula {
+            initial: "SHEET1!$B$2",
+            expected: "Sheet1!$B$2",
+        },
+        Formula {
+            initial: "SUM(sheet1!A1:B3)",
+            expected: "SUM(Sheet1!A1:B3)",
+        },
+        Formula {
+            initial: "'my data'!C3",
+            expected: "'My Data'!C3",
+        },
+        Formula {
+            initial: "'MY DATA'!C:C",
+            expected: "'My Data'!C:C",
+        },
+    ];
+    for formula in formulas {
+        let t = parser.parse(formula.initial, &cell_reference);
+        assert!(
+            !matches!(
+                t,
+                Node::ParseErrorKind { .. }
+                    | Node::WrongReferenceKind { .. }
+                    | Node::WrongRangeKind { .. }
+            ),
+            "{}: {t:?}",
+            formula.initial
+        );
+        assert_eq!(
+            to_english_localized_string(&t, &cell_reference),
+            formula.expected
+        );
+    }
+    // A sheet that does not exist in any case is still a wrong reference
+    let t = parser.parse("Sheet3!A1", &cell_reference);
+    assert!(matches!(t, Node::WrongReferenceKind { .. }), "{t:?}");
+}
