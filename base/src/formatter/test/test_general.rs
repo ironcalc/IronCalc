@@ -337,3 +337,22 @@ fn test_conditional_sections() {
         format_number(500.0, format, locale).color
     );
 }
+
+#[test]
+fn exact_ties_round_away_from_zero() {
+    let locale = get_default_locale();
+    // Excel rounds a value exactly halfway between two results away from
+    // zero, not to the even one
+    assert_eq!(format_number(1234.5, "#,##0", locale).text, "1,235");
+    assert_eq!(format_number(0.5, "0", locale).text, "1");
+    assert_eq!(format_number(2.5, "0", locale).text, "3");
+    assert_eq!(format_number(-2.5, "0", locale).text, "-3");
+    assert_eq!(format_number(0.125, "0.00", locale).text, "0.13");
+    assert_eq!(format_number(-0.125, "0.00", locale).text, "-0.13");
+    assert_eq!(format_number(0.625, "0.00", locale).text, "0.63");
+    assert_eq!(format_number(1.0625, "0.000", locale).text, "1.063");
+    // values that are not ties are unchanged
+    assert_eq!(format_number(3.5, "0", locale).text, "4");
+    assert_eq!(format_number(0.124, "0.00", locale).text, "0.12");
+    assert_eq!(format_number(2.4999, "0", locale).text, "2");
+}

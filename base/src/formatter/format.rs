@@ -1,7 +1,7 @@
 use crate::types::DateSystem;
 use crate::{
     locale::Locale,
-    number_format::{parse_finite_number, to_precision},
+    number_format::{parse_finite_number, to_fixed_str, to_precision},
 };
 
 use super::{
@@ -21,7 +21,7 @@ pub struct Formatted {
 /// Returns the vector of chars of the fractional part of a *positive* number:
 /// 3.1415926 ==> ['1', '4', '1', '5', '9', '2', '6']
 fn get_fract_part(value: f64, precision: i32, int_len: usize) -> Vec<char> {
-    let b = format!("{:.1$}", value.fract(), precision as usize)
+    let b = to_fixed_str(value.fract(), precision as usize)
         .chars()
         .collect::<Vec<char>>();
     let l = b.len() - 1;

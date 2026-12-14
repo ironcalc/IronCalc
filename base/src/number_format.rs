@@ -226,6 +226,48 @@ pub fn to_excel_precision(value: f64, precision: usize) -> f64 {
     s.parse::<f64>().unwrap_or(value)
 }
 
+/// True if the digits of `text` past the first `kept` digits are a 5
+/// followed by zeros only, that is, it is exactly halfway between two
+/// numbers with `kept` digits.
+fn is_half(text: &str, kept: usize) -> bool {
+    let mut rest = text
+        .chars()
+        .take_while(|c| *c != 'e')
+        .filter(char::is_ascii_digit)
+        .skip(kept);
+    rest.next() == Some('5') && rest.all(|c| c == '0')
+}
+
+/// True if `value` lies exactly halfway between two numbers with `digits`
+/// digits after the point in scientific notation, like 1234.5 for 4
+/// significant digits. Forty more digits are checked: a value that is not
+/// a tie shows a digit other than 0 well before that.
+fn is_exact_tie(value: f64, digits: usize) -> bool {
+    is_half(&format!("{:.*e}", digits + 40, value.abs()), digits + 1)
+}
+
+/// The next float away from zero, which is past a tie.
+fn away_from_zero(value: f64) -> f64 {
+    if value > 0.0 {
+        value.next_up()
+    } else {
+        value.next_down()
+    }
+}
+
+/// `value` with `decimals` digits after the point, like `format!("{:.N}")`
+/// but with an exact tie rounded away from zero, as Excel does: 0.125 with
+/// two decimals is 0.13, not 0.12.
+pub(crate) fn to_fixed_str(value: f64, decimals: usize) -> String {
+    let long = format!("{:.*}", decimals + 40, value.abs());
+    let integer_digits = long.find('.').unwrap_or(long.len());
+    if value != 0.0 && is_half(&long, integer_digits + decimals) {
+        format!("{:.*}", decimals, away_from_zero(value))
+    } else {
+        format!("{:.*}", decimals, value)
+    }
+}
+
 pub fn to_precision_str(value: f64, precision: usize) -> String {
     if !value.is_finite() {
         if value.is_infinite() {
@@ -235,7 +277,15 @@ pub fn to_precision_str(value: f64, precision: usize) -> String {
         }
     }
 
-    let s = format!("{:.*e}", precision.saturating_sub(1), value);
+    let digits = precision.saturating_sub(1);
+    let s = if is_exact_tie(value, digits) {
+        // `format!` rounds an exact tie to even, so 1234.5 with 4 digits
+        // would be 1234. Excel (and JS `toPrecision`) round it away from
+        // zero: the next float away from zero is past the tie.
+        format!("{:.*e}", digits, away_from_zero(value))
+    } else {
+        format!("{:.*e}", digits, value)
+    };
     let parsed = s.parse::<f64>().unwrap_or(value);
 
     // I would love to use the std library. There is not a speed concern here
