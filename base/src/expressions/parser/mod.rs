@@ -1,32 +1,74 @@
 /*!
 # GRAMMAR
 
+Operators are listed from the one that binds least (`expr`) to the one that
+binds most (`primary`). All binary operators are left associative, `^`
+included: `2^3^2` is `(2^3)^2`.
+
 <pre class="rust">
-opComp   => '=' | '<' | '>' | '<=' } '>=' | '<>'
+opComp   => '=' | '<' | '>' | '<=' | '>=' | '<>'
+opTerm   => '+' | '-'
 opFactor => '*' | '/'
 unaryOp  => '-' | '+'
 
-expr    => concat (opComp concat)*
-concat  => term ('&' term)*
-term    => factor (opFactor factor)*
-factor  => prod (opProd prod)*
-prod    => power ('^' power)*
-power   => (unaryOp)* range '%'*
-range   => implicit (':' primary)?
-implicit=> '@' primary | primary '#' | primary
-primary => '(' expr ')'
-        => number
-        => function '(' f_args ')'
-        => LAMBDA '(' f_args ')' '(' f_args ')'
-        => name
-        => string
-        => '{' a_args '}'
-        => bool
-        => bool()
-        => error
+formula   => expr (sep expr)* EOF
+expr      => concat (opComp concat)*
+concat    => term ('&' term)*
+term      => factor (opTerm factor)*
+factor    => prod (opFactor prod)*
+prod      => power ('^' power)*
+power     => (unaryOp)* intersect '%'*
+intersect => range (' ' range)*
+range     => implicit (':' primary)?
+implicit  => '@' primary | primary '#' | primary
+primary   => '(' expr (sep expr)* ')'
+          => number
+          => string
+          => bool
+          => bool '(' f_args ')'
+          => error
+          => reference
+          => range_ref
+          => structured_ref
+          => LAMBDA '(' l_params expr ')' ('(' f_args ')')?
+          => function '(' f_args ')'
+          => name
+          => sheet '!' name ('(' f_args ')')?
+          => '{' a_row (row_sep a_row)* '}'
 
-f_args  => e (',' e)*
+f_args   => ε | arg (sep arg)*
+arg      => ε | expr
+l_params => (l_param sep)*
+l_param  => name | '[' name ']'
+a_row    => a_value (sep a_value)*
+a_value  => number | '-' number | string | bool | error
 </pre>
+
+Notes:
+
+* `sep` is the argument separator of the locale: `,` when the decimal
+  separator is `.`, `;` otherwise. `row_sep` separates the rows of an array:
+  `;`, or `\` when the argument separator is `;`.
+* `sep` between expressions at the top level of a formula or inside
+  parentheses is the union operator: `=(A1:A5,C1:C5)`.
+* `' '` in `intersect` is the intersection operator. A space is that operator
+  only when what is on its left is a reference and what follows can start
+  another one (see `parse_intersection`). Anywhere else it is whitespace.
+* `unaryOp` binds tighter than `^`: `-2^2` is `4`. A `+` sign is
+  dropped, every `-` is kept.
+* An empty `arg` is an omitted argument (`Node::EmptyArgKind`):
+  `TEXTJOIN("-",,"a")`. `f()` has no arguments at all.
+* All `l_params` must be names. LAMBDA needs at least its body.
+* An array element is parsed as an `expr` and then rejected unless it is one
+  of the literals of `a_value`.
+* `name` is, in this order, a parameter of the named function being parsed,
+  a defined name, a table name, or else a named variable (`#NAME?` if it is
+  never bound).
+* `function` is a built-in function of the language; any other name followed
+  by `(` is a call of a named function.
+* Some prefixes found in xlsx files are understood: `_xlfn.`,
+  `_xlfn._xlws.`, `_xlpm.` (LAMBDA parameter), `_xludf.` (user-defined
+  function), `_xlfn.SINGLE(x)` (`@x`) and `_xlfn.ANCHORARRAY(x)` (`x#`).
 */
 
 use std::collections::HashMap;
