@@ -206,37 +206,19 @@ export class AutoFilterLayer {
     ) {
       return;
     }
-    // Only the part in the viewport (and one cell around it, so the lines of
-    // the sides that are out of view are not drawn at the edge)
-    // Frozen rows and columns are always in view.
-    const frozenRows = this.worksheet.model.getFrozenRowsCount(sheet);
-    const frozenColumns = this.worksheet.model.getFrozenColumnsCount(sheet);
-    const rowStart =
-      range.rowStart <= frozenRows
-        ? range.rowStart
-        : Math.max(topLeftCell.row - 1, range.rowStart);
-    const rowEnd = Math.min(bottomRightCell.row + 1, range.rowEnd);
-    const columnStart =
-      range.columnStart <= frozenColumns
-        ? range.columnStart
-        : Math.max(topLeftCell.column - 1, range.columnStart);
-    const columnEnd = Math.min(bottomRightCell.column + 1, range.columnEnd);
-    if (rowStart > rowEnd || columnStart > columnEnd) {
+    const outline = this.worksheet.getOutlineRect(
+      range,
+      topLeftCell,
+      bottomRightCell,
+    );
+    if (!outline) {
       return;
     }
     const ctx = this.worksheet.ctx;
     this.worksheet.clipToCells();
-    const [xStart, yStart] = this.worksheet.getCoordinatesByCell(
-      rowStart,
-      columnStart,
-    );
-    const [xEnd, yEnd] = this.worksheet.getCoordinatesByCell(
-      rowEnd + 1,
-      columnEnd + 1,
-    );
     ctx.strokeStyle = this.worksheet.theme.primaryMain;
     ctx.lineWidth = 2;
-    ctx.strokeRect(xStart, yStart, xEnd - xStart, yEnd - yStart);
+    ctx.strokeRect(...outline);
     ctx.lineWidth = 1;
     ctx.restore();
   }
