@@ -9,7 +9,7 @@
 // take no space, not in sheet geometry (the plain sum of cell sizes).
 
 import { readFile } from "node:fs/promises";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   headerColumnWidth,
   headerRowHeight,
@@ -204,4 +204,151 @@ test.each([
   expect(start).toBeGreaterThanOrEqual(0);
   const rule = css.slice(start, css.indexOf("}", start));
   expect(rule).toContain("box-sizing: content-box;");
+});
+
+// The outline of the autofilter is painted in the canvas, after the rest of
+// the sheet: the last rectangle that is stroked in a render
+async function autoFilterOutline(
+  range: string,
+  topLeft: { row: number; column: number },
+) {
+  const model = await newModel();
+  model.setFrozenRowsCount(0, 3);
+  model.setFrozenColumnsCount(0, 2);
+  model.setAutoFilter(0, { range, columns: [] });
+  model.setSelectedCell(1, 1);
+  model.setTopLeftVisibleCell(topLeft.row, topLeft.column);
+  const { worksheet } = await renderWorksheet(model, { height: 300 });
+  const strokeRect = vi.spyOn(worksheet.ctx, "strokeRect");
+  worksheet.renderSheet();
+  const [x, y, width, height] = strokeRect.mock.lastCall ?? [];
+  return { x, y, width, height };
+}
+
+test("autofilter that ends in the last frozen row and column: the outline does not move with the scroll", async () => {
+  const outline = {
+    x: columnX(1),
+    y: rowY(1),
+    width: 2 * COLUMN_WIDTH,
+    height: 3 * ROW_HEIGHT,
+  };
+  for (const topLeft of [
+    { row: 4, column: 3 },
+    { row: 5, column: 4 },
+    { row: 20, column: 10 },
+  ]) {
+    expect(await autoFilterOutline("A1:B3", topLeft)).toEqual(outline);
+  }
+});
+
+test("autofilter across the frozen line: the outline ends where its last cell is", async () => {
+  // Rows 1-3 and columns A-B, the separators, and rows 6-8 and column D
+  expect(await autoFilterOutline("A1:D8", { row: 6, column: 4 })).toEqual({
+    x: columnX(1),
+    y: rowY(1),
+    width: 2 * COLUMN_WIDTH + FROZEN_SEPARATOR + COLUMN_WIDTH,
+    height: 3 * ROW_HEIGHT + FROZEN_SEPARATOR + 3 * ROW_HEIGHT,
+  });
+  // The end of the range is behind the frozen cells: only those are outlined
+  expect(await autoFilterOutline("A1:D8", { row: 20, column: 10 })).toEqual({
+    x: columnX(1),
+    y: rowY(1),
+    width: 2 * COLUMN_WIDTH,
+    height: 3 * ROW_HEIGHT,
+  });
+});
+
+// The other outlines of a range. The sheet has three frozen rows and two frozen
+// columns.
+interface Corners {
+  rowStart: number;
+  columnStart: number;
+  rowEnd: number;
+  columnEnd: number;
+}
+
+async function frozenSheet(topLeft: { row: number; column: number }) {
+  const model = await newModel();
+  model.setFrozenRowsCount(0, 3);
+  model.setFrozenColumnsCount(0, 2);
+  model.setUserInput(0, 1, 1, "=SEQUENCE(3,2)");
+  model.setSelectedCell(1, 1);
+  model.setTopLeftVisibleCell(topLeft.row, topLeft.column);
+  return renderWorksheet(model, { height: 300 });
+}
+
+async function cutOutline(
+  range: Corners,
+  topLeft: { row: number; column: number },
+) {
+  const { worksheet } = await frozenSheet(topLeft);
+  worksheet.workbookState.setCutRange({ sheet: 0, ...range });
+  const strokeRect = vi.spyOn(worksheet.ctx, "strokeRect");
+  worksheet.renderSheet();
+  return strokeRect.mock.lastCall;
+}
+
+// The range of a reference in the formula that is being edited
+async function activeRangeOutline(
+  range: Corners,
+  topLeft: { row: number; column: number },
+) {
+  const { worksheet } = await frozenSheet(topLeft);
+  vi.spyOn(worksheet.workbookState, "getActiveRanges").mockReturnValue([
+    { sheet: 0, ...range, color: "#FF0000" },
+  ]);
+  const strokeRect = vi.spyOn(worksheet.ctx, "strokeRect");
+  const fillRect = vi.spyOn(worksheet.ctx, "fillRect");
+  worksheet.renderSheet();
+  const outline = strokeRect.mock.lastCall;
+  if (outline) {
+    expect(fillRect.mock.lastCall).toEqual(outline);
+  }
+  return outline;
+}
+
+const FROZEN_CELLS = { rowStart: 1, columnStart: 1, rowEnd: 3, columnEnd: 2 };
+const SCROLLS = [
+  { row: 4, column: 3 },
+  { row: 5, column: 4 },
+  { row: 20, column: 10 },
+];
+
+test("outlines of a range that ends in the last frozen row and column do not move with the scroll", async () => {
+  const [x, y] = [columnX(1), rowY(1)];
+  const [width, height] = [2 * COLUMN_WIDTH, 3 * ROW_HEIGHT];
+  for (const topLeft of SCROLLS) {
+    const outline = [x, y, width, height];
+    expect(await cutOutline(FROZEN_CELLS, topLeft)).toEqual(outline);
+    expect(await activeRangeOutline(FROZEN_CELLS, topLeft)).toEqual(outline);
+    // The array in A1:B3
+    const { worksheet } = await frozenSheet(topLeft);
+    expect(worksheet.cellArrayStructure.style.visibility).toBe("visible");
+    expect(rect(worksheet.cellArrayStructure)).toEqual({
+      left: x,
+      top: y,
+      width,
+      height,
+    });
+  }
+});
+
+test("outlines of a range across the frozen line end where its last cell is", async () => {
+  const range = { rowStart: 2, columnStart: 2, rowEnd: 8, columnEnd: 4 };
+  const topLeft = { row: 6, column: 4 };
+  const outline = [
+    columnX(2),
+    rowY(2),
+    COLUMN_WIDTH + FROZEN_SEPARATOR + COLUMN_WIDTH,
+    2 * ROW_HEIGHT + FROZEN_SEPARATOR + 3 * ROW_HEIGHT,
+  ];
+  expect(await cutOutline(range, topLeft)).toEqual(outline);
+  expect(await activeRangeOutline(range, topLeft)).toEqual(outline);
+});
+
+test("the range of a reference that is scrolled out of view has no outline", async () => {
+  const range = { rowStart: 5, columnStart: 4, rowEnd: 8, columnEnd: 5 };
+  expect(await activeRangeOutline(range, { row: 20, column: 10 })).toBe(
+    undefined,
+  );
 });

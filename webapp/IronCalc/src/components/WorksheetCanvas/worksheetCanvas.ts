@@ -2293,6 +2293,47 @@ export default class WorksheetCanvas {
     return `rect(${topClip} ${rightClip} ${bottomClip} ${leftClip})`;
   }
 
+  // The rectangle (x, y, width, height) of the part of a range that is in view,
+  // and one cell around the viewport, so the sides that are out of view are not
+  // drawn at its edge. Null if no part of it is.
+  getOutlineRect(
+    range: {
+      rowStart: number;
+      columnStart: number;
+      rowEnd: number;
+      columnEnd: number;
+    },
+    topLeftCell: Cell,
+    bottomRightCell: Cell,
+  ): [number, number, number, number] | null {
+    const sheet = this.selectedSheet();
+    // Frozen rows and columns are always in view
+    const rowStart =
+      range.rowStart <= this.model.getFrozenRowsCount(sheet)
+        ? range.rowStart
+        : Math.max(topLeftCell.row - 1, range.rowStart);
+    const rowEnd = Math.min(bottomRightCell.row + 1, range.rowEnd);
+    const columnStart =
+      range.columnStart <= this.model.getFrozenColumnsCount(sheet)
+        ? range.columnStart
+        : Math.max(topLeftCell.column - 1, range.columnStart);
+    const columnEnd = Math.min(bottomRightCell.column + 1, range.columnEnd);
+    if (rowStart > rowEnd || columnStart > columnEnd) {
+      return null;
+    }
+    const [x, y] = this.getCoordinatesByCell(rowStart, columnStart);
+    const [width, height] = this.getAreaDimensions(
+      rowStart,
+      columnStart,
+      rowEnd,
+      columnEnd,
+    );
+    return [x, y, width, height];
+  }
+
+  // The size an area takes on the screen. Do not use the coordinates of the cell
+  // after the last one for this: if the last one is frozen the next one might
+  // not be, and it moves with the scroll.
   private getAreaDimensions(
     startRow: number,
     startColumn: number,
@@ -2547,22 +2588,24 @@ export default class WorksheetCanvas {
     }
 
     const [arrayX, arrayY] = this.getCoordinatesByCell(array[0], array[1]);
-    const [arrayX1, arrayY1] = this.getCoordinatesByCell(
-      array[0] + array[3],
-      array[1] + array[2],
+    const [arrayWidth, arrayHeight] = this.getAreaDimensions(
+      array[0],
+      array[1],
+      array[0] + array[3] - 1,
+      array[1] + array[2] - 1,
     );
 
     Object.assign(cellArrayStructure.style, {
       visibility: "visible",
       left: `${arrayX}px`,
       top: `${arrayY}px`,
-      width: `${arrayX1 - arrayX}px`,
-      height: `${arrayY1 - arrayY}px`,
+      width: `${arrayWidth}px`,
+      height: `${arrayHeight}px`,
       clip: this.getClipCSS(
         arrayX,
         arrayY,
-        arrayX1 - arrayX + 2,
-        arrayY1 - arrayY + 2,
+        arrayWidth + 2,
+        arrayHeight + 2,
         array[0] > this.model.getFrozenRowsCount(selectedSheet),
         array[1] > this.model.getFrozenColumnsCount(selectedSheet),
       ),
@@ -2828,13 +2871,15 @@ export default class WorksheetCanvas {
       range.rowStart,
       range.columnStart,
     );
-    const [xEnd, yEnd] = this.getCoordinatesByCell(
-      range.rowEnd + 1,
-      range.columnEnd + 1,
+    const [width, height] = this.getAreaDimensions(
+      range.rowStart,
+      range.columnStart,
+      range.rowEnd,
+      range.columnEnd,
     );
     ctx.strokeStyle = "red";
     ctx.lineWidth = 1;
-    ctx.strokeRect(xStart, yStart, xEnd - xStart, yEnd - yStart);
+    ctx.strokeRect(xStart, yStart, width, height);
 
     ctx.setLineDash([]);
     ctx.restore();
@@ -2868,39 +2913,13 @@ export default class WorksheetCanvas {
         continue;
       }
 
-      const allowedOffset = 1; // to make borders look nicer
-      const minRow = topLeftCell.row - allowedOffset;
-      const maxRow = bottomRightCell.row + allowedOffset;
-      const minColumn = topLeftCell.column - allowedOffset;
-      const maxColumn = bottomRightCell.column + allowedOffset;
-
-      if (
-        minRow <= range.rowEnd &&
-        range.rowStart <= maxRow &&
-        minColumn <= range.columnEnd &&
-        range.columnStart < maxColumn
-      ) {
-        // Range in the viewport.
-        const displayRange: typeof range = {
-          ...range,
-          rowStart: Math.max(minRow, range.rowStart),
-          rowEnd: Math.min(maxRow, range.rowEnd),
-          columnStart: Math.max(minColumn, range.columnStart),
-          columnEnd: Math.min(maxColumn, range.columnEnd),
-        };
-        const [xStart, yStart] = this.getCoordinatesByCell(
-          displayRange.rowStart,
-          displayRange.columnStart,
-        );
-        const [xEnd, yEnd] = this.getCoordinatesByCell(
-          displayRange.rowEnd + 1,
-          displayRange.columnEnd + 1,
-        );
+      const outline = this.getOutlineRect(range, topLeftCell, bottomRightCell);
+      if (outline) {
         ctx.strokeStyle = range.color;
         ctx.lineWidth = 1;
-        ctx.strokeRect(xStart, yStart, xEnd - xStart, yEnd - yStart);
+        ctx.strokeRect(...outline);
         ctx.fillStyle = hexToRGBA10Percent(range.color);
-        ctx.fillRect(xStart, yStart, xEnd - xStart, yEnd - yStart);
+        ctx.fillRect(...outline);
       }
     }
 
