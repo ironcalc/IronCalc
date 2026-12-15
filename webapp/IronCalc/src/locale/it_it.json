@@ -24,7 +24,7 @@
     "create": "Crea filtro",
     "delete": "Elimina filtro",
     "edit_filter": "Modifica filtro",
-    "empty_message": "Non c'è nessun filtro in questo foglio. Scegli l'intervallo della tabella, inclusa la riga di intestazione.",
+    "empty_message": "Non c'è nessun filtro in questo foglio. Seleziona la tabella, inclusa la riga di intestazione, e crea un filtro.",
     "filters": "Filtri",
     "invalid_range": "Non è un intervallo valido",
     "match_all": "Tutte",

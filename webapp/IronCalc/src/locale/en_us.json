@@ -24,7 +24,7 @@
     "create": "Create filter",
     "delete": "Delete filter",
     "edit_filter": "Edit filter",
-    "empty_message": "There is no filter in this sheet. Choose the range of the table, including its header row.",
+    "empty_message": "There is no filter in this sheet. Select the table, including its header row, and create a filter.",
     "filters": "Filters",
     "invalid_range": "This is not a valid range",
     "match_all": "All",

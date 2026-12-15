@@ -119,8 +119,6 @@ const AutoFilterPanel = ({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [rangeError, setRangeError] = useState("");
-  // The range typed for a new filter. `null` follows the selection
-  const [newRange, setNewRange] = useState<string | null>(null);
 
   // The cards of the filters by column, and the column that is highlighted
   const cards = useRef(new Map<number, HTMLDivElement>());
@@ -197,17 +195,11 @@ const AutoFilterPanel = ({
     </div>
   );
 
-  // There is no filter in the sheet: offer to create one
+  // There is no filter in the sheet: offer to create one from the selection
   if (!autoFilter || !range) {
-    const candidate = newRange ?? guessRange();
     const create = () => {
-      if (!parseFilterRange(candidate)) {
-        setRangeError(t("auto_filter.invalid_range"));
-        return;
-      }
-      setRangeError("");
-      if (save({ range: candidate, columns: [] })) {
-        setNewRange(null);
+      if (save({ range: guessRange(), columns: [] })) {
+        setRangeError("");
         setDraft(null);
       }
     };
@@ -221,44 +213,13 @@ const AutoFilterPanel = ({
             </div>
             {t("auto_filter.empty_message")}
           </div>
-          <div className="ic-auto-filter-section">
-            <Input
-              type="text"
-              size="sm"
-              label={t("auto_filter.range")}
-              placeholder={t("auto_filter.range_placeholder")}
-              value={candidate}
-              error={!!rangeError || !!error}
-              helperText={rangeError || error || t("auto_filter.range_helper")}
-              onChange={(e) => {
-                setNewRange(e.target.value);
-                setRangeError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  create();
-                }
-                e.stopPropagation();
-              }}
-              endAdornment={
-                <Tooltip title={t("auto_filter.use_selection")}>
-                  <IconButton
-                    size="sm"
-                    variant="secondary"
-                    icon={<SquareMousePointer />}
-                    aria-label={t("auto_filter.use_selection")}
-                    className="ic-auto-filter-range-button"
-                    onClick={() => {
-                      setNewRange(null);
-                      setRangeError("");
-                    }}
-                  />
-                </Tooltip>
-              }
-            />
-          </div>
         </div>
-        <div className="ic-auto-filter-footer">
+        {error ? (
+          <div className="ic-auto-filter-error" role="alert">
+            {error}
+          </div>
+        ) : null}
+        <div className="ic-auto-filter-footer ic-auto-filter-footer-end">
           <Button startIcon={<Plus />} onClick={create}>
             {t("auto_filter.create")}
           </Button>
