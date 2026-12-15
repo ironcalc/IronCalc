@@ -266,3 +266,31 @@ fn undo_percentage_typed_over_spill_cell() {
     assert_eq!(model.get_formatted_cell_value(0, 2, 2).unwrap(), "40");
     assert_eq!(model.get_cell_style(0, 2, 2).unwrap(), style_before);
 }
+
+// Same as above, for an array formula entered over a spill cell: the date format
+// it adds must not be left behind.
+#[test]
+fn undo_array_formula_entered_over_spill_cell() {
+    let mut model = new_empty_user_model();
+    for row in 1..=3 {
+        model
+            .set_user_input(0, row, 1, &(row * 10).to_string())
+            .unwrap();
+    }
+    // B1 = A1:A3*2 spills into B1:B3 (20, 40, 60)
+    model.set_user_input(0, 1, 2, "=A1:A3*2").unwrap();
+    let style_before = model.get_cell_style(0, 2, 2).unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 2).unwrap(), "40");
+
+    model
+        .set_user_array_formula(0, 2, 2, 1, 1, "=DATE(2024,1,1)")
+        .unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 1, 2).unwrap(), "#SPILL!");
+    assert_ne!(model.get_cell_style(0, 2, 2).unwrap(), style_before);
+
+    model.undo().unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 1, 2).unwrap(), "20");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 2).unwrap(), "40");
+    assert_eq!(model.get_formatted_cell_value(0, 3, 2).unwrap(), "60");
+    assert_eq!(model.get_cell_style(0, 2, 2).unwrap(), style_before);
+}
