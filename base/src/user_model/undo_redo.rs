@@ -715,6 +715,9 @@ impl<'a> UserModel<'a> {
                     order,
                 } => {
                     needs_evaluation = true;
+                    // A formula that did not spill before the sort might spill now, and
+                    // arrays cannot be sorted. The evaluation spills them again.
+                    self.model.reset_dynamic_array_spills(*sheet)?;
                     self.model.permute_rows(
                         *sheet,
                         *row,
