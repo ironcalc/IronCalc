@@ -90,7 +90,7 @@ const Workbook = (
     message: string;
   } | null>(null);
   const [isFormatPickerOpen, setFormatPickerOpen] = useState(false);
-  const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerWidth, setDrawerWidth] = useState(DEFAULT_DRAWER_WIDTH);
   const [drawerType, setDrawerType] = useState<DrawerType>("namedRanges");
   // The cell the link dialog operates on (null when the dialog is closed)
@@ -111,6 +111,10 @@ const Workbook = (
     setDrawerType(type);
     setDrawerOpen(true);
   }, []);
+
+  // The filter drawer changes the sheet: it is not shown if the workbook is (or
+  // becomes) read-only
+  const isDrawerOpen = drawerOpen && (canEdit || drawerType !== "autoFilter");
 
   // While the filter drawer is open the sheet outlines the range of its filter
   const isAutoFilterOpen = isDrawerOpen && drawerType === "autoFilter";
@@ -1205,13 +1209,17 @@ const Workbook = (
           ref={worksheetRef}
           canEdit={canEdit && canEditFormula}
           actions={actions}
-          onAutoFilterButton={(column: number): void => {
-            setAutoFilterFocus((focus) => ({
-              column,
-              id: (focus?.id ?? 0) + 1,
-            }));
-            openDrawer("autoFilter");
-          }}
+          onAutoFilterButton={
+            canEdit
+              ? (column: number): void => {
+                  setAutoFilterFocus((focus) => ({
+                    column,
+                    id: (focus?.id ?? 0) + 1,
+                  }));
+                  openDrawer("autoFilter");
+                }
+              : undefined
+          }
           onEditLink={
             canEdit
               ? (row: number, column: number): void => {

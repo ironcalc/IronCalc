@@ -33,8 +33,9 @@ interface PointerSettings {
   onAreaSelecting: (cell: Cell) => void;
   onAreaSelected: () => void;
   // A click on the button of a header cell of the autofilter. `column` is
-  // the column in the autofilter, the first one is 0
-  onAutoFilterButton: (column: number) => void;
+  // the column in the autofilter, the first one is 0. Without it (the workbook
+  // is read-only) a click on a button is a click on its cell
+  onAutoFilterButton?: (column: number) => void;
   model: Model;
   workbookState: WorkbookState;
   refresh: () => void;
@@ -165,7 +166,9 @@ const usePointer = (options: PointerSettings): PointerEvents => {
       const wrapper = options.worksheetElement.current;
       if (wrapper) {
         const isOverButton =
-          !isDragging() && worksheet.getAutoFilterButtonAt(x, y) !== null;
+          options.onAutoFilterButton !== undefined &&
+          !isDragging() &&
+          worksheet.getAutoFilterButtonAt(x, y) !== null;
         if (isOverButton && cursorBeforeButton.current === null) {
           cursorBeforeButton.current = wrapper.style.cursor;
           wrapper.style.cursor = "pointer";
@@ -364,11 +367,13 @@ const usePointer = (options: PointerSettings): PointerEvents => {
       }
       const { x, y } = worksheet.eventCoordinates(event);
       // A click on a button of the autofilter does not select its cell
-      const autoFilterButton = worksheet.getAutoFilterButtonAt(x, y);
+      const autoFilterButton = options.onAutoFilterButton
+        ? worksheet.getAutoFilterButtonAt(x, y)
+        : null;
       if (autoFilterButton && event.button === 0) {
         event.preventDefault();
         event.stopPropagation();
-        options.onAutoFilterButton(autoFilterButton.offset);
+        options.onAutoFilterButton?.(autoFilterButton.offset);
         return;
       }
       // Makes sure is in the sheet area
