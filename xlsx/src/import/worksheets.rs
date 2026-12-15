@@ -12,14 +12,14 @@ use std::{
 use super::xml::XmlNode;
 use ironcalc_base::{
     expressions::{
-        parser::{stringify::to_rc_format, DefinedNameS},
+        parser::{stringify::to_stored_formula, DefinedNameS},
         token::{get_error_by_english_name, Error},
         types::CellReferenceRC,
         utils::{column_to_number, is_valid_column_number, is_valid_row, parse_reference_a1},
     },
     types::{
         ArrayKind, Cell, Col, Color, Comment, DefinedName, Dxf, FormulaValue, Link, MergedCell,
-        SheetState, SpillValue, Table, Theme, Worksheet,
+        SheetState, SpillValue, StoredFormula, Table, Theme, Worksheet,
     },
 };
 use thiserror::Error;
@@ -437,7 +437,7 @@ pub(super) fn from_a1_to_rc(
     parser: &mut Parser,
     context: String,
     is_array_formula: bool,
-) -> Result<String, XlsxError> {
+) -> Result<StoredFormula, XlsxError> {
     let cell_reference =
         parse_reference(&context).map_err(|error| XlsxError::Xml(error.to_string()))?;
     let mut t = parser.parse(&formula, &cell_reference);
@@ -445,7 +445,8 @@ pub(super) fn from_a1_to_rc(
         add_implicit_intersection(&mut t, true);
     }
 
-    Ok(to_rc_format(&t))
+    // The formulas of an xlsx file are in English
+    Ok(to_stored_formula(&t, "en", "en"))
 }
 
 /// The index of a formula among the shared formulas of the sheet being read,
@@ -453,9 +454,9 @@ pub(super) fn from_a1_to_rc(
 /// that a sheet with many different formulas is not searched from the start
 /// for every one of them; placeholders are not in it.
 pub(super) fn find_or_add_formula(
-    formula: String,
-    shared_formulas: &mut Vec<String>,
-    lookup: &mut HashMap<String, i32>,
+    formula: StoredFormula,
+    shared_formulas: &mut Vec<StoredFormula>,
+    lookup: &mut HashMap<StoredFormula, i32>,
 ) -> i32 {
     if let Some(index) = lookup.get(&formula) {
         return *index;

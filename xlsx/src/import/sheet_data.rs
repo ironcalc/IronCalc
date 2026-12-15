@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::io::BufRead;
 
 use ironcalc_base::expressions::parser::Parser;
-use ironcalc_base::types::{Cell, Row, SheetData};
+use ironcalc_base::types::{Cell, Row, SheetData, StoredFormula};
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 use crate::error::XlsxError;
@@ -45,7 +45,7 @@ pub(super) struct SheetDataXml {
     pub(super) sheet_data: SheetData,
     /// The rows that carry a height, a style or a flag.
     pub(super) rows: Vec<Row>,
-    pub(super) shared_formulas: Vec<String>,
+    pub(super) shared_formulas: Vec<StoredFormula>,
 }
 
 /// The elements inside `sheetData` the reader cares about.
@@ -142,9 +142,9 @@ struct SheetDataReader<'a, 'p> {
 
     sheet_data: SheetData,
     rows: Vec<Row>,
-    shared_formulas: Vec<String>,
+    shared_formulas: Vec<StoredFormula>,
     /// Where each formula is among `shared_formulas`, see `find_or_add_formula`.
-    formula_lookup: HashMap<String, i32>,
+    formula_lookup: HashMap<StoredFormula, i32>,
     /// From the shared formula index in Excel (`si`) to the index in IronCalc.
     index_map: HashMap<i32, i32>,
     /// Cells covered by an array formula, with the anchor cell of the formula.
@@ -585,7 +585,8 @@ impl SheetDataReader<'_, '_> {
                                     // Note that it is perfectly possible that the formula of the anchor cell
                                     // is already in the set of array formulas. This will lead to the above mention duplicity.
                                     // This is not a problem
-                                    self.shared_formulas.push(String::new());
+                                    self.shared_formulas
+                                        .push(StoredFormula::Valid(String::new()));
                                     formula_index = self.shared_formulas.len() as i32 - 1;
                                     self.index_map.insert(si, formula_index);
                                 }

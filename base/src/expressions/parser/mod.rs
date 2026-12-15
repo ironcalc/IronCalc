@@ -80,7 +80,7 @@ use crate::language::Language;
 use crate::locale::get_default_locale;
 use crate::locale::get_locale;
 use crate::locale::Locale;
-use crate::types::Table;
+use crate::types::{InvalidFormula, StoredFormula, Table};
 
 use self::stringify::{visit_free_names, NameUse};
 use super::lexer;
@@ -562,6 +562,53 @@ impl<'a> Parser<'a> {
                 }
             });
         }
+        node
+    }
+
+    /// Parses a formula stored in a worksheet. Only what was valid when it was
+    /// typed is in R1C1 and in English; the rest is in A1 and in the locale and
+    /// language it was typed in, and it is an error whatever the text is.
+    ///
+    /// The parser is left in A1 and with the locale and language it had.
+    pub(crate) fn parse_stored(
+        &mut self,
+        formula: &StoredFormula,
+        context: &CellReferenceRC,
+    ) -> Node {
+        let locale = self.locale;
+        let language = self.language;
+        let node = match formula {
+            StoredFormula::Valid(formula) => {
+                self.set_locale(get_default_locale());
+                self.set_language(get_default_language());
+                self.set_lexer_mode(lexer::LexerMode::R1C1);
+                self.parse(formula, context)
+            }
+            StoredFormula::Invalid(invalid) => {
+                let InvalidFormula {
+                    formula,
+                    locale,
+                    language,
+                } = invalid.as_ref();
+                self.set_locale(get_locale(locale).unwrap_or(get_default_locale()));
+                self.set_language(get_language(language).unwrap_or(get_default_language()));
+                self.set_lexer_mode(lexer::LexerMode::A1);
+                match self.parse(formula, context) {
+                    Node::ParseErrorKind(error) => Node::ParseErrorKind(error),
+                    // It could be parsed now, it uses a sheet that did not exist
+                    _ => ParseError {
+                        formula: formula.to_string(),
+                        message: "Invalid formula".to_string(),
+                        position: 0,
+                        expecting: vec![ExpectedTokens::Other],
+                    }
+                    .into(),
+                }
+            }
+        };
+        self.set_lexer_mode(lexer::LexerMode::A1);
+        self.set_locale(locale);
+        self.set_language(language);
         node
     }
 

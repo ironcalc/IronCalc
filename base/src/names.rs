@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use crate::{
     calc_result::{CalcResult, Range},
     expressions::{
-        lexer::LexerMode,
         parser::{
             stringify::{
                 rename_defined_name_in_node, to_english_string, to_rc_format, visit_free_names,
@@ -19,10 +18,8 @@ use crate::{
         types::{CellReferenceIndex, CellReferenceRC},
         utils::{is_valid_identifier, parse_reference_a1, parse_reference_r1c1},
     },
-    language::get_default_language,
-    locale::get_default_locale,
     model::Model,
-    types::{parameter_names, DefinedName, NamedFunction, NamedFunctionParameter},
+    types::{parameter_names, DefinedName, NamedFunction, NamedFunctionParameter, StoredFormula},
     utils as common,
     workbook::{strip_user_function_prefix, USER_FUNCTION_PREFIX},
 };
@@ -1071,12 +1068,6 @@ impl<'a> Model<'a> {
         scope: Option<u32>,
         new_name: &str,
     ) {
-        // All internal formulas are R1C1 and in English
-        let locale = self.locale;
-        let language = self.language;
-        self.parser.set_locale(get_default_locale());
-        self.parser.set_language(get_default_language());
-        self.parser.set_lexer_mode(LexerMode::R1C1);
         for sheet_index in 0..self.workbook.worksheets.len() {
             let cell_reference = CellReferenceRC {
                 sheet: self.workbook.worksheets[sheet_index].get_name(),
@@ -1088,7 +1079,12 @@ impl<'a> Model<'a> {
                 .clone();
             let mut formulas = Vec::with_capacity(shared_formulas.len());
             for formula in &shared_formulas {
-                let mut t = self.parser.parse(formula, &cell_reference);
+                let mut t = self.parser.parse_stored(formula, &cell_reference);
+                if matches!(t, Node::ParseErrorKind(_)) {
+                    // There is nothing to rename in it
+                    formulas.push(formula.clone());
+                    continue;
+                }
                 self.rename_named_function_in_node(
                     &mut t,
                     sheet_index as u32,
@@ -1096,13 +1092,10 @@ impl<'a> Model<'a> {
                     (scope, name),
                     new_name,
                 );
-                formulas.push(to_rc_format(&t));
+                formulas.push(StoredFormula::Valid(to_rc_format(&t)));
             }
             self.workbook.worksheets[sheet_index].shared_formulas = formulas;
         }
-        self.parser.set_lexer_mode(LexerMode::A1);
-        self.parser.set_locale(locale);
-        self.parser.set_language(language);
 
         // The defined names, stored in English. A name local to a sheet is
         // resolved in that sheet, a workbook one in the first sheet.
@@ -1312,8 +1305,6 @@ impl<'a> Model<'a> {
                     // We need to rename the name in every formula:
 
                     // Parse all formulas with the old name
-                    // All internal formulas are R1C1
-                    self.parser.set_lexer_mode(LexerMode::R1C1);
                     let worksheets = &mut self.workbook.worksheets;
                     for worksheet in worksheets {
                         let cell_reference = CellReferenceRC {
@@ -1323,14 +1314,17 @@ impl<'a> Model<'a> {
                         };
                         let mut formulas = Vec::new();
                         for formula in &worksheet.shared_formulas {
-                            let mut t = self.parser.parse(formula, &cell_reference);
+                            let mut t = self.parser.parse_stored(formula, &cell_reference);
+                            if matches!(t, Node::ParseErrorKind(_)) {
+                                // There is nothing to rename in it
+                                formulas.push(formula.clone());
+                                continue;
+                            }
                             rename_defined_name_in_node(&mut t, name, scope, new_name);
-                            formulas.push(to_rc_format(&t));
+                            formulas.push(StoredFormula::Valid(to_rc_format(&t)));
                         }
                         worksheet.shared_formulas = formulas;
                     }
-                    // Se the mode back to A1
-                    self.parser.set_lexer_mode(LexerMode::A1);
                     self.update_named_function_bodies(&|_, body, _, _| {
                         rename_defined_name_in_node(body, name, scope, new_name)
                     });
