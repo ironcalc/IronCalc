@@ -347,6 +347,70 @@ fn diffs_are_sent_to_other_clients() {
     assert_eq!(state(&model2), "a b c d e = 150");
 }
 
+/// A dynamic formula that does not spill can be sorted, but it might spill in the
+/// row it ends up in. That must not block undoing the sort.
+#[test]
+fn sort_undo_redo_formula_that_spills_after_the_sort() {
+    let mut model = UserModel::from_model(new_empty_model());
+    model.set_user_input(0, 1, 1, "Value").unwrap();
+    model.set_user_input(0, 2, 1, "=SEQUENCE(B2)").unwrap();
+    model.set_user_input(0, 3, 1, "0").unwrap();
+    // Outside of the range: the sort does not move them
+    model.set_user_input(0, 2, 2, "1").unwrap();
+    model.set_user_input(0, 3, 2, "2").unwrap();
+    let mut other = UserModel::from_bytes(&model.to_bytes(), "en").unwrap();
+    model.flush_send_queue();
+
+    // The content of A2 and A3 and the values in A2:A4
+    let cells = |model: &UserModel| {
+        let content = |row| model.get_cell_content(0, row, 1).unwrap();
+        let value = |row| model.get_formatted_cell_value(0, row, 1).unwrap();
+        (
+            [content(2), content(3)],
+            [value(2), value(3), value(4)].join(","),
+        )
+    };
+    let unsorted = (
+        ["=SEQUENCE(B2)".to_string(), "0".to_string()],
+        "1,0,".to_string(),
+    );
+    // The formula is now in A3 and spills into A4
+    let sorted = (
+        ["0".to_string(), "=SEQUENCE(B3)".to_string()],
+        "0,1,2".to_string(),
+    );
+    assert_eq!(cells(&model), unsorted);
+
+    let filter = AutoFilter {
+        range: "A1:A3".to_string(),
+        sort: Some(SortCondition {
+            column: 0,
+            descending: false,
+        }),
+        columns: vec![],
+    };
+    model.set_auto_filter(0, filter.clone()).unwrap();
+    assert_eq!(cells(&model), sorted);
+
+    model.undo().unwrap();
+    assert_eq!(cells(&model), unsorted);
+    assert_eq!(model.get_auto_filter(0).unwrap(), None);
+
+    model.redo().unwrap();
+    assert_eq!(cells(&model), sorted);
+    assert_eq!(model.get_auto_filter(0).unwrap(), Some(filter));
+
+    model.undo().unwrap();
+    assert_eq!(cells(&model), unsorted);
+
+    // Other clients replay the sort, the undos and the redo
+    other
+        .apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    assert_eq!(cells(&other), unsorted);
+    assert_eq!(other.get_auto_filter(0).unwrap(), None);
+}
+
 // Insert, delete and move rows and columns
 
 /// Runs the action in a model with a filter in A1:B6, sorted by the first
