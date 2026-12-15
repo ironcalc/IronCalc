@@ -105,6 +105,19 @@ test("dataRegionAround", () => {
   });
 });
 
+test("dataRegionAround does not look at the same cells again and again", () => {
+  // A long column with nothing at its sides
+  const rows = 10_000;
+  let calls = 0;
+  const range = dataRegionAround(1, 2, (row, column) => {
+    calls += 1;
+    return column !== 2 || row > rows;
+  });
+  expect(filterRangeToString(range)).toBe(`B1:B${rows}`);
+  // Each cell of the column and of the two next to it
+  expect(calls).toBeLessThanOrEqual(3 * rows);
+});
+
 test("conditions are written as the model wants them", () => {
   expect(fromUiCondition({ kind: "equal", value: "a" })).toEqual({
     operator: "Equal",
