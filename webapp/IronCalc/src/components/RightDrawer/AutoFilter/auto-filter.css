@@ -220,11 +220,14 @@
   min-width: 0;
 }
 
+.ic-auto-filter-conditions-join {
+  display: flex;
+  justify-content: center;
+}
+
 .ic-auto-filter-conditions-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
 }
 
 .ic-auto-filter-error {
