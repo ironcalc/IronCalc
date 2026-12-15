@@ -976,6 +976,39 @@ fn filter_formatted_numbers() {
 }
 
 #[test]
+fn filter_numbers_rounded_by_their_format() {
+    use FilterOperator::*;
+    let apply = |operator: FilterOperator, value: &str| {
+        let mut model = new_empty_model();
+        model._set("A1", "Amount");
+        // Both are shown as 10
+        for (row, number) in [(2, "10"), (3, "9.6")] {
+            model._set(&format!("A{row}"), number);
+            let mut style = model.get_style_for_cell(0, row, 1).unwrap();
+            style.num_fmt = "0".to_string();
+            model.set_cell_style(0, row, 1, &style).unwrap();
+        }
+        model.evaluate();
+        assert_eq!(model._get_text("A3"), "10");
+        let auto_filter = AutoFilter {
+            range: "A1:A3".to_string(),
+            sort: None,
+            columns: vec![custom(0, false, &[(operator, value)])],
+        };
+        model.set_auto_filter(0, auto_filter).unwrap();
+        model.apply_auto_filter(0).unwrap();
+        (2..=3)
+            .filter(|row| !model.is_row_hidden(0, *row).unwrap())
+            .collect::<Vec<i32>>()
+    };
+    // Equality matches the number or the text that is shown
+    assert_eq!(apply(Equal, "10"), vec![2, 3]);
+    assert_eq!(apply(Equal, "9.6"), vec![3]);
+    // The other comparisons only look at the number
+    assert_eq!(apply(GreaterThan, "9.7"), vec![2]);
+}
+
+#[test]
 fn filter_booleans_and_errors() {
     use FilterOperator::*;
     // rows:      2       3        4       5    6
