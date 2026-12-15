@@ -2,12 +2,14 @@ import { readFile } from "node:fs/promises";
 import { initSync, Model } from "@ironcalc/wasm";
 import { beforeAll, expect, test } from "vitest";
 import {
+  addCondition,
   CONDITION_KINDS,
   coveredHeaderColumns,
   dataRegionAround,
   filterRangeToString,
   fromUiCondition,
   listColumnValues,
+  MAX_CONDITIONS,
   MAX_LISTED_VALUES,
   parseFilterRange,
   toUiCondition,
@@ -167,6 +169,14 @@ test("conditions survive a round trip", () => {
       expect(toUiCondition(fromUiCondition(condition))).toEqual(condition);
     }
   }
+});
+
+test("a column has at most two conditions, like in an xlsx file", () => {
+  expect(MAX_CONDITIONS).toBe(2);
+  const one = [{ kind: "equal" as const, value: "a" }];
+  const two = addCondition(one);
+  expect(two).toEqual([...one, { kind: "contains", value: "" }]);
+  expect(addCondition(two)).toEqual(two);
 });
 
 test("conditions from a file are shown in the simplest way", () => {

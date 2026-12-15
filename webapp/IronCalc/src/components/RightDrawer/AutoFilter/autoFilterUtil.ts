@@ -17,6 +17,10 @@ const MAX_GUESS_COLUMNS = 200;
 // At most this many different values are listed in the values filter
 export const MAX_LISTED_VALUES = 1000;
 
+// An xlsx file cannot have more conditions in a column: the filter of a column
+// with more of them is lost when the workbook is exported
+export const MAX_CONDITIONS = 2;
+
 export interface FilterRange {
   rowStart: number;
   columnStart: number;
@@ -184,6 +188,13 @@ export interface UiCondition {
 
 export function conditionNeedsValue(kind: ConditionKind): boolean {
   return kind !== "is_blank" && kind !== "is_not_blank";
+}
+
+/** Adds an empty condition, unless there are `MAX_CONDITIONS` already */
+export function addCondition(conditions: UiCondition[]): UiCondition[] {
+  return conditions.length < MAX_CONDITIONS
+    ? [...conditions, { kind: "contains", value: "" }]
+    : conditions;
 }
 
 // In a wildcard pattern `~` escapes the next character

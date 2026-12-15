@@ -23,6 +23,7 @@ import { Select } from "../../Select/Select";
 import { ToggleButton } from "../../ToggleButton/ToggleButton";
 import { Tooltip } from "../../Tooltip/Tooltip";
 import {
+  addCondition,
   CONDITION_KINDS,
   type ConditionKind,
   conditionNeedsValue,
@@ -31,6 +32,7 @@ import {
   filterRangeToString,
   fromUiCondition,
   listColumnValues,
+  MAX_CONDITIONS,
   parseFilterRange,
   toUiCondition,
   type UiCondition,
@@ -572,9 +574,8 @@ const AutoFilterPanel = ({
             size="xs"
             variant="ghost"
             startIcon={<Plus />}
-            onClick={() =>
-              setConditions([...conditions, { kind: "contains", value: "" }])
-            }
+            disabled={conditions.length >= MAX_CONDITIONS}
+            onClick={() => setConditions(addCondition(conditions))}
           >
             {t("auto_filter.add_condition")}
           </Button>
@@ -725,7 +726,7 @@ const AutoFilterPanel = ({
                 : {
                     type: "Custom",
                     and: true,
-                    conditions: [{ kind: "contains", value: "" }],
+                    conditions: addCondition([]),
                   },
             );
           }}
