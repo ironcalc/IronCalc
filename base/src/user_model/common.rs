@@ -2135,12 +2135,11 @@ impl<'a> UserModel<'a> {
         for r in row..row + height {
             let mut row_vals = Vec::new();
             for c in column..column + width {
-                let cell = ws.cell(r, c).map(Cow::into_owned);
-                // SpillCells are transient — restored by re-evaluation, so store as None.
-                let cell = if matches!(cell, Some(Cell::SpillCell { .. })) {
-                    None
-                } else {
-                    cell
+                // SpillCells are transient; save their style as EmptyCell so undo can
+                // restore the style index, letting evaluate() recreate the SpillCell correctly.
+                let cell = match ws.cell(r, c).map(Cow::into_owned) {
+                    Some(Cell::SpillCell { s, .. }) => Some(Cell::EmptyCell { s }),
+                    other => other,
                 };
                 row_vals.push(cell);
             }
