@@ -53,7 +53,7 @@ impl<'a> UserModel<'a> {
         // The rows that are still hidden and are not in the new range
         let hidden_rows = self.model.auto_filter_hidden_rows(sheet)?;
         for row in old_hidden_rows {
-            if !hidden_rows.contains(&row) && self.model.is_row_hidden(sheet, row)? {
+            if hidden_rows.binary_search(&row).is_err() && self.model.is_row_hidden(sheet, row)? {
                 self.model.set_row_hidden(sheet, row, false)?;
                 diff_list.push(Diff::SetRowHidden {
                     sheet,
