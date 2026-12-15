@@ -6,6 +6,7 @@ use std::{collections::HashMap, fmt::Debug};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    autofilters::types::AutoFilter,
     cf_types::ExtendedStyle,
     constants::{LAST_COLUMN, LAST_ROW},
     expressions::{
@@ -13,7 +14,6 @@ use crate::{
         types::Area,
         utils::{is_valid_column_number, is_valid_row},
     },
-    filter_types::AutoFilter,
     model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
     types::{
         Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, FontScheme,

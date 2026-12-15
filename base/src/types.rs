@@ -2,7 +2,9 @@ use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fmt::Display, str::FromStr};
 
-use crate::{cf_types::ConditionalFormatting, expressions::token::Error, filter_types::AutoFilter};
+use crate::{
+    autofilters::types::AutoFilter, cf_types::ConditionalFormatting, expressions::token::Error,
+};
 
 fn default_as_false() -> bool {
     false

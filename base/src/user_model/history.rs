@@ -4,8 +4,8 @@ use bitcode::{Decode, Encode};
 
 use crate::{
     actions::DisplacedFormula,
+    autofilters::types::AutoFilter,
     cf_types::CfRule,
-    filter_types::AutoFilter,
     model::NamedFunctionEntry,
     types::{
         Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,

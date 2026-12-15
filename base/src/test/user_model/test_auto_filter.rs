@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
-use crate::expressions::types::Area;
-use crate::filter_types::{
+use crate::autofilters::types::{
     AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
 };
+use crate::expressions::types::Area;
 use crate::test::util::new_empty_model;
 use crate::UserModel;
 

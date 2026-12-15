@@ -16,10 +16,10 @@
 // </autoFilter>
 
 use ironcalc_base::{
-    expressions::utils::parse_reference_a1,
-    filter_types::{
+    autofilters::types::{
         AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
     },
+    expressions::utils::parse_reference_a1,
 };
 
 use crate::error::XlsxError;
