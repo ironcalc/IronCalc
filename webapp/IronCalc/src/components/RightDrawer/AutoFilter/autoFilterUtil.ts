@@ -101,6 +101,28 @@ export function coveredHeaderColumns(
 }
 
 /**
+ * Tells whether a row (or column) next to a range that only grows has data. It
+ * remembers the cells it found empty, so asking again about the same line only
+ * looks at the ones that are new.
+ */
+function lineScanner(isEmpty: (line: number, position: number) => boolean) {
+  // The cells of `line` from `first` to `last` are empty
+  let empty: { line: number; first: number; last: number } | null = null;
+  return (line: number, first: number, last: number): boolean => {
+    const known = empty?.line === line ? empty : null;
+    for (let i = first; i <= last; i += 1) {
+      if (known && i === known.first) {
+        i = known.last;
+      } else if (!isEmpty(line, i)) {
+        return true;
+      }
+    }
+    empty = { line, first, last };
+    return false;
+  };
+}
+
+/**
  * The block of data around a cell: the smallest range that contains the cell
  * and is surrounded by empty cells (or the edges of the sheet).
  * `isEmpty` tells whether a cell is empty.
@@ -116,43 +138,44 @@ export function dataRegionAround(
     rowEnd: row,
     columnEnd: column,
   };
-  const rowHasData = (r: number): boolean => {
-    for (let c = range.columnStart; c <= range.columnEnd; c += 1) {
-      if (!isEmpty(r, c)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  const columnHasData = (c: number): boolean => {
-    for (let r = range.rowStart; r <= range.rowEnd; r += 1) {
-      if (!isEmpty(r, c)) {
-        return true;
-      }
-    }
-    return false;
-  };
+  const isEmptyInColumn = (c: number, r: number) => isEmpty(r, c);
+  const hasDataBelow = lineScanner(isEmpty);
+  const hasDataAbove = lineScanner(isEmpty);
+  const hasDataRight = lineScanner(isEmptyInColumn);
+  const hasDataLeft = lineScanner(isEmptyInColumn);
   let grown = true;
   while (grown) {
     grown = false;
     const height = range.rowEnd - range.rowStart + 1;
     const width = range.columnEnd - range.columnStart + 1;
     if (height < MAX_GUESS_ROWS) {
-      if (range.rowEnd < LAST_ROW && rowHasData(range.rowEnd + 1)) {
+      if (
+        range.rowEnd < LAST_ROW &&
+        hasDataBelow(range.rowEnd + 1, range.columnStart, range.columnEnd)
+      ) {
         range.rowEnd += 1;
         grown = true;
       }
-      if (range.rowStart > 1 && rowHasData(range.rowStart - 1)) {
+      if (
+        range.rowStart > 1 &&
+        hasDataAbove(range.rowStart - 1, range.columnStart, range.columnEnd)
+      ) {
         range.rowStart -= 1;
         grown = true;
       }
     }
     if (width < MAX_GUESS_COLUMNS) {
-      if (range.columnEnd < LAST_COLUMN && columnHasData(range.columnEnd + 1)) {
+      if (
+        range.columnEnd < LAST_COLUMN &&
+        hasDataRight(range.columnEnd + 1, range.rowStart, range.rowEnd)
+      ) {
         range.columnEnd += 1;
         grown = true;
       }
-      if (range.columnStart > 1 && columnHasData(range.columnStart - 1)) {
+      if (
+        range.columnStart > 1 &&
+        hasDataLeft(range.columnStart - 1, range.rowStart, range.rowEnd)
+      ) {
         range.columnStart -= 1;
         grown = true;
       }
