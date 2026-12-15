@@ -54,7 +54,8 @@ const Worksheet = forwardRef(
       actions: WorkbookActions;
       onEditLink?: (row: number, column: number) => void;
       // A click on the button of a header cell of the autofilter. `column`
-      // is the column in the autofilter, the first one is 0
+      // is the column in the autofilter, the first one is 0. Not set if the
+      // workbook is read-only
       onAutoFilterButton?: (column: number) => void;
       onDeleteLink?: (row: number, column: number) => void;
     },
@@ -604,9 +605,7 @@ const Worksheet = forwardRef(
         }
         refresh();
       },
-      onAutoFilterButton: (column: number) => {
-        props.onAutoFilterButton?.(column);
-      },
+      onAutoFilterButton: props.onAutoFilterButton,
       canvasElement,
       worksheetElement,
       worksheetCanvas,
