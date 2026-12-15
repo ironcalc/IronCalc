@@ -1,7 +1,7 @@
 #![deny(missing_docs)]
 
 use crate::{
-    auto_filter::inverse_row_order,
+    autofilters::sort::inverse_row_order,
     cf_types::ConditionalFormatting,
     constants::COLUMN_WIDTH_FACTOR,
     expressions::types::Area,

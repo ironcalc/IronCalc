@@ -1,8 +1,10 @@
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::panic)]
 
-use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx, import::load_from_xlsx_bytes};
-use ironcalc_base::filter_types::{
+use ironcalc::{
+    export::save_xlsx_to_writer, import::load_from_xlsx, import::load_from_xlsx_bytes_cached,
+};
+use ironcalc_base::autofilters::types::{
     AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
 };
 use std::io::{Cursor, Read};
@@ -111,7 +113,7 @@ fn test_auto_filter_roundtrip() {
     let bytes = save_xlsx_to_writer(&model, Cursor::new(Vec::new()))
         .unwrap()
         .into_inner();
-    let workbook = load_from_xlsx_bytes(&bytes, "filters", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "filters", "en", "UTC").unwrap();
     let auto_filters: Vec<AutoFilter> = workbook
         .worksheets
         .iter()
@@ -197,7 +199,7 @@ fn test_auto_filter_export_empty_and_too_many_conditions() {
     let bytes = save_xlsx_to_writer(&model, Cursor::new(Vec::new()))
         .unwrap()
         .into_inner();
-    let workbook = load_from_xlsx_bytes(&bytes, "filters", "en", "UTC").unwrap();
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "filters", "en", "UTC").unwrap();
     assert_eq!(workbook.worksheets[0].auto_filter, None);
     assert_eq!(
         workbook.worksheets[1].auto_filter,

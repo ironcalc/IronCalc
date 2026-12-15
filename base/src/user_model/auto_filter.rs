@@ -1,4 +1,4 @@
-use crate::filter_types::{AutoFilter, FilterValue};
+use crate::autofilters::types::{AutoFilter, FilterValue};
 
 use super::{common::UserModel, history::Diff};
 

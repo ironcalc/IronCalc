@@ -27,13 +27,13 @@
 
 #![warn(clippy::print_stdout)]
 
+pub mod autofilters;
 pub mod builtin_styles;
 pub mod calc_result;
 pub mod cell;
 pub mod cf_types;
 pub mod colors;
 pub mod expressions;
-pub mod filter_types;
 pub mod formatter;
 pub mod language;
 pub mod locale;
@@ -51,7 +51,6 @@ pub use crate::constants::ROW_HEIGHT_FACTOR;
 
 mod actions;
 mod arithmetic;
-mod auto_filter;
 mod cast;
 mod conditional_formatting;
 mod constants;

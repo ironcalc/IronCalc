@@ -1,6 +1,6 @@
 use ironcalc_base::{
+    autofilters::types::{AutoFilter, Filter, FilterOperator},
     expressions::utils::{number_to_column, parse_reference_a1},
-    filter_types::{AutoFilter, Filter, FilterOperator},
 };
 
 use super::escape::escape_xml;

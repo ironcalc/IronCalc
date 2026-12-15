@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used)]
 
-use crate::expressions::types::Area;
-use crate::filter_types::{
+use crate::autofilters::types::{
     AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
 };
+use crate::expressions::types::Area;
 use crate::test::util::new_empty_model;
 use crate::types::Link;
 use crate::Model;
@@ -900,4 +900,305 @@ fn move_columns_displaces_the_filter() {
     let mut model = displaced_model();
     model.move_columns_action(0, 6, 1, 2).unwrap();
     assert_eq!(layout(&model), expect("B3:D9", Some(1), &[0, 2]));
+}
+
+// Formatted values, booleans, errors and wildcard escapes
+
+/// A model with a header in A1 and the inputs below it, filtered by `column`.
+/// Returns the visible rows.
+fn apply_to_column(inputs: &[&str], column: FilterColumn) -> Vec<i32> {
+    let mut model = new_empty_model();
+    model._set("A1", "Value");
+    for (index, input) in inputs.iter().enumerate() {
+        model._set(&format!("A{}", index + 2), input);
+    }
+    model.evaluate();
+    let last_row = inputs.len() as i32 + 1;
+    let auto_filter = AutoFilter {
+        range: format!("A1:A{last_row}"),
+        sort: None,
+        columns: vec![column],
+    };
+    model.set_auto_filter(0, auto_filter).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    let worksheet = model.workbook.worksheet(0).unwrap();
+    (2..=last_row)
+        .filter(|row| !worksheet.is_row_hidden(*row).unwrap())
+        .collect()
+}
+
+#[test]
+fn filter_formatted_numbers() {
+    use FilterOperator::*;
+    let apply = |column: FilterColumn| {
+        let mut model = sample_model();
+        for row in 2..=7 {
+            let mut style = model.get_style_for_cell(0, row, 2).unwrap();
+            style.num_fmt = "$#,##0.00".to_string();
+            model.set_cell_style(0, row, 2, &style).unwrap();
+        }
+        model
+            .set_auto_filter(0, filter(None, vec![column]))
+            .unwrap();
+        model.apply_auto_filter(0).unwrap();
+        let listed: Vec<String> = model
+            .get_auto_filter_column_values(0, 1)
+            .unwrap()
+            .into_iter()
+            .map(|v| v.value)
+            .collect();
+        // The list of values is the formatted text
+        assert_eq!(listed, ["$30.00", "$10.00", "", "$20.00", "$40.00"]);
+        visible_rows(&model)
+    };
+    // A values filter sees the formatted text, not the number
+    assert_eq!(
+        apply(values(1, &["$10.00", "$40.00"], false)),
+        vec![3, 6, 7]
+    );
+    assert_eq!(apply(values(1, &["10"], false)), Vec::<i32>::new());
+    // A condition compares the number
+    assert_eq!(
+        apply(custom(1, false, &[(GreaterThan, "10")])),
+        vec![2, 5, 6]
+    );
+    assert_eq!(apply(custom(1, false, &[(Equal, "10")])), vec![3, 7]);
+    // or, for equality, the formatted text
+    assert_eq!(apply(custom(1, false, &[(Equal, "$10.00")])), vec![3, 7]);
+    assert_eq!(
+        apply(custom(1, false, &[(NotEqual, "$10.00")])),
+        vec![2, 4, 5, 6]
+    );
+    assert_eq!(
+        apply(custom(1, false, &[(Equal, "$?0.00")])),
+        vec![2, 3, 5, 6, 7]
+    );
+}
+
+#[test]
+fn filter_booleans_and_errors() {
+    use FilterOperator::*;
+    // rows:      2       3        4       5    6
+    let inputs = ["TRUE", "FALSE", "=1/0", "x", "1"];
+    let apply = |column: FilterColumn| apply_to_column(&inputs, column);
+
+    // They are matched by their text
+    assert_eq!(apply(values(0, &["TRUE"], false)), vec![2]);
+    assert_eq!(apply(values(0, &["false", "#div/0!"], false)), vec![3, 4]);
+    assert_eq!(apply(custom(0, false, &[(Equal, "true")])), vec![2]);
+    assert_eq!(apply(custom(0, false, &[(Equal, "#DIV/0!")])), vec![4]);
+    assert_eq!(apply(custom(0, false, &[(Equal, "#*")])), vec![4]);
+    assert_eq!(
+        apply(custom(0, false, &[(NotEqual, "#DIV/0!")])),
+        vec![2, 3, 5, 6]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[(NotEqual, "")])),
+        vec![2, 3, 4, 5, 6]
+    );
+
+    // Booleans are neither larger nor smaller than a number or a text
+    // rows:      2       3        4    5
+    let inputs = ["TRUE", "FALSE", "x", "1"];
+    let apply = |column: FilterColumn| apply_to_column(&inputs, column);
+    assert_eq!(
+        apply(custom(0, false, &[(GreaterThanOrEqual, "0")])),
+        vec![5]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[(LessThan, "0")])),
+        Vec::<i32>::new()
+    );
+    assert_eq!(apply(custom(0, false, &[(GreaterThan, "a")])), vec![4]);
+    assert_eq!(apply(custom(0, false, &[(LessThan, "zzz")])), vec![4]);
+}
+
+#[test]
+fn filter_wildcard_escapes() {
+    use FilterOperator::*;
+    // rows:      2      3      4      5      6
+    let inputs = ["a*b", "axb", "a?b", "a~b", "ab"];
+    let apply = |column: FilterColumn| apply_to_column(&inputs, column);
+
+    assert_eq!(
+        apply(custom(0, false, &[(Equal, "a*b")])),
+        vec![2, 3, 4, 5, 6]
+    );
+    assert_eq!(apply(custom(0, false, &[(Equal, "a?b")])), vec![2, 3, 4, 5]);
+    // '~' escapes the wildcards and itself
+    assert_eq!(apply(custom(0, false, &[(Equal, "a~*b")])), vec![2]);
+    assert_eq!(apply(custom(0, false, &[(Equal, "a~?b")])), vec![4]);
+    assert_eq!(apply(custom(0, false, &[(Equal, "a~~b")])), vec![5]);
+    assert_eq!(
+        apply(custom(0, false, &[(NotEqual, "a~*b")])),
+        vec![3, 4, 5, 6]
+    );
+    // There are no wildcards in a values filter
+    assert_eq!(apply(values(0, &["a*b"], false)), vec![2]);
+    assert_eq!(apply(values(0, &["a?b", "a~b"], false)), vec![4, 5]);
+}
+
+#[test]
+fn range_spellings() {
+    let mut model = sample_model();
+    let mut canonical = |range: &str| -> Option<String> {
+        let auto_filter = AutoFilter {
+            range: range.to_string(),
+            sort: None,
+            columns: vec![],
+        };
+        model.set_auto_filter(0, auto_filter).ok()?;
+        model.get_auto_filter(0).unwrap().map(|f| f.range)
+    };
+    assert_eq!(canonical("A1:C7"), Some("A1:C7".to_string()));
+    assert_eq!(canonical("$A$1:$C$7"), Some("A1:C7".to_string()));
+    assert_eq!(canonical("A$1:$C7"), Some("A1:C7".to_string()));
+    assert_eq!(canonical("AA10:AB20"), Some("AA10:AB20".to_string()));
+    assert_eq!(canonical("B4"), Some("B4:B4".to_string()));
+    assert_eq!(
+        canonical("A1:XFD1048576"),
+        Some("A1:XFD1048576".to_string())
+    );
+    assert_eq!(canonical("a1:c7"), None);
+    assert_eq!(canonical(" A1:C7"), None);
+    assert_eq!(canonical("A1 : C7"), None);
+    assert_eq!(canonical("Sheet1!A1:C7"), None);
+    assert_eq!(canonical("A:C"), None);
+    assert_eq!(canonical("1:7"), None);
+    assert_eq!(canonical("A0:C7"), None);
+    assert_eq!(canonical("A1:C1048577"), None);
+    assert_eq!(canonical("A1:XFE7"), None);
+    assert_eq!(canonical("A1:C7:D9"), None);
+    assert_eq!(canonical(""), None);
+}
+
+// The edges of the sheet
+
+#[test]
+fn insert_rows_at_the_end_of_the_sheet() {
+    let with_range = |range: &str| {
+        let mut model = sample_model();
+        let auto_filter = AutoFilter {
+            range: range.to_string(),
+            sort: Some(SortCondition {
+                column: 1,
+                descending: false,
+            }),
+            columns: vec![values(0, &["Apple"], false)],
+        };
+        model.set_auto_filter(0, auto_filter).unwrap();
+        model
+    };
+    // It cannot grow past the last row
+    let mut model = with_range("A1:C1048576");
+    model.insert_rows(0, 3, 2).unwrap();
+    assert_eq!(layout(&model), expect("A1:C1048576", Some(1), &[0]));
+    // nor move past it: it shrinks
+    let mut model = with_range("A1048570:C1048576");
+    model.insert_rows(0, 1, 3).unwrap();
+    assert_eq!(layout(&model), expect("A1048573:C1048576", Some(1), &[0]));
+    // until only the header is left
+    let mut model = with_range("A1048570:C1048576");
+    model.insert_rows(0, 1, 6).unwrap();
+    assert_eq!(layout(&model), expect("A1048576:C1048576", Some(1), &[0]));
+    // If the header falls out of the sheet the filter is removed
+    let mut model = with_range("A1048570:C1048576");
+    model.insert_rows(0, 1, 7).unwrap();
+    assert_eq!(layout(&model), None);
+}
+
+#[test]
+fn insert_columns_at_the_end_of_the_sheet() {
+    let with_range = |range: &str| {
+        let mut model = sample_model();
+        let auto_filter = AutoFilter {
+            range: range.to_string(),
+            sort: Some(SortCondition {
+                column: 2,
+                descending: false,
+            }),
+            columns: vec![values(0, &["Apple"], false), values(2, &["20"], false)],
+        };
+        model.set_auto_filter(0, auto_filter).unwrap();
+        model
+    };
+    // It cannot grow past the last column
+    let mut model = with_range("A1:XFD7");
+    model.insert_columns(0, 2, 2).unwrap();
+    assert_eq!(layout(&model), expect("A1:XFD7", Some(4), &[0, 4]));
+    // nor move past it: it shrinks, and the filters and the sort condition
+    // of the columns that fall out of the sheet are dropped
+    let mut model = with_range("XFB20:XFD30");
+    model.insert_columns(0, 5, 1).unwrap();
+    assert_eq!(layout(&model), expect("XFC20:XFD30", None, &[0]));
+    let mut model = with_range("XFB20:XFD30");
+    model.insert_columns(0, 5, 2).unwrap();
+    assert_eq!(layout(&model), expect("XFD20:XFD30", None, &[0]));
+    // If all of it falls out of the sheet the filter is removed
+    let mut model = with_range("XFB20:XFD30");
+    model.insert_columns(0, 5, 3).unwrap();
+    assert_eq!(layout(&model), None);
+}
+
+// permute_rows
+
+#[test]
+fn permute_rows_checks_the_order() {
+    let mut model = sample_model();
+    let names = column_a(&model);
+    let invalid = Err("Invalid row order".to_string());
+    // repeated
+    assert_eq!(model.permute_rows(0, 2, 1, 3, &[0, 0, 1, 2, 3, 4]), invalid);
+    // out of range
+    assert_eq!(model.permute_rows(0, 2, 1, 3, &[0, 1, 2, 3, 4, 6]), invalid);
+    assert_eq!(
+        model.permute_rows(0, 2, 1, 3, &[-1, 1, 2, 3, 4, 5]),
+        invalid
+    );
+    assert_eq!(
+        model.permute_rows(0, 2, 1, 3, &[5, 4, 3, 2, 1, -6]),
+        invalid
+    );
+    // rows and columns out of the sheet
+    assert!(model.permute_rows(0, 0, 1, 3, &[1, 0]).is_err());
+    assert!(model.permute_rows(0, 1_048_576, 1, 3, &[1, 0]).is_err());
+    assert!(model.permute_rows(0, 2, 0, 3, &[1, 0]).is_err());
+    assert!(model.permute_rows(0, 2, 1, 16_385, &[1, 0]).is_err());
+    assert!(model.permute_rows(0, 2, 3, 1, &[1, 0]).is_err());
+    assert!(model.permute_rows(7, 2, 1, 3, &[1, 0]).is_err());
+    // Nothing moved
+    assert_eq!(column_a(&model), names);
+
+    // An empty order does nothing, wherever it is
+    assert_eq!(model.permute_rows(0, 0, 0, 0, &[]), Ok(()));
+    assert_eq!(column_a(&model), names);
+}
+
+#[test]
+fn inverse_row_order_undoes_a_permutation() {
+    use crate::autofilters::sort::inverse_row_order;
+
+    assert_eq!(inverse_row_order(&[]), Vec::<i32>::new());
+    assert_eq!(inverse_row_order(&[0, 1, 2]), vec![0, 1, 2]);
+    assert_eq!(inverse_row_order(&[2, 0, 1]), vec![1, 2, 0]);
+
+    let mut model = sample_model();
+    let names = column_a(&model);
+    let order = [3, 5, 0, 4, 1, 2];
+    model.permute_rows(0, 2, 1, 3, &order).unwrap();
+    model.evaluate();
+    assert_eq!(
+        column_a(&model),
+        ["date", "Elder", "banana", "", "Apple", "cherry"]
+    );
+    // The formulas in the range move like in a copy
+    assert_eq!(model._get_formula("C2"), "=B2*2");
+    assert_eq!(model._get_text("C2"), "40");
+
+    model
+        .permute_rows(0, 2, 1, 3, &inverse_row_order(&order))
+        .unwrap();
+    model.evaluate();
+    assert_eq!(column_a(&model), names);
+    assert_eq!(model._get_text("C2"), "60");
 }

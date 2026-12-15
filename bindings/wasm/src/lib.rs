@@ -5,6 +5,7 @@ use wasm_bindgen::{
 };
 
 use ironcalc_base::{
+    autofilters::types::AutoFilter,
     cf_types::CfRuleInput,
     colors,
     expressions::{
@@ -12,7 +13,6 @@ use ironcalc_base::{
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
-    filter_types::AutoFilter,
     types::{CellType, Color, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
