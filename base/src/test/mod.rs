@@ -62,6 +62,7 @@ mod test_forecast;
 mod test_frozen_rows_columns;
 mod test_gcd_lcm;
 mod test_general;
+mod test_invalid_formulas;
 mod test_inverted_ranges;
 mod test_issue_623;
 mod test_math;

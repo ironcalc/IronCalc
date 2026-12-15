@@ -20,7 +20,7 @@ fn assert_in_step(model: &Model, sheet: usize) {
         let found = lookup.index.get(formula).copied();
         // a formula that is in the list twice is found at its first place
         let first = shared_formulas.iter().position(|f| f == formula).unwrap();
-        assert_eq!(found, Some(first as i32), "formula {index}: {formula}");
+        assert_eq!(found, Some(first as i32), "formula {index}: {formula:?}");
     }
     assert!(lookup.index.len() <= shared_formulas.len());
     assert_eq!(lookup.built_from, shared_formulas.len());

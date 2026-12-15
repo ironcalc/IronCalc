@@ -16,7 +16,7 @@ use crate::{
             move_formula::{move_formula, MoveContext},
             new_parser_english,
             static_analysis::StaticResult,
-            stringify::{to_english_string, to_localized_string, to_rc_format},
+            stringify::{to_english_string, to_localized_string, to_stored_formula},
             ArrayNode, CompletionContext, NamedVariable, Node, Parser,
         },
         token::{get_error_by_name, Error, OpProduct, OpSum, OpUnary},
@@ -260,10 +260,10 @@ pub struct Model<'a> {
     pub(crate) shared_formula_lookup: Vec<SharedFormulaLookup>,
 }
 
-/// Formula text to index in `Worksheet::shared_formulas`, for one sheet.
+/// Formula to index in `Worksheet::shared_formulas`, for one sheet.
 #[derive(Default)]
 pub(crate) struct SharedFormulaLookup {
-    pub(crate) index: HashMap<String, i32>,
+    pub(crate) index: HashMap<StoredFormula, i32>,
     /// How many formulas of the list the index was built from. A formula the
     /// index does not know is new only if this is the length of the list. The
     /// size of the index says nothing: a formula can be in the list twice,
@@ -274,7 +274,9 @@ pub(crate) struct SharedFormulaLookup {
 /// The lookup for a list of shared formulas. If a formula is in the list twice
 /// the first one stays, as it would for someone looking through the list from
 /// the start.
-pub(crate) fn build_shared_formula_lookup(shared_formulas: &[String]) -> SharedFormulaLookup {
+pub(crate) fn build_shared_formula_lookup(
+    shared_formulas: &[StoredFormula],
+) -> SharedFormulaLookup {
     let mut index = HashMap::with_capacity(shared_formulas.len());
     for (i, formula) in shared_formulas.iter().enumerate() {
         index.entry(formula.clone()).or_insert(i as i32);
@@ -3057,7 +3059,11 @@ impl<'a> Model<'a> {
         parsed_formula: Node,
         static_result: StaticResult,
     ) -> Result<i32, String> {
-        let text = to_rc_format(&parsed_formula);
+        let stored = to_stored_formula(
+            &parsed_formula,
+            &self.workbook.settings.locale,
+            &self.language.code,
+        );
         let sheet_index = sheet as usize;
         let shared_formulas = &mut self.workbook.worksheet_mut(sheet)?.shared_formulas;
         if self.shared_formula_lookup.len() <= sheet_index {
@@ -3067,22 +3073,22 @@ impl<'a> Model<'a> {
         let lookup = &mut self.shared_formula_lookup[sheet_index];
         // The lookup is believed only if it was built from the whole list and,
         // for the formula it knows, the list agrees with it.
-        let agrees = |lookup: &SharedFormulaLookup, shared_formulas: &Vec<String>| {
+        let agrees = |lookup: &SharedFormulaLookup, shared_formulas: &Vec<StoredFormula>| {
             lookup.built_from == shared_formulas.len()
-                && match lookup.index.get(&text) {
-                    Some(index) => shared_formulas.get(*index as usize) == Some(&text),
+                && match lookup.index.get(&stored) {
+                    Some(index) => shared_formulas.get(*index as usize) == Some(&stored),
                     None => true,
                 }
         };
         if !agrees(lookup, shared_formulas) {
             *lookup = build_shared_formula_lookup(shared_formulas);
         }
-        if let Some(index) = lookup.index.get(&text) {
+        if let Some(index) = lookup.index.get(&stored) {
             return Ok(*index);
         }
         let index = shared_formulas.len() as i32;
-        lookup.index.insert(text.clone(), index);
-        shared_formulas.push(text);
+        lookup.index.insert(stored.clone(), index);
+        shared_formulas.push(stored);
         lookup.built_from = shared_formulas.len();
         self.parsed_formulas[sheet_index].push((Arc::new(parsed_formula), static_result));
         Ok(index)

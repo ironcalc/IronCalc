@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use crate::{
     calc_result::Range,
     expressions::{
-        lexer::LexerMode,
         parser::{
             static_analysis::run_static_analysis_on_node,
             stringify::{
@@ -15,12 +14,12 @@ use crate::{
         },
         types::CellReferenceRC,
     },
-    language::{get_default_language, get_language},
-    locale::{get_default_locale, get_locale},
+    language::get_language,
+    locale::get_locale,
     model::{get_milliseconds_since_epoch, Model, ParsedDefinedName},
     types::{
-        parameter_names, DateSystem, DefinedName, Metadata, NamedFunction, SheetState, Workbook,
-        WorkbookSettings, Worksheet,
+        parameter_names, DateSystem, DefinedName, Metadata, NamedFunction, SheetState,
+        StoredFormula, Workbook, WorkbookSettings, Worksheet,
     },
     utils::ParsedReference,
 };
@@ -72,14 +71,7 @@ impl<'a> Model<'a> {
     }
 
     // This function parses all the internal formulas in all the worksheets
-    // (in the default language ("en") and locale ("en") and the RC format)
     pub(crate) fn parse_formulas(&mut self) {
-        let locale = self.locale;
-        let language = self.language;
-
-        self.parser.set_locale(get_default_locale());
-        self.parser.set_language(get_default_language());
-        self.parser.set_lexer_mode(LexerMode::R1C1);
         // The lookup of the shared formulas follows the parsed formulas: both
         // are made from the lists of the sheets, here.
         self.shared_formula_lookup.clear();
@@ -95,15 +87,12 @@ impl<'a> Model<'a> {
             };
             let mut parse_formula = Vec::new();
             for formula in shared_formulas {
-                let t = self.parser.parse(formula, &cell_reference);
+                let t = self.parser.parse_stored(formula, &cell_reference);
                 let static_result = run_static_analysis_on_node(&t);
                 parse_formula.push((std::sync::Arc::new(t), static_result));
             }
             self.parsed_formulas.push(parse_formula);
         }
-        self.parser.set_lexer_mode(LexerMode::A1);
-        self.parser.set_locale(locale);
-        self.parser.set_language(language);
     }
 
     pub(crate) fn parse_defined_names(&mut self) {
@@ -401,7 +390,6 @@ impl<'a> Model<'a> {
         // Internal formulas are R1C1 and not anchored to a cell; we parse them
         // in the context of the *source* sheet (the parser already knows that
         // name) so that implicit references resolve to the source sheet index.
-        self.parser.set_lexer_mode(LexerMode::R1C1);
         let cell_reference = CellReferenceRC {
             sheet: source_name.clone(),
             row: 1,
@@ -409,12 +397,16 @@ impl<'a> Model<'a> {
         };
         let mut shared_formulas = Vec::with_capacity(new_worksheet.shared_formulas.len());
         for formula in &new_worksheet.shared_formulas {
-            let mut t = self.parser.parse(formula, &cell_reference);
+            let mut t = self.parser.parse_stored(formula, &cell_reference);
+            if matches!(t, Node::ParseErrorKind(_)) {
+                // There is nothing to rename in it
+                shared_formulas.push(formula.clone());
+                continue;
+            }
             rename_sheet_in_node(&mut t, source_index, &new_name);
-            shared_formulas.push(to_rc_format(&t));
+            shared_formulas.push(StoredFormula::Valid(to_rc_format(&t)));
         }
         new_worksheet.shared_formulas = shared_formulas;
-        self.parser.set_lexer_mode(LexerMode::A1);
 
         // Insert the copy right after the source sheet.
         let new_index = source_index as usize + 1;
@@ -566,9 +558,6 @@ impl<'a> Model<'a> {
         let old_name = self.workbook.worksheet(sheet_index)?.get_name();
 
         // Parse all formulas with the old name
-        // All internal formulas are R1C1
-        self.parser.set_lexer_mode(LexerMode::R1C1);
-
         for worksheet in &mut self.workbook.worksheets {
             // R1C1 formulas are not tied to a cell (but are tied to a cell)
             let cell_reference = &CellReferenceRC {
@@ -578,15 +567,17 @@ impl<'a> Model<'a> {
             };
             let mut formulas = Vec::new();
             for formula in &worksheet.shared_formulas {
-                let mut t = self.parser.parse(formula, cell_reference);
+                let mut t = self.parser.parse_stored(formula, cell_reference);
+                if matches!(t, Node::ParseErrorKind(_)) {
+                    // There is nothing to rename in it
+                    formulas.push(formula.clone());
+                    continue;
+                }
                 rename_sheet_in_node(&mut t, sheet_index, new_name);
-                formulas.push(to_rc_format(&t));
+                formulas.push(StoredFormula::Valid(to_rc_format(&t)));
             }
             worksheet.shared_formulas = formulas;
         }
-
-        // Set the mode back to A1
-        self.parser.set_lexer_mode(LexerMode::A1);
 
         // We reparse all the defined names formulas
         let mut defined_names = Vec::new();

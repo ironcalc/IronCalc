@@ -9,6 +9,7 @@ use crate::expressions::token::{OpSum, OpUnary};
 use crate::functions::Function;
 use crate::language::{get_language, Language};
 use crate::locale::{get_locale, Locale};
+use crate::types::{InvalidFormula, StoredFormula};
 use crate::{expressions::types::CellReferenceRC, number_format::to_excel_precision_str};
 
 pub enum DisplaceData {
@@ -55,6 +56,19 @@ pub fn to_rc_format(node: &Node) -> String {
     #[allow(clippy::expect_used)]
     let language = get_language("en").expect("");
     stringify(node, None, &DisplaceData::None, false, locale, language)
+}
+
+/// What is stored in a worksheet for a formula typed in `locale` and
+/// `language` (their ids, "de")
+pub fn to_stored_formula(node: &Node, locale: &str, language: &str) -> StoredFormula {
+    match node {
+        Node::ParseErrorKind(error) => StoredFormula::Invalid(Box::new(InvalidFormula {
+            formula: error.formula.clone(),
+            locale: locale.to_string(),
+            language: language.to_string(),
+        })),
+        _ => StoredFormula::Valid(to_rc_format(node)),
+    }
 }
 
 pub fn to_english_string(node: &Node, context: &CellReferenceRC) -> String {
