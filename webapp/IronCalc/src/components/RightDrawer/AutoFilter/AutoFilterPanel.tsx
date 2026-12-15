@@ -13,7 +13,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../Button/Button";
 import { IconButton } from "../../Button/IconButton";
@@ -487,89 +493,88 @@ const AutoFilterPanel = ({
     return (
       <div className="ic-auto-filter-conditions">
         {conditions.map((condition, conditionIndex) => (
-          <div
-            className="ic-auto-filter-condition"
-            // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no identity other than their position
-            key={conditionIndex}
-          >
-            <Select
-              size="sm"
-              value={condition.kind}
-              options={kindOptions}
-              onChange={(kind) =>
-                setConditions(
-                  conditions.map((c, i) =>
-                    i === conditionIndex
-                      ? {
-                          kind: kind as ConditionKind,
-                          value: conditionNeedsValue(kind as ConditionKind)
-                            ? c.value
-                            : "",
-                        }
-                      : c,
-                  ),
-                )
-              }
-            />
-            {conditionNeedsValue(condition.kind) ? (
-              <Input
-                type="text"
+          // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no identity other than their position
+          <Fragment key={conditionIndex}>
+            {conditionIndex > 0 ? (
+              <div className="ic-auto-filter-conditions-join">
+                <ToggleButton
+                  size="xs"
+                  value={filter.and ? "and" : "or"}
+                  options={[
+                    { value: "and", label: t("auto_filter.match_and") },
+                    { value: "or", label: t("auto_filter.match_or") },
+                  ]}
+                  onChange={(value) =>
+                    setDraftFilter({ ...filter, and: value === "and" })
+                  }
+                />
+              </div>
+            ) : null}
+            <div className="ic-auto-filter-condition">
+              <Select
                 size="sm"
-                value={condition.value}
-                aria-label={t("auto_filter.value")}
-                placeholder={t("auto_filter.value")}
-                onChange={(e) =>
+                value={condition.kind}
+                options={kindOptions}
+                onChange={(kind) =>
                   setConditions(
                     conditions.map((c, i) =>
                       i === conditionIndex
-                        ? { ...c, value: e.target.value }
+                        ? {
+                            kind: kind as ConditionKind,
+                            value: conditionNeedsValue(kind as ConditionKind)
+                              ? c.value
+                              : "",
+                          }
                         : c,
                     ),
                   )
                 }
-                onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-                  if (e.key === "Enter") {
-                    applyDraft();
+              />
+              {conditionNeedsValue(condition.kind) ? (
+                <Input
+                  type="text"
+                  size="sm"
+                  value={condition.value}
+                  aria-label={t("auto_filter.value")}
+                  placeholder={t("auto_filter.value")}
+                  onChange={(e) =>
+                    setConditions(
+                      conditions.map((c, i) =>
+                        i === conditionIndex
+                          ? { ...c, value: e.target.value }
+                          : c,
+                      ),
+                    )
                   }
-                  // The sheet must not see the keys typed here
-                  e.stopPropagation();
-                }}
-              />
-            ) : (
-              <div className="ic-auto-filter-condition-spacer" />
-            )}
-            <Tooltip title={t("auto_filter.remove_condition")}>
-              <IconButton
-                size="sm"
-                variant="ghost"
-                icon={<X />}
-                aria-label={t("auto_filter.remove_condition")}
-                disabled={conditions.length <= 1}
-                onClick={() =>
-                  setConditions(
-                    conditions.filter((_, i) => i !== conditionIndex),
-                  )
-                }
-              />
-            </Tooltip>
-          </div>
+                  onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                    if (e.key === "Enter") {
+                      applyDraft();
+                    }
+                    // The sheet must not see the keys typed here
+                    e.stopPropagation();
+                  }}
+                />
+              ) : (
+                <div className="ic-auto-filter-condition-spacer" />
+              )}
+              <Tooltip title={t("auto_filter.remove_condition")}>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  icon={<X />}
+                  aria-label={t("auto_filter.remove_condition")}
+                  disabled={conditions.length <= 1}
+                  onClick={() =>
+                    setConditions(
+                      conditions.filter((_, i) => i !== conditionIndex),
+                    )
+                  }
+                />
+              </Tooltip>
+            </div>
+          </Fragment>
         ))}
         <div className="ic-auto-filter-conditions-footer">
-          {conditions.length > 1 ? (
-            <ToggleButton
-              size="xs"
-              value={filter.and ? "and" : "or"}
-              options={[
-                { value: "and", label: t("auto_filter.match_all") },
-                { value: "or", label: t("auto_filter.match_any") },
-              ]}
-              onChange={(value) =>
-                setDraftFilter({ ...filter, and: value === "and" })
-              }
-            />
-          ) : (
-            <span />
-          )}
           <Button
             size="xs"
             variant="ghost"
