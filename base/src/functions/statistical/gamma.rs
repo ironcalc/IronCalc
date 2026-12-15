@@ -6,6 +6,22 @@ use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
 
+/// Γ(x), also for 160 < x < 171.62 where Γ(x) still fits in an f64 but the
+/// Lanczos approximation overflows in its intermediate power.
+/// Uses Γ(x) = (x − 1)(x − 2)…(x − k) Γ(x − k) to step down below 160.
+fn gamma_of(x: f64) -> f64 {
+    if x <= 160.0 {
+        return gamma(x);
+    }
+    let mut y = x;
+    let mut product = 1.0;
+    while y > 160.0 {
+        y -= 1.0;
+        product *= y;
+    }
+    product * gamma(y)
+}
+
 impl<'a> Model<'a> {
     pub(crate) fn fn_gamma(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -22,7 +38,7 @@ impl<'a> Model<'a> {
                 message: "Invalid parameter for Gamma function".to_string(),
             };
         }
-        let result = gamma(x);
+        let result = gamma_of(x);
         if result.is_nan() || result.is_infinite() {
             return CalcResult::Error {
                 error: Error::NUM,

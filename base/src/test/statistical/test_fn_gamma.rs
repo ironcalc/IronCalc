@@ -159,3 +159,28 @@ fn test_fn_gammaln_precise() {
 
     assert_eq!(model._get_text("A4"), *"#NUM!");
 }
+
+#[test]
+fn test_fn_gamma_large_arguments() {
+    let mut model = new_empty_model();
+    // Γ(x) fits in an f64 up to x ≈ 171.62
+    model._set("A1", "=GAMMA(160.5)");
+    model._set("A2", "=GAMMA(170)");
+    model._set("A3", "=GAMMA(171)");
+    model._set("A4", "=GAMMA(171.5)");
+    model._set("A5", "=GAMMA(171.6)");
+    model._set("A6", "=GAMMA(172)");
+    model._set("B1", "=ABS(GAMMA(171)/7.257415615307999E+306-1)<1E-13");
+    model._set("B2", "=ABS(GAMMA(171.5)/9.4833675668248E+307-1)<1E-13");
+
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"3.72441E+283");
+    assert_eq!(model._get_text("A2"), *"4.26907E+304");
+    assert_eq!(model._get_text("A3"), *"7.25742E+306");
+    assert_eq!(model._get_text("A4"), *"9.48337E+307");
+    assert_eq!(model._get_text("A5"), *"1.5859E+308");
+    assert_eq!(model._get_text("A6"), *"#NUM!");
+    assert_eq!(model._get_text("B1"), *"TRUE");
+    assert_eq!(model._get_text("B2"), *"TRUE");
+}
