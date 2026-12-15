@@ -2841,9 +2841,10 @@ impl<'a> Model<'a> {
         self.parser.set_lexer_mode(LexerMode::R1C1);
         let parsed_formula = self.parser.parse(body, &cell_reference);
         self.parser.set_lexer_mode(LexerMode::A1);
-        if let Node::ParseErrorKind { message, .. } = &parsed_formula {
+        if let Node::ParseErrorKind(error) = &parsed_formula {
             return Err(format!(
-                "cannot parse R1C1 formula '{rc_formula}': {message}"
+                "cannot parse R1C1 formula '{rc_formula}': {}",
+                error.message
             ));
         }
         let static_result = run_static_analysis_on_node(&parsed_formula);
