@@ -24,7 +24,7 @@
     "create": "Crear filtro",
     "delete": "Eliminar filtro",
     "edit_filter": "Editar filtro",
-    "empty_message": "No hay ningún filtro en esta hoja. Elige el rango de la tabla, incluida la fila de encabezado.",
+    "empty_message": "No hay ningún filtro en esta hoja. Selecciona la tabla, incluida la fila de encabezado, y crea un filtro.",
     "filters": "Filtros",
     "invalid_range": "No es un rango válido",
     "match_all": "Todas",

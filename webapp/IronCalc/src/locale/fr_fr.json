@@ -24,7 +24,7 @@
     "create": "Créer un filtre",
     "delete": "Supprimer le filtre",
     "edit_filter": "Modifier le filtre",
-    "empty_message": "Il n'y a pas de filtre dans cette feuille. Choisissez la plage du tableau, ligne d'en-tête comprise.",
+    "empty_message": "Il n'y a pas de filtre dans cette feuille. Sélectionnez le tableau, ligne d'en-tête comprise, et créez un filtre.",
     "filters": "Filtres",
     "invalid_range": "Ce n'est pas une plage valide",
     "match_all": "Toutes",

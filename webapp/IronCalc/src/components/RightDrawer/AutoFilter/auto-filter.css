@@ -244,3 +244,7 @@
   gap: 8px;
   border-top: 1px solid var(--palette-grey-300);
 }
+
+.ic-auto-filter-footer-end {
+  justify-content: flex-end;
+}
