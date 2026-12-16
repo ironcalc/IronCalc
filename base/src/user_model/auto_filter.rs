@@ -149,6 +149,7 @@ impl<'a> UserModel<'a> {
                 old_value: !hidden,
             });
         }
+        self.move_selection_to_visible_cell(sheet)?;
         Ok(diff_list)
     }
 }

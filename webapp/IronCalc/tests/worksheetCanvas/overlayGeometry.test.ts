@@ -352,3 +352,31 @@ test("the range of a reference that is scrolled out of view has no outline", asy
     undefined,
   );
 });
+
+// A cell in a hidden row has no size. The outline used to get a negative height,
+// that browsers ignore, so it kept the height of the previously drawn one.
+test("a selected cell in a hidden row: no outline and no negative sizes", async () => {
+  const model = await newModel();
+  model.setRowsHeight(0, 3, 3, 80);
+  model.setRowsHidden(0, 3, 3, true);
+  model.setSelectedCell(3, 2);
+  const { worksheet } = await renderWorksheet(model);
+
+  expect(worksheet.cellOutline.style.visibility).toBe("hidden");
+  expect(worksheet.cellOutlineHandle.style.visibility).toBe("hidden");
+  expect(rect(worksheet.cellOutline).height).toBe(0);
+
+  // An area with all its rows hidden
+  model.setSelectedRange(3, 2, 3, 4);
+  worksheet.renderSheet();
+  expect(worksheet.areaOutline.style.visibility).toBe("hidden");
+  expect(worksheet.cellOutlineHandle.style.visibility).toBe("hidden");
+  expect(rect(worksheet.areaOutline).height).toBe(0);
+
+  // Some of the area is visible
+  model.setSelectedRange(3, 2, 4, 2);
+  worksheet.renderSheet();
+  expect(worksheet.cellOutline.style.visibility).toBe("hidden");
+  expect(worksheet.areaOutline.style.visibility).toBe("visible");
+  expect(rect(worksheet.areaOutline).height).toBe(ROW_HEIGHT - 1);
+});
