@@ -704,6 +704,8 @@ impl<'a> UserModel<'a> {
                     old_value,
                     new_value: _,
                 } => {
+                    // SUBTOTAL depends on the rows being hidden by a filter or by hand
+                    needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
                         old_value.as_ref().clone();
                 }
@@ -1228,6 +1230,8 @@ impl<'a> UserModel<'a> {
                     old_value: _,
                     new_value,
                 } => {
+                    // SUBTOTAL depends on the rows being hidden by a filter or by hand
+                    needs_evaluation = true;
                     self.model.workbook.worksheet_mut(*sheet)?.auto_filter =
                         new_value.as_ref().clone();
                 }

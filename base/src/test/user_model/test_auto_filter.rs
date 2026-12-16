@@ -540,3 +540,74 @@ fn move_rows_and_columns_undo_redo() {
         Some(("C1:D6", Some(0), vec![1])),
     );
 }
+
+/// SUBTOTAL(9, ), SUBTOTAL(109, ) and SUBTOTAL(9, ) outside of the range of the filter
+fn subtotals(model: &UserModel) -> [String; 3] {
+    [4, 5, 6].map(|column| model.get_formatted_cell_value(0, 1, column).unwrap())
+}
+
+fn subtotals_model<'a>() -> UserModel<'a> {
+    let mut model = sample_model();
+    for row in 2..=6 {
+        model.set_user_input(0, row, 8, "1").unwrap();
+    }
+    model.set_user_input(0, 1, 4, "=SUBTOTAL(9,B2:B6)").unwrap();
+    model
+        .set_user_input(0, 1, 5, "=SUBTOTAL(109,B2:B6)")
+        .unwrap();
+    model.set_user_input(0, 1, 6, "=SUBTOTAL(9,H2:H6)").unwrap();
+    model
+}
+
+#[test]
+fn subtotal_always_leaves_out_filtered_rows() {
+    let mut model = subtotals_model();
+    assert_eq!(subtotals(&model), ["150", "150", "5"]);
+    model
+        .set_auto_filter(0, auto_filter(false, Some("20")))
+        .unwrap();
+    assert_eq!(subtotals(&model), ["120", "120", "3"]);
+    model.delete_auto_filter(0).unwrap();
+    assert_eq!(subtotals(&model), ["150", "150", "5"]);
+}
+
+#[test]
+fn subtotal_autofilter_without_criteria() {
+    let mut model = subtotals_model();
+    model.set_auto_filter(0, auto_filter(false, None)).unwrap();
+    // Nothing is filtered: the row is hidden by hand
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+    assert_eq!(subtotals(&model), ["150", "140", "5"]);
+}
+
+#[test]
+fn subtotal_hidden_rows_outside_of_the_autofilter() {
+    let mut model = subtotals_model();
+    model.set_user_input(0, 8, 2, "100").unwrap();
+    model.set_user_input(0, 1, 4, "=SUBTOTAL(9,B2:B8)").unwrap();
+    model
+        .set_user_input(0, 1, 5, "=SUBTOTAL(109,B2:B8)")
+        .unwrap();
+    model
+        .set_auto_filter(0, auto_filter(false, Some("20")))
+        .unwrap();
+    model.set_rows_hidden(0, 8, 8, true).unwrap();
+    assert_eq!(subtotals(&model), ["220", "120", "3"]);
+}
+
+#[test]
+fn subtotal_undo_redo_when_no_row_changes() {
+    let mut model = subtotals_model();
+    // The same rows that the filter hides
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+    model.set_rows_hidden(0, 5, 5, true).unwrap();
+    assert_eq!(subtotals(&model), ["150", "120", "5"]);
+    model
+        .set_auto_filter(0, auto_filter(false, Some("20")))
+        .unwrap();
+    assert_eq!(subtotals(&model), ["120", "120", "3"]);
+    model.undo().unwrap();
+    assert_eq!(subtotals(&model), ["150", "120", "5"]);
+    model.redo().unwrap();
+    assert_eq!(subtotals(&model), ["120", "120", "3"]);
+}

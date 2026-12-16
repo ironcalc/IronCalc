@@ -140,7 +140,7 @@ fn contains_subtotal(node: &Node) -> bool {
 /// What SUBTOTAL or AGGREGATE leave out of their references, and what they
 /// take that is not a reference.
 struct Rules {
-    /// Rows that the filter of a table hides
+    /// Rows that the filter of a table or the autofilter of the sheet hides
     skip_filtered: bool,
     /// Rows hidden by hand, or in a collapsed group. A hidden column is never
     /// left out.
@@ -219,8 +219,11 @@ impl<'a> Model<'a> {
         if !hidden {
             return Ok(CellTableStatus::Normal);
         }
-        // The row is hidden we need to know if the table has filters
-        if self.get_table_for_cell(sheet_index, row, column) {
+        // The row is hidden, we need to know if a filter did it. The autofilter of the
+        // sheet hides whole rows, so the column does not need to be in its range.
+        if self.is_in_filtered_rows(sheet_index, row)?
+            || self.get_table_for_cell(sheet_index, row, column)
+        {
             Ok(CellTableStatus::Filtered)
         } else {
             Ok(CellTableStatus::Hidden)
