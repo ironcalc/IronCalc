@@ -22,7 +22,7 @@ use crate::{
 /// In Excel filters are non-dynamic. Once you apply filters in a table (say value in column 1 should > 20) they
 /// stay that way, even if you change the value of the values in the table after the fact.
 /// If you try to hide rows in a table with filtered rows they will behave as if filtered
-/// // Also subtotals ignore subtotals
+/// Also both functions leave out the cells with a SUBTOTAL or an AGGREGATE in their formula
 ///
 /// The function that SUBTOTAL or AGGREGATE applies to the values
 #[derive(Clone, Copy, PartialEq)]
@@ -90,14 +90,51 @@ impl Aggregation {
     }
 }
 
-/// The cells with a formula that is itself a subtotal, that are left out
-#[derive(Clone, Copy, PartialEq)]
-enum Nested {
-    Keep,
-    /// SUBTOTAL leaves out the cells that are a SUBTOTAL
-    Subtotal,
-    /// AGGREGATE leaves out those that are a SUBTOTAL or an AGGREGATE
-    SubtotalAndAggregate,
+/// True if there is a SUBTOTAL or an AGGREGATE anywhere in the formula, also
+/// where it is not evaluated: `IF(FALSE,SUBTOTAL(9,A1:A3),10)`. Only the
+/// formula itself counts, not what its defined names, its named functions or
+/// the cells it refers to stand for.
+fn contains_subtotal(node: &Node) -> bool {
+    match node {
+        Node::FunctionKind { kind, args } => {
+            matches!(kind, Function::Subtotal | Function::Aggregate)
+                || args.iter().any(contains_subtotal)
+        }
+        Node::NamedFunctionKind { args, .. } | Node::OpUnionKind(args) => {
+            args.iter().any(contains_subtotal)
+        }
+        Node::LambdaDefKind { body, .. } => contains_subtotal(body),
+        Node::LambdaCallKind { lambda, args } => {
+            contains_subtotal(lambda) || args.iter().any(contains_subtotal)
+        }
+        Node::OpRangeKind { left, right }
+        | Node::OpIntersectKind { left, right }
+        | Node::OpConcatenateKind { left, right }
+        | Node::OpSumKind { left, right, .. }
+        | Node::OpProductKind { left, right, .. }
+        | Node::OpPowerKind { left, right }
+        | Node::CompareKind { left, right, .. } => {
+            contains_subtotal(left) || contains_subtotal(right)
+        }
+        Node::UnaryKind { right, .. } => contains_subtotal(right),
+        Node::ImplicitIntersection { child, .. } | Node::SpillRangeOperator { child } => {
+            contains_subtotal(child)
+        }
+        Node::BooleanKind(_)
+        | Node::NumberKind(_)
+        | Node::StringKind(_)
+        | Node::ReferenceKind { .. }
+        | Node::RangeKind { .. }
+        | Node::WrongReferenceKind { .. }
+        | Node::WrongRangeKind { .. }
+        | Node::ArrayKind(_)
+        | Node::DefinedNameKind { .. }
+        | Node::TableNameKind(_)
+        | Node::NamedVariableKind { .. }
+        | Node::ErrorKind(_)
+        | Node::ParseErrorKind(_)
+        | Node::EmptyArgKind => false,
+    }
 }
 
 /// What SUBTOTAL or AGGREGATE leave out of their references, and what they
@@ -110,7 +147,8 @@ struct Rules {
     skip_hidden: bool,
     /// Error values. If they are not left out, the first one is the result.
     skip_errors: bool,
-    nested: Nested,
+    /// Cells with a SUBTOTAL or an AGGREGATE in their formula
+    skip_nested: bool,
     /// What is done with an argument that is not a reference
     other: OtherArguments,
 }
@@ -189,44 +227,14 @@ impl<'a> Model<'a> {
         }
     }
 
-    // FIXME(TD): This is too much
-    /// True if the formula of the cell is one of the functions of `nested`
-    fn cell_is_nested(&self, sheet_index: u32, row: i32, column: i32, nested: Nested) -> bool {
-        if nested == Nested::Keep {
-            return false;
-        }
-        let cell = match self.workbook.worksheets[sheet_index as usize].cell(row, column) {
-            Some(c) => c,
-            None => {
-                return false;
-            }
-        };
-
-        match cell.get_formula() {
-            Some(f) => {
-                let mut node: &Node = &self.parsed_formulas[sheet_index as usize][f as usize].0;
-                // The `@` that an imported formula may get
-                if let Node::ImplicitIntersection {
-                    automatic: true,
-                    child,
-                } = node
-                {
-                    node = child;
-                }
-                match node {
-                    Node::FunctionKind {
-                        kind: Function::Subtotal,
-                        ..
-                    } => true,
-                    Node::FunctionKind {
-                        kind: Function::Aggregate,
-                        ..
-                    } => nested == Nested::SubtotalAndAggregate,
-                    _ => false,
-                }
-            }
-            None => false,
-        }
+    /// True if the formula of the cell has a SUBTOTAL or an AGGREGATE
+    fn cell_is_nested(&self, sheet_index: u32, row: i32, column: i32) -> bool {
+        self.workbook.worksheets[sheet_index as usize]
+            .cell(row, column)
+            .and_then(|cell| cell.get_formula())
+            .is_some_and(|f| {
+                contains_subtotal(&self.parsed_formulas[sheet_index as usize][f as usize].0)
+            })
     }
 
     /// The values of the arguments of SUBTOTAL or AGGREGATE, without what the
@@ -367,7 +375,7 @@ impl<'a> Model<'a> {
                 continue;
             }
             for column in column1..=column2 {
-                if self.cell_is_nested(left.sheet, row, column, rules.nested) {
+                if rules.skip_nested && self.cell_is_nested(left.sheet, row, column) {
                     continue;
                 }
                 match self.evaluate_cell(CellReferenceIndex {
@@ -554,7 +562,7 @@ impl<'a> Model<'a> {
             skip_filtered: true,
             skip_hidden,
             skip_errors: false,
-            nested: Nested::Subtotal,
+            skip_nested: true,
             other: OtherArguments::Values,
         };
         match self.aggregation_values(&args[1..], cell, &rules) {
@@ -613,11 +621,7 @@ impl<'a> Model<'a> {
             skip_filtered: skip_hidden,
             skip_hidden,
             skip_errors: matches!(options, 2 | 3 | 6 | 7),
-            nested: if options < 4 {
-                Nested::SubtotalAndAggregate
-            } else {
-                Nested::Keep
-            },
+            skip_nested: options < 4,
             other: OtherArguments::Refuse,
         };
         let (references, k) = if aggregation.takes_k() {
