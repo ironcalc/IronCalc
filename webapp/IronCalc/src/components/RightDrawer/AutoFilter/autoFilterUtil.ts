@@ -1,5 +1,6 @@
 import type {
   AutoFilter,
+  Filter,
   FilterCondition,
   FilterOperator,
   FilterValue,
@@ -350,5 +351,30 @@ export function listColumnValues(all: FilterValue[]): ColumnValues {
     values: sorted.slice(0, MAX_LISTED_VALUES),
     blanks,
     truncated: sorted.length > MAX_LISTED_VALUES,
+  };
+}
+
+export type ValuesFilter = Extract<Filter, { type: "Values" }>;
+
+/** A filter that shows every row of a column with these values. Blanks are
+ *  only in it if the column has any. */
+export function filterOfAllValues(all: FilterValue[]): ValuesFilter {
+  return {
+    type: "Values",
+    values: all.map((v) => v.value).filter((value) => value !== ""),
+    blanks: all.some((v) => v.value === ""),
+  };
+}
+
+/** The filter without the values, or the blanks, that are not in the column */
+export function dropMissingValues(
+  filter: ValuesFilter,
+  all: FilterValue[],
+): ValuesFilter {
+  const inColumn = new Set(all.map((v) => v.value.toLowerCase()));
+  return {
+    ...filter,
+    values: filter.values.filter((v) => inColumn.has(v.toLowerCase())),
+    blanks: filter.blanks && inColumn.has(""),
   };
 }
