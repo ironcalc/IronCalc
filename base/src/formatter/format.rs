@@ -561,9 +561,6 @@ pub fn format_number(
         }
         ParsePart::Number(p) => {
             let mut text = "".to_string();
-            if let Some(c) = p.currency {
-                text = format!("{c}");
-            }
             let tokens = &p.tokens;
             // Each % multiplies the number by 100 and each trailing comma divides it by 1000
             let mut number = Digits::new(value);
