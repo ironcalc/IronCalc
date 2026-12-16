@@ -1,10 +1,17 @@
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::{token::TokenType, utils::column_to_number};
 
-use super::Lexer;
+use super::{is_identifier_char, Lexer};
 use super::{ParsedRange, ParsedReference, Result};
 
 impl<'a> Lexer<'a> {
+    /// True if the reference just read is only the start of something else: a
+    /// function `LOG10(`, a name `Q1_Total` or a sheet `Q1!A3`
+    fn reference_continues(&mut self) -> bool {
+        self.peek_char()
+            .is_some_and(|c| is_identifier_char(c) || c == '(' || c == '!')
+    }
+
     /// Consumes a reference in A1 style like:
     /// AS23, $AS23, AS$23, $AS$23, R12
     /// Or returns an error
@@ -78,24 +85,25 @@ impl<'a> Lexer<'a> {
         let mut position = self.position;
         match self.consume_reference_a1() {
             Ok(cell) => {
+                let end = self.position;
                 if self.peek_char() == Some(':') {
-                    // It's a range
                     self.position += 1;
                     if let Ok(cell2) = self.consume_reference_a1() {
-                        Ok(ParsedRange {
-                            left: cell,
-                            right: Some(cell2),
-                        })
-                    } else {
-                        Err(self.set_error("Expecting reference in range", self.position))
+                        if !self.reference_continues() {
+                            return Ok(ParsedRange {
+                                left: cell,
+                                right: Some(cell2),
+                            });
+                        }
                     }
-                } else {
-                    // just a reference
-                    Ok(ParsedRange {
-                        left: cell,
-                        right: None,
-                    })
+                    // What follows is not a cell: `$A$1:INDEX(...)`. The `:`
+                    // is left for the parser, it is the range operator
+                    self.position = end;
                 }
+                Ok(ParsedRange {
+                    left: cell,
+                    right: None,
+                })
             }
             Err(_) => {
                 self.position = position;
@@ -215,24 +223,25 @@ impl<'a> Lexer<'a> {
         // first let's try to parse a cell
         match self.consume_reference_r1c1() {
             Ok(cell) => {
+                let end = self.position;
                 if self.peek_char() == Some(':') {
-                    // It's a range
                     self.position += 1;
                     if let Ok(cell2) = self.consume_reference_r1c1() {
-                        Ok(ParsedRange {
-                            left: cell,
-                            right: Some(cell2),
-                        })
-                    } else {
-                        Err(self.set_error("Expecting reference in range", self.position))
+                        if !self.reference_continues() {
+                            return Ok(ParsedRange {
+                                left: cell,
+                                right: Some(cell2),
+                            });
+                        }
                     }
-                } else {
-                    // just a reference
-                    Ok(ParsedRange {
-                        left: cell,
-                        right: None,
-                    })
+                    // What follows is not a cell: `$A$1:INDEX(...)`. The `:`
+                    // is left for the parser, it is the range operator
+                    self.position = end;
                 }
+                Ok(ParsedRange {
+                    left: cell,
+                    right: None,
+                })
             }
             Err(s) => Err(s),
         }
