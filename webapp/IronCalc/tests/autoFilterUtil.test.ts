@@ -6,6 +6,8 @@ import {
   CONDITION_KINDS,
   coveredHeaderColumns,
   dataRegionAround,
+  dropMissingValues,
+  filterOfAllValues,
   filterRangeToString,
   fromUiCondition,
   listColumnValues,
@@ -249,6 +251,37 @@ test("listColumnValues", () => {
   );
   expect(many.values.length).toBe(MAX_LISTED_VALUES);
   expect(many.truncated).toBe(true);
+});
+
+test("blanks are only in a values filter if the column has them", () => {
+  const model = new Model("workbook", "en", "UTC", "en");
+  ["Name", "apple", "Pear", "cherry"].forEach((name, index) => {
+    model.setUserInput(0, index + 1, 1, name);
+  });
+  model.setAutoFilter(0, { range: "A1:A4", columns: [] });
+  const noBlanks = model.getAutoFilterColumnValues(0, 0);
+  const all = filterOfAllValues(noBlanks);
+  expect(all.blanks).toBe(false);
+  expect(all.values.length).toBe(3);
+
+  // Values and blanks that are not in the column are dropped
+  expect(
+    dropMissingValues(
+      { type: "Values", values: ["pear", "plum"], blanks: true },
+      noBlanks,
+    ),
+  ).toEqual({ type: "Values", values: ["pear"], blanks: false });
+
+  model.setUserInput(0, 4, 1, "");
+  const withBlanks = model.getAutoFilterColumnValues(0, 0);
+  const allWithBlanks = filterOfAllValues(withBlanks);
+  expect(allWithBlanks.blanks).toBe(true);
+  expect(allWithBlanks.values.length).toBe(2);
+  expect(dropMissingValues(allWithBlanks, withBlanks)).toEqual(allWithBlanks);
+  // Blanks that are not ticked stay that way
+  expect(
+    dropMissingValues({ ...allWithBlanks, blanks: false }, withBlanks).blanks,
+  ).toBe(false);
 });
 
 test("a filter built with the helpers works in the model", () => {

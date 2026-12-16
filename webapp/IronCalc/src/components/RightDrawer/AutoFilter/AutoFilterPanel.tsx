@@ -35,6 +35,8 @@ import {
   conditionNeedsValue,
   coveredHeaderColumns,
   dataRegionAround,
+  dropMissingValues,
+  filterOfAllValues,
   filterRangeToString,
   fromUiCondition,
   listColumnValues,
@@ -42,6 +44,7 @@ import {
   parseFilterRange,
   toUiCondition,
   type UiCondition,
+  type ValuesFilter,
 } from "./autoFilterUtil";
 import "./auto-filter.css";
 
@@ -49,8 +52,6 @@ import "./auto-filter.css";
 const MAX_LISTED_COLUMNS = 500;
 // The summary of a values filter does not name more values than this
 const MAX_SUMMARY_VALUES = 20;
-
-type ValuesFilter = Extract<Filter, { type: "Values" }>;
 
 // The conditions are kept as the user picked them: the ones of the model cannot
 // tell "equals" with nothing typed yet from "is blank"
@@ -337,13 +338,8 @@ const AutoFilterPanel = ({
     model.getAutoFilterColumnValues(sheet, offset);
 
   /** A filter that shows every row: all the values of the column are ticked */
-  const allValuesFilter = (offset: number): ValuesFilter => ({
-    type: "Values",
-    values: columnValues(offset)
-      .map((v) => v.value)
-      .filter((value) => value !== ""),
-    blanks: true,
-  });
+  const allValuesFilter = (offset: number): ValuesFilter =>
+    filterOfAllValues(columnValues(offset));
 
   /** Stores the filter that is being edited, and that applies it */
   const applyDraft = () => {
@@ -354,14 +350,7 @@ const AutoFilterPanel = ({
     const { original, column } = editing;
     let { filter } = column;
     if (filter.type === "Values") {
-      // Values that are no longer in the column are dropped
-      const inColumn = new Set(
-        columnValues(column.column).map((v) => v.value.toLowerCase()),
-      );
-      filter = {
-        ...filter,
-        values: filter.values.filter((v) => inColumn.has(v.toLowerCase())),
-      };
+      filter = dropMissingValues(filter, columnValues(column.column));
     }
     const next: FilterColumn = {
       column: column.column,
@@ -448,7 +437,7 @@ const AutoFilterPanel = ({
           </Button>
         </div>
         <div className="ic-auto-filter-values-list">
-          {blanks || filter.blanks ? (
+          {blanks ? (
             <Checkbox
               checked={filter.blanks}
               onChange={(checked) =>
@@ -456,7 +445,7 @@ const AutoFilterPanel = ({
               }
               label={label(
                 t("auto_filter.blanks"),
-                filter.blanks && blanks?.hidden === true,
+                filter.blanks && blanks.hidden,
                 "ic-auto-filter-blanks",
               )}
             />
