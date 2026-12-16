@@ -116,17 +116,14 @@ impl<'a> Model<'a> {
     fn gives_reference(&mut self, node: &Node, cell: CellReferenceIndex) -> bool {
         match node {
             Node::ReferenceKind { .. } | Node::RangeKind { .. } | Node::OpRangeKind { .. } => true,
-            // INDEX gives a reference when what it indexes is one, even to a
-            // single cell, where what it gives here is the value. So it is
-            // not what it gives that is looked at, only whether it fails.
-            node @ Node::FunctionKind {
+            // INDEX gives a reference when what it indexes is one
+            Node::FunctionKind {
                 kind: Function::Index,
-                args,
-            } => {
-                args.first()
-                    .is_some_and(|array| self.gives_reference(array, cell))
-                    && !self.evaluate_node_with_reference(node, cell).is_error()
-            }
+                ..
+            } => matches!(
+                self.evaluate_node_with_reference(node, cell),
+                CalcResult::Range { .. }
+            ),
             Node::FunctionKind { kind, args: _ } => kind.returns_reference(),
             // A defined name or a variable is a reference if what it stands
             // for is one, and so is an intersection if there is one

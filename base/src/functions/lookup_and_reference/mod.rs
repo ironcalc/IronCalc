@@ -263,6 +263,19 @@ impl<'a> Model<'a> {
     // At the moment IronCalc does not support references with multiple areas,
     // so area_num = 1 (or missing).
     pub(crate) fn fn_index(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        match self.index_reference(args, cell) {
+            CalcResult::Range { left, right } if left == right => self.evaluate_cell(left),
+            result => result,
+        }
+    }
+
+    /// INDEX where a reference is expected. If what it indexes is a reference
+    /// the result is one too, also to a single cell, that is not evaluated.
+    pub(crate) fn index_reference(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
         if !(2..=4).contains(&args.len()) {
             return CalcResult::new_args_number_error(cell);
         }
@@ -359,25 +372,17 @@ impl<'a> Model<'a> {
                     let c = left.column + col_eff as i32 - 1;
                     (c, c)
                 };
-                if row_start == row_end && col_start == col_end {
-                    self.evaluate_cell(CellReferenceIndex {
+                CalcResult::Range {
+                    left: CellReferenceIndex {
                         sheet: left.sheet,
                         row: row_start,
                         column: col_start,
-                    })
-                } else {
-                    CalcResult::Range {
-                        left: CellReferenceIndex {
-                            sheet: left.sheet,
-                            row: row_start,
-                            column: col_start,
-                        },
-                        right: CellReferenceIndex {
-                            sheet: left.sheet,
-                            row: row_end,
-                            column: col_end,
-                        },
-                    }
+                    },
+                    right: CellReferenceIndex {
+                        sheet: left.sheet,
+                        row: row_end,
+                        column: col_end,
+                    },
                 }
             }
             CalcResult::Array(arr) => {
