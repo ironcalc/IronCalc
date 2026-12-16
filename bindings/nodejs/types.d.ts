@@ -347,17 +347,25 @@ export interface SelectedView {
 
 export interface ClipboardCell {
   text: string;
+  is_spill: boolean;
   style: CellStyle;
   /** The link attached to the cell, when present */
   link?: Link | null;
 }
 
-/** Rows keyed by row number, each mapping column number to a cell. */
-export type ClipboardData = Record<string, Record<string, ClipboardCell>>;
+/**
+ * Rows keyed by row number, each mapping column number to a cell. As returned
+ * by `copyToClipboard` the keys are strings; `Map`s with number keys are
+ * accepted too.
+ */
+export type ClipboardData =
+  | Record<string, Record<string, ClipboardCell>>
+  | Map<number, Map<number, ClipboardCell>>;
 
 export interface Clipboard {
   csv: string;
   data: ClipboardData;
+  sheet: number;
   range: [number, number, number, number];
 }
 

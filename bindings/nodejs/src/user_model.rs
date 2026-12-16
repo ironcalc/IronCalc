@@ -1,6 +1,15 @@
-use serde::Serialize;
+use std::{collections::HashMap, fmt};
 
-use napi::{self, bindgen_prelude::Uint8Array, Env, Result, Unknown};
+use serde::{
+  de::{self, Unexpected, Visitor},
+  Deserialize, Deserializer, Serialize,
+};
+
+use napi::{
+  self,
+  bindgen_prelude::{Function, JsObjectValue, JsValue, Object, Uint8Array},
+  Env, Result, Unknown, ValueType,
+};
 
 use ironcalc::{
   base::{
@@ -15,6 +24,92 @@ use ironcalc::{
 use crate::{
   area, js_to_color, leak_str, to_js_error, CellType, DefinedName, FmtSettings, NamedFunction,
 };
+
+/// A row or column number of the clipboard data. The keys of a JavaScript
+/// object are strings, so `copyToClipboard` returns `{"1": {"2": cell}}`
+/// (and so does `JSON.parse`), while napi's serde reads object keys as
+/// strings only: accept both strings and numbers.
+#[derive(PartialEq, Eq, Hash, Debug)]
+struct ClipboardIndex(i32);
+
+impl<'de> Deserialize<'de> for ClipboardIndex {
+  fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+    struct IndexVisitor;
+
+    impl Visitor<'_> for IndexVisitor {
+      type Value = ClipboardIndex;
+
+      fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a row or column number")
+      }
+
+      fn visit_i64<E: de::Error>(self, value: i64) -> std::result::Result<ClipboardIndex, E> {
+        i32::try_from(value)
+          .map(ClipboardIndex)
+          .map_err(|_| E::invalid_value(Unexpected::Signed(value), &self))
+      }
+
+      fn visit_u64<E: de::Error>(self, value: u64) -> std::result::Result<ClipboardIndex, E> {
+        i32::try_from(value)
+          .map(ClipboardIndex)
+          .map_err(|_| E::invalid_value(Unexpected::Unsigned(value), &self))
+      }
+
+      fn visit_str<E: de::Error>(self, value: &str) -> std::result::Result<ClipboardIndex, E> {
+        value
+          .parse()
+          .map(ClipboardIndex)
+          .map_err(|_| E::invalid_value(Unexpected::Str(value), &self))
+      }
+    }
+
+    deserializer.deserialize_any(IndexVisitor)
+  }
+}
+
+/// The clipboard data keyed by row and column numbers.
+fn clipboard_data<V>(
+  rows: HashMap<ClipboardIndex, HashMap<ClipboardIndex, V>>,
+) -> HashMap<i32, HashMap<i32, V>> {
+  rows
+    .into_iter()
+    .map(|(row, cells)| {
+      let cells = cells
+        .into_iter()
+        .map(|(column, cell)| (column.0, cell))
+        .collect();
+      (row.0, cells)
+    })
+    .collect()
+}
+
+/// Turns a `Map` (and the `Map`s it holds) into a plain object, leaving any
+/// other value as is. The wasm binding takes the clipboard data as
+/// `Map<number, Map<number, ClipboardCell>>` (that is what the web app
+/// passes), but napi's serde only reads the properties of plain objects: a
+/// `Map` would read as empty and paste nothing.
+fn maps_to_objects<'e>(env: &'e Env, value: Unknown<'e>) -> Result<Unknown<'e>> {
+  let global = env.get_global()?;
+  let map_class: Function<Unknown, Unknown> = global.get_named_property("Map")?;
+  if value.get_type()? != ValueType::Object || !value.instanceof(map_class)? {
+    return Ok(value);
+  }
+  // `Array` is a function; read it as an object to reach its `from` property.
+  let array_class: Unknown = global.get_named_property("Array")?;
+  // SAFETY: every JS function is an object, so the handle is a valid object handle.
+  let array_class: Object = unsafe { array_class.cast()? };
+  let array_from: Function<Unknown, Object> = array_class.get_named_property("from")?;
+  // [[key, value], ...]
+  let entries = array_from.apply(array_class, value)?;
+  let mut object = Object::new(env)?;
+  for index in 0..entries.get_array_length()? {
+    let entry: Object = entries.get_element(index)?;
+    let key: Unknown = entry.get_element(0)?;
+    let value: Unknown = entry.get_element(1)?;
+    object.set_property(key, maps_to_objects(env, value)?)?;
+  }
+  Ok(object.to_unknown())
+}
 
 #[derive(Serialize)]
 struct NamedStyleEntry {
@@ -1269,7 +1364,10 @@ impl UserModel {
   ) -> Result<()> {
     let source_range: (i32, i32, i32, i32) =
       env.from_js_value(source_range).map_err(to_js_error)?;
-    let clipboard: ClipboardData = env.from_js_value(clipboard).map_err(to_js_error)?;
+    let clipboard = maps_to_objects(&env, clipboard)?;
+    let rows: HashMap<ClipboardIndex, HashMap<ClipboardIndex, _>> =
+      env.from_js_value(clipboard).map_err(to_js_error)?;
+    let clipboard: ClipboardData = clipboard_data(rows);
     self
       .model
       .paste_from_clipboard(source_sheet, source_range, &clipboard, is_cut)
@@ -1294,5 +1392,35 @@ impl UserModel {
         &csv,
       )
       .map_err(to_js_error)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use serde::de::{value::Error, IntoDeserializer};
+
+  use super::*;
+
+  fn index<'de, D: IntoDeserializer<'de, Error>>(key: D) -> std::result::Result<i32, Error> {
+    ClipboardIndex::deserialize(key.into_deserializer()).map(|index| index.0)
+  }
+
+  #[test]
+  fn clipboard_index_takes_strings_and_numbers() {
+    assert_eq!(index("12"), Ok(12));
+    assert_eq!(index(12i64), Ok(12));
+    assert_eq!(index(12u64), Ok(12));
+    assert!(index("A").is_err());
+    assert!(index(i64::from(i32::MAX) + 1).is_err());
+  }
+
+  #[test]
+  fn clipboard_data_keys_by_number() {
+    let rows = HashMap::from([(
+      ClipboardIndex(3),
+      HashMap::from([(ClipboardIndex(4), "cell")]),
+    )]);
+    let data = clipboard_data(rows);
+    assert_eq!(data.get(&3).and_then(|row| row.get(&4)), Some(&"cell"));
   }
 }

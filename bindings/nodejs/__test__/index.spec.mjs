@@ -320,3 +320,35 @@ test('date system', (t) => {
   raw.setDateSystem("Excel1900");
   t.is(raw.getDateSystem(), "Excel1900");
 });
+
+test('paste from clipboard takes object and Map data', (t) => {
+  const model = new UserModel("Workbook1");
+  model.setUserInput(0, 1, 1, "7");
+  model.setUserInput(0, 1, 2, "=A1*2");
+  model.setSelectedRange(1, 1, 1, 2);
+  const clipboard = model.copyToClipboard();
+
+  // As returned by copyToClipboard: object with string keys
+  model.setSelectedCell(3, 3);
+  model.pasteFromClipboard(clipboard.sheet, clipboard.range, clipboard.data, false);
+  t.is(model.getFormattedCellValue(0, 3, 3), "7");
+  t.is(model.getFormattedCellValue(0, 3, 4), "14");
+
+  // Through JSON (the system clipboard)
+  const data = JSON.parse(JSON.stringify(clipboard.data));
+  model.setSelectedCell(5, 3);
+  model.pasteFromClipboard(clipboard.sheet, clipboard.range, data, false);
+  t.is(model.getFormattedCellValue(0, 5, 4), "14");
+
+  // As the web app passes it to the wasm binding: Maps with number keys
+  const map = new Map(
+    Object.entries(clipboard.data).map(([row, cells]) => [
+      Number(row),
+      new Map(Object.entries(cells).map(([column, cell]) => [Number(column), cell])),
+    ]),
+  );
+  model.setSelectedCell(7, 3);
+  model.pasteFromClipboard(clipboard.sheet, clipboard.range, map, false);
+  t.is(model.getFormattedCellValue(0, 7, 3), "7");
+  t.is(model.getFormattedCellValue(0, 7, 4), "14");
+});
