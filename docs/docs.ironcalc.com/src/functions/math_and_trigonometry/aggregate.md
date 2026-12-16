@@ -67,7 +67,7 @@ The array form is used for function numbers 14 to 19:
 
 ### Nested SUBTOTAL and AGGREGATE
 
-A nested SUBTOTAL or AGGREGATE is a cell in the reference whose own formula is a SUBTOTAL or an AGGREGATE function. With options 0 to 3 those cells are left out, so a grand total does not count the group totals twice.
+A nested SUBTOTAL or AGGREGATE is a cell in the reference whose own formula contains a SUBTOTAL or an AGGREGATE function. With options 0 to 3 those cells are left out, so a grand total does not count the group totals twice.
 
 For example, a column with two group totals:
 
@@ -84,7 +84,9 @@ For example, a column with two group totals:
 * `=AGGREGATE(9,0,B1:B6)` returns 50: B3 and B6 are left out.
 * `=AGGREGATE(9,4,B1:B6)` returns 100: options 4 to 7 do not leave them out.
 
-A cell is left out only if its whole formula is the function. `=SUBTOTAL(9,B1:B2)` is left out, but `=SUBTOTAL(9,B1:B2)+0` is not: that formula is an addition, and its value is counted like any other number.
+A cell is left out if either function appears anywhere in its formula, even in a part that is not evaluated. `=SUBTOTAL(9,B1:B2)+1` and `=IF(FALSE,SUBTOTAL(9,B1:B2),10)` are both left out.
+
+Only the formula of the cell itself matters. A cell that refers to another cell with a SUBTOTAL, such as `=B3`, is not left out, and neither is one that uses a defined name whose formula is a SUBTOTAL.
 
 ### Additional guidance
 
