@@ -1062,11 +1062,15 @@ impl<'a> Model<'a> {
     } else {
         Ok(f64::sqrt(f))
     });
-    single_number_fn!(fn_sqrtpi, |f: f64| if f < 0.0 {
-        Err(Error::NUM)
-    } else {
-        Ok((f * PI).sqrt())
-    });
+    single_number_fn!(
+        fn_sqrtpi,
+        get_number_or_array_no_bools,
+        |f: f64| if f < 0.0 {
+            Err(Error::NUM)
+        } else {
+            Ok((f * PI).sqrt())
+        }
+    );
 
     single_number_fn!(fn_acot, |f| {
         let v = f64::atan(1.0 / f);
@@ -1122,7 +1126,7 @@ impl<'a> Model<'a> {
         }
         Ok(acc)
     });
-    single_number_fn!(fn_factdouble, |x: f64| {
+    single_number_fn!(fn_factdouble, get_number_or_array_no_bools, |x: f64| {
         let x = x.floor();
         if x < -1.0 {
             return Err(Error::NUM);

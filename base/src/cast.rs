@@ -130,6 +130,25 @@ impl<'a> Model<'a> {
         node: &Node,
         cell: CellReferenceIndex,
     ) -> Result<NumberOrArray, CalcResult> {
+        self.get_number_or_array_with_bools(node, cell, true)
+    }
+
+    /// Like , but booleans (typed, in a cell or in an array) are #VALUE!.
+    /// Excel does this for the old Analysis ToolPak functions like SQRTPI and FACTDOUBLE.
+    pub(crate) fn get_number_or_array_no_bools(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> Result<NumberOrArray, CalcResult> {
+        self.get_number_or_array_with_bools(node, cell, false)
+    }
+
+    fn get_number_or_array_with_bools(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+        allow_bools: bool,
+    ) -> Result<NumberOrArray, CalcResult> {
         match self.evaluate_node_in_context(node, cell) {
             CalcResult::Number(f) => Ok(NumberOrArray::Number(f)),
             CalcResult::String(s) => match self.cast_number(&s) {
@@ -140,6 +159,11 @@ impl<'a> Model<'a> {
                     "Expecting number".to_string(),
                 )),
             },
+            CalcResult::Boolean(_) if !allow_bools => Err(CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "Expecting number".to_string(),
+            )),
             CalcResult::Boolean(f) => {
                 if f {
                     Ok(NumberOrArray::Number(1.0))
@@ -166,6 +190,9 @@ impl<'a> Model<'a> {
                             match self.evaluate_cell(CellReferenceIndex { sheet, column, row }) {
                                 CalcResult::String(s) => ArrayNode::String(s),
                                 CalcResult::Number(f) => ArrayNode::Number(f),
+                                CalcResult::Boolean(_) if !allow_bools => {
+                                    ArrayNode::Error(Error::VALUE)
+                                }
                                 CalcResult::Boolean(b) => ArrayNode::Boolean(b),
                                 CalcResult::Error { error, .. } => ArrayNode::Error(error),
                                 CalcResult::Range { .. } => {
@@ -189,6 +216,18 @@ impl<'a> Model<'a> {
                 }
                 Ok(NumberOrArray::Array(array))
             }
+            CalcResult::Array(s) if !allow_bools => Ok(NumberOrArray::Array(
+                s.into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|v| match v {
+                                ArrayNode::Boolean(_) => ArrayNode::Error(Error::VALUE),
+                                v => v,
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            )),
             CalcResult::Array(s) => Ok(NumberOrArray::Array(s)),
             error @ CalcResult::Error { .. } => Err(error),
             CalcResult::Lambda(_) | CalcResult::Union(_) => Err(CalcResult::new_error(
