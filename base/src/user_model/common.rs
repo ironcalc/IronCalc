@@ -1522,6 +1522,8 @@ impl<'a> UserModel<'a> {
             self.set_selected_range(row, 1, row, LAST_COLUMN)?;
         }
         self.push_diff_list(diff_list);
+        // Functions like SUBTOTAL depend on the hidden rows
+        self.evaluate_if_not_paused();
         Ok(())
     }
 

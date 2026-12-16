@@ -110,6 +110,18 @@ impl<'a> Model<'a> {
         Ok(rows)
     }
 
+    /// True if a hidden row counts as hidden by the autofilter of the sheet: it is
+    /// one of its data rows and at least one column has a filter.
+    /// Like in Excel, that includes the rows hidden by hand while there is a filter.
+    pub(crate) fn is_in_filtered_rows(&self, sheet: u32, row: i32) -> Result<bool, String> {
+        let auto_filter = match &self.workbook.worksheet(sheet)?.auto_filter {
+            Some(auto_filter) if !auto_filter.columns.is_empty() => auto_filter,
+            _ => return Ok(false),
+        };
+        let range = FilterRange::parse(&auto_filter.range)?;
+        Ok(row > range.first_row && row <= range.last_row)
+    }
+
     /// The data rows of the autofilter that need to be hidden or shown to satisfy
     /// the filters: `(row, hidden)` where `hidden` is the new state of the row.
     /// The values of the cells need to be evaluated.
