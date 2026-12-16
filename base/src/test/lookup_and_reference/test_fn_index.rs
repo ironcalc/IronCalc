@@ -151,3 +151,47 @@ fn test_index_range_missing_row_spills_column() {
     assert_eq!(model._get_text("D1"), "30");
     assert_eq!(model._get_text("D2"), "40");
 }
+
+// INDEX of a range is a reference, also when it is to a single cell
+#[test]
+fn test_index_single_cell_is_a_reference() {
+    let mut model = new_empty_model();
+    model._set("A1", "1");
+    model._set("A2", "3");
+    model._set("A3", "5");
+    model._set("A4", "=NA()");
+    model._set("A5", "TRUE");
+    for (row, (formula, expected)) in [
+        ("=AGGREGATE(9,6,INDEX(A1:A3,2))", "3"),
+        ("=SUBTOTAL(9,INDEX(A1:A3,2))", "3"),
+        ("=ROW(INDEX(A1:A3,2))", "2"),
+        ("=COLUMN(INDEX(A1:A3,2))", "1"),
+        ("=SUM(OFFSET(INDEX(A1:A3,2),0,0,2,1))", "8"),
+        ("=SUM(A1:INDEX(A1:A3,2))", "4"),
+        ("=SUM(INDEX(A1:A3,2):INDEX(A1:A3,3))", "8"),
+        ("=COUNTIF(INDEX(A1:A3,2),3)", "1"),
+        // a boolean in a reference is not a number
+        ("=MAX(INDEX(A1:A5,5))", "0"),
+        // a reference to a cell with an error is still a reference
+        ("=ISREF(INDEX(A1:A4,4))", "TRUE"),
+        ("=ROW(INDEX(A1:A4,4))", "4"),
+        // and the value of the cell where a value is expected
+        ("=INDEX(A1:A3,2)", "3"),
+        ("=INDEX(A1:A3,2)+1", "4"),
+        ("=@INDEX(A1:A3,2)", "3"),
+        ("=LET(x,INDEX(A1:A3,2),x*2)", "6"),
+        ("=LAMBDA(x,x*2)(INDEX(A1:A3,2))", "6"),
+        ("=CHOOSE(1,INDEX(A1:A3,2))", "3"),
+        ("=INDEX(A1:A4,4)", "#N/A"),
+        // INDEX of an array is a value
+        ("=AGGREGATE(9,6,INDEX({1;3;5},2))", "#VALUE!"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let cell = format!("C{}", row + 10);
+        model._set(&cell, formula);
+        model.evaluate();
+        assert_eq!(model._get_text(&cell), *expected, "{formula}");
+    }
+}
