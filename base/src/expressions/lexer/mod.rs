@@ -350,10 +350,8 @@ impl<'a> Lexer<'a> {
                             let position = self.position;
                             self.position -= 1;
                             let name = self.consume_identifier();
-                            let position_indent = self.position;
 
                             let peek_char = self.peek_char();
-                            let next_char_is_colon = peek_char == Some(':');
                             // `C : D` is the column range `C:D`
                             let colon_ahead =
                                 self.chars.get(self.skip_whitespace_from(self.position))
@@ -402,19 +400,6 @@ impl<'a> Lexer<'a> {
                                             }
                                         }
                                         Err(error) => {
-                                            // This could be the range operator: ":"
-                                            if let Some(r) = parsed_reference {
-                                                if next_char_is_colon {
-                                                    self.position = position_indent;
-                                                    return TokenType::Reference {
-                                                        sheet: None,
-                                                        row: r.row,
-                                                        column: r.column,
-                                                        absolute_column: r.absolute_column,
-                                                        absolute_row: r.absolute_row,
-                                                    };
-                                                }
-                                            }
                                             self.position = self.len;
                                             return TokenType::Illegal(error);
                                         }
@@ -473,18 +458,6 @@ impl<'a> Lexer<'a> {
                                         }
                                     }
                                     Err(error) => {
-                                        self.position = position - 1;
-                                        if let Ok(r) = self.consume_reference_r1c1() {
-                                            if self.peek_char() == Some(':') {
-                                                return TokenType::Reference {
-                                                    sheet: None,
-                                                    row: r.row,
-                                                    column: r.column,
-                                                    absolute_column: r.absolute_column,
-                                                    absolute_row: r.absolute_row,
-                                                };
-                                            }
-                                        }
                                         self.position = pos;
 
                                         if is_valid_r1c1_identifier(&name, self.peek_char()) {
