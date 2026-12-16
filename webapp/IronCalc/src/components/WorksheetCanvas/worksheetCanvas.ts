@@ -2483,8 +2483,9 @@ export default class WorksheetCanvas {
 
     extendToOutline.style.left = `${areaX}px`;
     extendToOutline.style.top = `${areaY}px`;
-    extendToOutline.style.width = `${areaWidth - 1}px`;
-    extendToOutline.style.height = `${areaHeight - 1}px`;
+    // All the rows or columns of the area might be hidden
+    extendToOutline.style.width = `${Math.max(areaWidth - 1, 0)}px`;
+    extendToOutline.style.height = `${Math.max(areaHeight - 1, 0)}px`;
     const selectedSheet = this.selectedSheet();
     extendToOutline.style.clip = this.getClipCSS(
       areaX,
@@ -2704,6 +2705,9 @@ export default class WorksheetCanvas {
       width = this.getColumnWidth(selectedSheet, selectedColumn) + 2 * padding;
       height = this.getRowHeight(selectedSheet, selectedRow) + 2 * padding;
     }
+    // A cell in a hidden row or column has no size: there is nothing to outline.
+    // (The browser ignores negative sizes and would keep the previous ones)
+    const isCellHidden = width === 2 * padding || height === 2 * padding;
 
     // Hidden when scrolled entirely out of view (under the frozen panes).
     // For a merged cell that means every row/column of it: a merge reaching
@@ -2712,6 +2716,9 @@ export default class WorksheetCanvas {
       (selectedRow > frozenRows && lastRow < topLeftCell.row) ||
       (selectedColumn > frozenColumns && lastColumn < topLeftCell.column)
     ) {
+      cellOutline.style.visibility = "hidden";
+    }
+    if (isCellHidden) {
       cellOutline.style.visibility = "hidden";
     }
     // A merged cell that continues under the frozen separator has no visible
@@ -2744,8 +2751,8 @@ export default class WorksheetCanvas {
     cellOutline.style.maxHeight = "";
     cellOutline.style.overflow = "hidden";
     // New properties
-    cellOutline.style.width = `${width + 1}px`;
-    cellOutline.style.height = `${height + 1}px`;
+    cellOutline.style.width = `${Math.max(width + 1, 0)}px`;
+    cellOutline.style.height = `${Math.max(height + 1, 0)}px`;
 
     cellOutline.style.background = "none";
 
@@ -2783,8 +2790,10 @@ export default class WorksheetCanvas {
       [handleX, handleY] = this.getCoordinatesByCell(lastRow, lastColumn);
       handleX += this.getColumnWidth(selectedSheet, lastColumn);
       handleY += this.getRowHeight(selectedSheet, lastRow);
-      // hide the handle if its corner is scrolled under the frozen panes
+      // hide the handle if the cell is hidden or if its corner is scrolled
+      // under the frozen panes
       if (
+        isCellHidden ||
         (lastRow > frozenRows && lastRow < topLeftCell.row) ||
         (lastColumn > frozenColumns && lastColumn < topLeftCell.column)
       ) {
@@ -2800,13 +2809,18 @@ export default class WorksheetCanvas {
       );
       handleX = areaX + areaWidth;
       handleY = areaY + areaHeight;
+      // All the rows or columns of the area are hidden
+      if (areaWidth === 0 || areaHeight === 0) {
+        areaOutline.style.visibility = "hidden";
+        cellOutlineHandle.style.visibility = "hidden";
+      }
       const isSelecting = this.workbookState.isSelecting();
       // Add 1px when selecting to compensate for missing border
       const borderCompensation = isSelecting ? 1 : 0;
       areaOutline.style.left = `${areaX - padding - 1}px`;
       areaOutline.style.top = `${areaY - padding - 1}px`;
-      areaOutline.style.width = `${areaWidth + 2 * padding + 1 + borderCompensation}px`;
-      areaOutline.style.height = `${areaHeight + 2 * padding + 1 + borderCompensation}px`;
+      areaOutline.style.width = `${Math.max(areaWidth + 2 * padding + 1 + borderCompensation, 0)}px`;
+      areaOutline.style.height = `${Math.max(areaHeight + 2 * padding + 1 + borderCompensation, 0)}px`;
       areaOutline.style.clip = this.getClipCSS(
         areaX - padding - 1,
         areaY - padding - 1,

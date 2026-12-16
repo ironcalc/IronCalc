@@ -1438,38 +1438,16 @@ impl<'a> UserModel<'a> {
         }
         // If we are hiding columns we might need to adjust the selected column
         if hidden && self.view.sheet == sheet {
-            // We select the next visible column
-            let mut column = column_end + 1;
-            while self
-                .model
-                .workbook
-                .worksheet(sheet)?
-                .is_column_hidden(column)?
-            {
-                column += 1;
-                if column > LAST_COLUMN {
-                    break;
-                }
-            }
-            if column > LAST_COLUMN {
-                // We select the previous visible column
-                column = column_start - 1;
-                while self
-                    .model
-                    .workbook
-                    .worksheet(sheet)?
-                    .is_column_hidden(column)?
-                {
-                    column -= 1;
-                    if column <= 0 {
-                        // We can't find a visible column
-                        column = 1;
-                        break;
-                    }
-                }
-            }
+            // We select the next visible column, or the previous one if there are none
+            let column = self
+                .visible_column_around(sheet, column_start, column_end)?
+                .unwrap_or(1);
             self.set_selected_cell(1, column)?;
-            self.set_selected_range(1, column, LAST_ROW, column)?;
+            // This fails if the cell is merged with cells in other columns. In that
+            // case the merged cell is selected.
+            let _ = self.set_selected_range(1, column, LAST_ROW, column);
+            // The first row might be hidden
+            self.move_selection_to_visible_cell(sheet)?;
         }
         self.push_diff_list(diff_list);
         Ok(())
@@ -1498,28 +1476,16 @@ impl<'a> UserModel<'a> {
         }
         // Select the next visible row if needed
         if hidden && self.view.sheet == sheet {
-            // We select the next visible row
-            let mut row = row_end + 1;
-            while self.model.workbook.worksheet(sheet)?.is_row_hidden(row)? {
-                row += 1;
-                if row > LAST_ROW {
-                    break;
-                }
-            }
-            if row > LAST_ROW {
-                // We select the previous visible row
-                row = row_start - 1;
-                while self.model.workbook.worksheet(sheet)?.is_row_hidden(row)? {
-                    row -= 1;
-                    if row <= 0 {
-                        // We can't find a visible row
-                        row = 1;
-                        break;
-                    }
-                }
-            }
+            // We select the next visible row, or the previous one if there are none
+            let row = self
+                .visible_row_around(sheet, row_start, row_end)?
+                .unwrap_or(1);
             self.set_selected_cell(row, 1)?;
-            self.set_selected_range(row, 1, row, LAST_COLUMN)?;
+            // This fails if the cell is merged with cells in other rows. In that
+            // case the merged cell is selected.
+            let _ = self.set_selected_range(row, 1, row, LAST_COLUMN);
+            // The first column might be hidden
+            self.move_selection_to_visible_cell(sheet)?;
         }
         self.push_diff_list(diff_list);
         // Functions like SUBTOTAL depend on the hidden rows

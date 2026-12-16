@@ -16,6 +16,8 @@ use crate::user_model::history::{Diff, DiffList};
 impl<'a> UserModel<'a> {
     pub(super) fn apply_undo_diff_list(&mut self, diff_list: &DiffList) -> Result<(), String> {
         let mut needs_evaluation = false;
+        // The sheet in which rows or columns were hidden, if any
+        let mut hidden_in_sheet = None;
         for diff in diff_list.iter().rev() {
             match diff {
                 Diff::SetCellValue {
@@ -132,6 +134,9 @@ impl<'a> UserModel<'a> {
                     old_value,
                 } => {
                     self.model.set_column_hidden(*sheet, *column, *old_value)?;
+                    if *old_value {
+                        hidden_in_sheet = Some(*sheet);
+                    }
                 }
                 Diff::SetRowHidden {
                     sheet,
@@ -142,6 +147,9 @@ impl<'a> UserModel<'a> {
                     // Functions like SUBTOTAL depend on the hidden rows
                     needs_evaluation = true;
                     self.model.set_row_hidden(*sheet, *row, *old_value)?;
+                    if *old_value {
+                        hidden_in_sheet = Some(*sheet);
+                    }
                 }
                 Diff::SetRowHeight {
                     sheet,
@@ -730,6 +738,9 @@ impl<'a> UserModel<'a> {
                 }
             }
         }
+        if let Some(sheet) = hidden_in_sheet {
+            self.move_selection_to_visible_cell(sheet)?;
+        }
         if needs_evaluation {
             self.evaluate_if_not_paused();
         }
@@ -739,6 +750,8 @@ impl<'a> UserModel<'a> {
     /// Applies diff list
     pub(super) fn apply_diff_list(&mut self, diff_list: &DiffList) -> Result<(), String> {
         let mut needs_evaluation = false;
+        // The sheet in which rows or columns were hidden, if any
+        let mut hidden_in_sheet = None;
         for diff in diff_list {
             match diff {
                 Diff::SetCellValue {
@@ -781,6 +794,9 @@ impl<'a> UserModel<'a> {
                     old_value: _,
                 } => {
                     self.model.set_column_hidden(*sheet, *column, *new_value)?;
+                    if *new_value {
+                        hidden_in_sheet = Some(*sheet);
+                    }
                 }
                 Diff::SetRowHidden {
                     sheet,
@@ -791,6 +807,9 @@ impl<'a> UserModel<'a> {
                     // Functions like SUBTOTAL depend on the hidden rows
                     needs_evaluation = true;
                     self.model.set_row_hidden(*sheet, *row, *new_value)?;
+                    if *new_value {
+                        hidden_in_sheet = Some(*sheet);
+                    }
                 }
                 Diff::SetRowHeight {
                     sheet,
@@ -1249,6 +1268,9 @@ impl<'a> UserModel<'a> {
             }
         }
 
+        if let Some(sheet) = hidden_in_sheet {
+            self.move_selection_to_visible_cell(sheet)?;
+        }
         if needs_evaluation {
             self.evaluate_if_not_paused();
         }
