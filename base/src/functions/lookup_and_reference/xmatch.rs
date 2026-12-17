@@ -13,7 +13,7 @@ use crate::functions::{
         binary_search_descending_or_greater, binary_search_descending_or_smaller,
         binary_search_or_greater, binary_search_or_smaller,
     },
-    util::{compare_values, from_wildcard_to_regex, result_matches_regex},
+    util::{compare_values_blanks_last, from_wildcard_to_regex, result_matches_regex},
 };
 
 #[derive(PartialEq)]
@@ -55,7 +55,7 @@ fn linear_search(
         MatchMode::Exact => {
             for i in 0..len {
                 let idx = item(i);
-                if compare_values(&array[idx], lookup_value) == 0 {
+                if compare_values_blanks_last(&array[idx], lookup_value) == 0 {
                     return Some(idx);
                 }
             }
@@ -68,7 +68,7 @@ fn linear_search(
             for i in 0..len {
                 let idx = item(i);
                 let v = &array[idx];
-                let c = compare_values(v, lookup_value);
+                let c = compare_values_blanks_last(v, lookup_value);
                 if c == 0 {
                     return Some(idx);
                 } else if c == m {
@@ -78,7 +78,7 @@ fn linear_search(
                             best_idx = Some(idx);
                         }
                         Some(p) => {
-                            if compare_values(p, v) == m {
+                            if compare_values_blanks_last(p, v) == m {
                                 best_val = Some(v.clone());
                                 best_idx = Some(idx);
                             }
@@ -97,7 +97,7 @@ fn linear_search(
                         Box::new(|_| false)
                     }
                 } else {
-                    Box::new(move |x| compare_values(x, lookup_value) == 0)
+                    Box::new(move |x| compare_values_blanks_last(x, lookup_value) == 0)
                 };
             for i in 0..len {
                 let idx = item(i);
@@ -305,7 +305,7 @@ impl<'a> Model<'a> {
                     Some(l) => {
                         if match_mode == MatchMode::Exact {
                             let v = &array[l as usize];
-                            if compare_values(v, &lookup_value) != 0 {
+                            if compare_values_blanks_last(v, &lookup_value) != 0 {
                                 return CalcResult::new_error(
                                     Error::NA,
                                     cell,
