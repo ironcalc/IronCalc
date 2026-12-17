@@ -62,6 +62,22 @@ pub(crate) fn values_are_equal(left: &CalcResult, right: &CalcResult) -> bool {
 // The old school comparison valid in formulas like D3 < D4 or HLOOKUP,... cast empty cells into empty strings or 0
 // For the new formulas like XLOOKUP or SORT an empty cell is always larger than anything else.
 
+/// The comparison of the new lookup functions (XLOOKUP, XMATCH). An empty
+/// cell or an omitted argument is a blank: it equals only another blank, and
+/// it is larger than anything else. So `XLOOKUP(A1,…)` with A1 empty finds
+/// only empty cells, not 0, FALSE or empty text, and `""` does not find an
+/// empty cell. Everything else compares as in [`compare_values`].
+pub(crate) fn compare_values_blanks_last(left: &CalcResult, right: &CalcResult) -> i32 {
+    let is_blank =
+        |value: &CalcResult| matches!(value, CalcResult::EmptyCell | CalcResult::EmptyArg);
+    match (is_blank(left), is_blank(right)) {
+        (true, true) => 0,
+        (true, false) => 1,
+        (false, true) => -1,
+        (false, false) => compare_values(left, right),
+    }
+}
+
 // ..., -2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE;
 pub(crate) fn compare_values(left: &CalcResult, right: &CalcResult) -> i32 {
     match (left, right) {

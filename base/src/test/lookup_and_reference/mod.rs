@@ -11,4 +11,5 @@ mod test_fn_trimrange;
 mod test_fn_vlookup;
 mod test_fn_wrapcols_wraprows;
 mod test_fn_xlookup_single_cell;
+mod test_fn_xlookup_xmatch_blank;
 mod test_fn_xmatch;
