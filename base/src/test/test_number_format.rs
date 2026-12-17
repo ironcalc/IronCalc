@@ -123,3 +123,95 @@ fn test_cell_format_and_text_round_half_away() {
     assert_eq!(formatted(5), "1.01");
     assert_eq!(formatted(6), "1.3");
 }
+
+fn set_num_fmt(model: &mut UserModel, row: i32, column: i32, num_fmt: &str) {
+    let area = Area {
+        sheet: 0,
+        row,
+        column,
+        width: 1,
+        height: 1,
+    };
+    model.update_range_style(&area, "num_fmt", num_fmt).unwrap();
+}
+
+#[test]
+fn formatted_cell_has_the_color_of_the_section() {
+    let mut model = UserModel::from_model(new_empty_model());
+    let num_fmt = r"#,##0.00;[Red]\-#,##0.00";
+    model.set_user_input(0, 1, 1, "-42.1").unwrap();
+    model.set_user_input(0, 2, 1, "42.1").unwrap();
+    set_num_fmt(&mut model, 1, 1, num_fmt);
+    set_num_fmt(&mut model, 2, 1, num_fmt);
+
+    let negative = model.get_formatted_cell(0, 1, 1).unwrap();
+    assert_eq!(negative.text, "-42.10");
+    assert_eq!(negative.color, Some("#FF0000".to_string()));
+
+    // The first section sets no color
+    let positive = model.get_formatted_cell(0, 2, 1).unwrap();
+    assert_eq!(positive.text, "42.10");
+    assert_eq!(positive.color, None);
+
+    // The text is the same as the one of get_formatted_cell_value
+    assert_eq!(
+        model.get_formatted_cell_value(0, 1, 1).unwrap(),
+        negative.text
+    );
+}
+
+#[test]
+fn formatted_cell_color_follows_the_value() {
+    let mut model = UserModel::from_model(new_empty_model());
+    model.set_user_input(0, 1, 1, "=B1").unwrap();
+    model.set_user_input(0, 1, 2, "-1").unwrap();
+    set_num_fmt(&mut model, 1, 1, "[Blue]0;[Color10]0");
+    assert_eq!(
+        model.get_formatted_cell(0, 1, 1).unwrap().color,
+        Some("#008000".to_string())
+    );
+    model.set_user_input(0, 1, 2, "1").unwrap();
+    assert_eq!(
+        model.get_formatted_cell(0, 1, 1).unwrap().color,
+        Some("#0000FF".to_string())
+    );
+}
+
+#[test]
+fn formatted_cell_without_a_number_has_no_color() {
+    let mut model = UserModel::from_model(new_empty_model());
+    model.set_user_input(0, 1, 1, "TRUE").unwrap();
+    model.set_user_input(0, 2, 1, "=1/0").unwrap();
+    for row in 1..=3 {
+        set_num_fmt(&mut model, row, 1, "[Red]0");
+    }
+    for (row, text) in [(1, "TRUE"), (2, "#DIV/0!"), (3, "")] {
+        let formatted = model.get_formatted_cell(0, row, 1).unwrap();
+        assert_eq!(formatted.text, text, "row {row}");
+        assert_eq!(formatted.color, None, "row {row}");
+    }
+}
+
+#[test]
+fn formatted_cell_with_a_named_color() {
+    let mut model = UserModel::from_model(new_empty_model());
+    let cases = [
+        ("[Black]0", "#000000"),
+        ("[White]0", "#FFFFFF"),
+        ("[Red]0", "#FF0000"),
+        ("[Green]0", "#00FF00"),
+        ("[Blue]0", "#0000FF"),
+        ("[Yellow]0", "#FFFF00"),
+        ("[Magenta]0", "#FF00FF"),
+        ("[Cyan]0", "#00FFFF"),
+        ("[color 3]0", "#FF0000"),
+    ];
+    for (index, (num_fmt, color)) in cases.iter().enumerate() {
+        let row = index as i32 + 1;
+        model.set_user_input(0, row, 1, "7").unwrap();
+        set_num_fmt(&mut model, row, 1, num_fmt);
+        let formatted = model.get_formatted_cell(0, row, 1).unwrap();
+        assert_eq!(formatted.text, "7", "{num_fmt}");
+        assert_eq!(formatted.color.as_deref(), Some(*color), "{num_fmt}");
+    }
+}

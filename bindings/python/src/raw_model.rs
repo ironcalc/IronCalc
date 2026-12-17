@@ -1,4 +1,5 @@
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use xlsx::base::types::{Link, SheetState, Style, Theme};
 use xlsx::base::{DefinedNameEntry, Model, NamedFunctionEntry};
@@ -220,6 +221,27 @@ impl PyModel {
         self.model
             .get_formatted_cell_value(sheet, row, column)
             .map_err(to_py_err)
+    }
+
+    /// Returns the formatted value of a cell with the color its number format
+    /// gives it: a dictionary with `text` and `color` (`#RRGGBB`, or None if
+    /// the number format sets no color). The color of the number format takes
+    /// precedence over the font color of the cell.
+    pub fn get_formatted_cell<'py>(
+        &self,
+        py: Python<'py>,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let formatted = self
+            .model
+            .get_formatted_cell(sheet, row, column)
+            .map_err(to_py_err)?;
+        let dict = PyDict::new(py);
+        dict.set_item("text", formatted.text)?;
+        dict.set_item("color", formatted.color)?;
+        Ok(dict)
     }
 
     /// Returns True if the cell is empty

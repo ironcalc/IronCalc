@@ -14,7 +14,9 @@ use crate::{
         types::Area,
         utils::{is_valid_column_number, is_valid_row},
     },
-    model::{DefinedNameEntry, FmtSettings, Model, NamedFunctionCheck, NamedFunctionEntry},
+    model::{
+        DefinedNameEntry, FmtSettings, FormattedCell, Model, NamedFunctionCheck, NamedFunctionEntry,
+    },
     types::{
         Alignment, ArrayKind, BorderItem, Cell, CellType, Col, Color, DateSystem, FontScheme,
         HorizontalAlignment, MergedCell, SheetProperties, SheetState, Style, Theme,
@@ -598,6 +600,21 @@ impl<'a> UserModel<'a> {
         column: i32,
     ) -> Result<String, String> {
         self.model.get_formatted_cell_value(sheet, row, column)
+    }
+
+    /// Returns the formatted value of a cell with the color its number
+    /// format gives it, if any
+    ///
+    /// See also:
+    /// * [Model::get_formatted_cell]
+    #[inline]
+    pub fn get_formatted_cell(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<FormattedCell, String> {
+        self.model.get_formatted_cell(sheet, row, column)
     }
 
     /// Returns the type of the cell

@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::{
     cf_types::ExtendedStyle,
     expressions::utils::{is_valid_column_number, is_valid_row},
+    model::FormattedCell,
 };
 
 use super::common::UserModel;
@@ -22,6 +23,13 @@ pub struct CellText {
     pub column: i32,
     /// The value as [UserModel::get_formatted_cell_value] returns it
     pub text: String,
+    /// The color the text takes instead of the font color of its style, as
+    /// `#RRGGBB`: the color of the number format section (see
+    /// [UserModel::get_formatted_cell]), unless a conditional format sets the
+    /// font color of the cell. Then it is `None` and the font color of the
+    /// style, which is the one of the conditional format, applies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// The [crate::types::CellType] of the cell, as its numeric value
     pub cell_type: i32,
 }
@@ -243,14 +251,19 @@ impl UserModel<'_> {
                 .sheet_data
                 .cells_in_row_between(r, column, last_column)
             {
-                let text = model.get_formatted_cell_value(sheet, r, c)?;
+                let FormattedCell { text, color } = model.get_formatted_cell(sheet, r, c)?;
                 if text.is_empty() {
                     continue;
                 }
+                // The font color of a conditional format wins over the color
+                // of the number format
+                let color =
+                    color.filter(|_| !model.conditional_format_sets_font_color(sheet, r, c));
                 texts.push(CellText {
                     row: r,
                     column: c,
                     text,
+                    color,
                     cell_type: cell.get_type() as i32,
                 });
             }

@@ -510,7 +510,7 @@ impl Model {
     /// non-empty ones, in one call: what a renderer needs to paint the
     /// visible cells, instead of `getCellStyle` and `getFormattedCellValue`
     /// per cell. The styles are those of `getCellStyle`, listed once each and
-    /// indexed per cell. The texts are those of `getFormattedCellValue`, with
+    /// indexed per cell. The texts are those of `getFormattedCell`, with
     /// the type of `getCellType`. The fills are the cells as runs of one
     /// fill colour along each row, resolved as `resolveColor` resolves them.
     #[wasm_bindgen(js_name = "getCellsBlock", unchecked_return_type = "CellsBlock")]
@@ -631,6 +631,24 @@ impl Model {
         self.model
             .get_formatted_cell_value(sheet, row, column)
             .map_err(to_js_error)
+    }
+
+    /// The formatted value of a cell with the color its number format gives
+    /// it: `{ text, color }`, where `color` is `#RRGGBB`, or missing when the
+    /// number format sets no color.
+    /// The color of the number format takes precedence over the font color.
+    #[wasm_bindgen(js_name = "getFormattedCell", unchecked_return_type = "FormattedCell")]
+    pub fn get_formatted_cell(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<JsValue, JsError> {
+        let formatted = self
+            .model
+            .get_formatted_cell(sheet, row, column)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&formatted).map_err(|e| to_js_error(e.to_string()))
     }
 
     #[wasm_bindgen(js_name = "getFrozenRowsCount")]

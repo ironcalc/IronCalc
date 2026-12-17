@@ -703,6 +703,14 @@ impl<'a> Model<'a> {
 
 impl Dxf {
     /// Applies this differential format on top of `base`, returning the merged style.
+    /// Whether [Dxf::apply_to] changes the font color. A color equal to the
+    /// default one (#000000) does not.
+    pub fn sets_font_color(&self) -> bool {
+        self.font
+            .as_ref()
+            .is_some_and(|font| font.color != Font::default().color)
+    }
+
     /// Only fields present in the Dxf (i.e. `Some`) override the base.
     pub fn apply_to(&self, base: &Style) -> Style {
         let mut style = base.clone();
@@ -712,8 +720,7 @@ impl Dxf {
         }
 
         if let Some(ref dxf_font) = self.font {
-            // Override color only when it differs from the default (#000000)
-            if dxf_font.color != Font::default().color {
+            if self.sets_font_color() {
                 style.font.color = dxf_font.color.clone();
             }
             if let Some(b) = dxf_font.b {

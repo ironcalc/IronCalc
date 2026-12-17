@@ -31,12 +31,23 @@ export interface AxisSizes {
   runs: SizeRun[];
 }
 
+// The formatted value of a cell, see `Model.getFormattedCell`. `color` is
+// the color of the number format section (`[Red]`, `[Color10]`, ...) as
+// `#RRGGBB`, missing if the section sets none. It takes precedence over the
+// font color of the cell.
+export interface FormattedCell {
+  text: string;
+  color?: string;
+}
+
 // The formatted value of a non-empty cell in a CellsBlock. `cell_type` is
-// the value `Model.getCellType` returns for the cell.
+// the value `Model.getCellType` returns for the cell. `color` is as in
+// FormattedCell.
 export interface CellText {
   row: number;
   column: number;
   text: string;
+  color?: string;
   cell_type: number;
 }
 

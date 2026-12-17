@@ -10,6 +10,7 @@ use crate::expressions::parser::static_analysis::run_static_analysis_on_node;
 use crate::{
     calc_result::{CalcResult, Range},
     cell::CellValue,
+    colors::get_number_format_color,
     constants::{self, LAST_COLUMN, LAST_ROW},
     expressions::{
         parser::{
@@ -94,6 +95,18 @@ pub(crate) enum CellStructure {
         anchor: (i32, i32),
         range: (i32, i32),
     },
+}
+
+/// The value of a cell as it is displayed: its text and, if the section of
+/// the number format used sets one (`[Red]`, `[Color10]`, ...), its color.
+#[derive(serde::Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct FormattedCell {
+    /// The formatted value, as [Model::get_formatted_cell_value] returns it
+    pub text: String,
+    /// The color of the number format section, as `#RRGGBB`, if it sets one.
+    /// It takes precedence over the font color of the cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// Formatting settings for a locale
@@ -3309,17 +3322,75 @@ impl<'a> Model<'a> {
         row: i32,
         column: i32,
     ) -> Result<String, String> {
-        match self.workbook.worksheet(sheet_index)?.cell(row, column) {
-            Some(cell) => {
+        Ok(self.get_formatted_cell(sheet_index, row, column)?.text)
+    }
+
+    /// Returns the formatted value of the cell (`sheet`, `row`, `column`)
+    /// together with the color its number format gives it, if any.
+    ///
+    /// The color comes from the section of the number format used for the
+    /// value: with `#,##0.00;[Red]\-#,##0.00` a negative number is red and a
+    /// positive one has no color.
+    ///
+    /// See also:
+    /// * [Model::get_formatted_cell_value()]
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use ironcalc_base::Model;
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let mut model = Model::new_empty("model", "en", "UTC", "en")?;
+    /// model.set_user_input(0, 1, 1, "-42.1".to_string())?;
+    /// let mut style = model.get_style_for_cell(0, 1, 1)?;
+    /// style.num_fmt = r"#,##0.00;[Red]\-#,##0.00".to_string();
+    /// model.set_cell_style(0, 1, 1, &style)?;
+    /// let formatted = model.get_formatted_cell(0, 1, 1)?;
+    /// assert_eq!(formatted.text, "-42.10");
+    /// assert_eq!(formatted.color, Some("#FF0000".to_string()));
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn get_formatted_cell(
+        &self,
+        sheet_index: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<FormattedCell, String> {
+        let Some(cell) = self.workbook.worksheet(sheet_index)?.cell(row, column) else {
+            return Ok(FormattedCell {
+                text: "".to_string(),
+                color: None,
+            });
+        };
+        let formatted = match cell.value(&self.workbook.shared_strings, self.language) {
+            CellValue::Number(value) => {
                 let format = self.get_style_for_cell(sheet_index, row, column)?.num_fmt;
-                let formatted_value =
-                    cell.formatted_value(&self.workbook.shared_strings, self.language, |value| {
-                        format_number(value, &format, self.locale, self.date_system()).text
-                    });
-                Ok(formatted_value)
+                let formatted = format_number(value, &format, self.locale, self.date_system());
+                FormattedCell {
+                    text: formatted.text,
+                    color: formatted.color.and_then(get_number_format_color),
+                }
             }
-            None => Ok("".to_string()),
-        }
+            CellValue::None => FormattedCell {
+                text: "".to_string(),
+                color: None,
+            },
+            CellValue::String(text) => FormattedCell { text, color: None },
+            CellValue::Boolean(value) => {
+                let booleans = &self.language.booleans;
+                let text = if value {
+                    &booleans.r#true
+                } else {
+                    &booleans.r#false
+                };
+                FormattedCell {
+                    text: text.to_string(),
+                    color: None,
+                }
+            }
+        };
+        Ok(formatted)
     }
 
     /// Return the typeof a cell

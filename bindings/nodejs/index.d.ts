@@ -470,6 +470,17 @@ export type Link =
  * only the formula can change it. */
 export type CellLink = { row: number; column: number; dynamic: boolean } & Link;
 
+/**
+ * The formatted value of a cell, see `getFormattedCell`. `color` is the color
+ * of the number format section (`[Red]`, `[Color10]`, ...) as `#RRGGBB`,
+ * missing if the section sets none. It takes precedence over the font color
+ * of the cell.
+ */
+export interface FormattedCell {
+  text: string;
+  color?: string;
+}
+
 export interface FmtSettings {
   currency: string;
   currency_format: string;
@@ -592,6 +603,13 @@ export declare class Model {
   getCellType(sheet: number, row: number, column: number): CellType
   /** Returns the formatted value of a cell (i.e. "$ 5.75") */
   getFormattedCellValue(sheet: number, row: number, column: number): string
+  /**
+   * Returns the formatted value of a cell with the color its number format
+   * gives it, if any: `{ text, color }`, where `color` is `#RRGGBB` or
+   * missing. The color of the number format takes precedence over the font
+   * color of the cell.
+   */
+  getFormattedCell(sheet: number, row: number, column: number): FormattedCell
   /** Returns true if the cell is empty */
   isEmptyCell(sheet: number, row: number, column: number): boolean
   /** Returns all non-empty cells as a list of [sheet, row, column] tuples */
@@ -817,6 +835,13 @@ export declare class UserModel {
   getCellContent(sheet: number, row: number, column: number): string
   /** Returns the formatted value of a cell (i.e. "$ 5.75") */
   getFormattedCellValue(sheet: number, row: number, column: number): string
+  /**
+   * Returns the formatted value of a cell with the color its number format
+   * gives it, if any: `{ text, color }`, where `color` is `#RRGGBB` or
+   * missing. The color of the number format takes precedence over the font
+   * color of the cell.
+   */
+  getFormattedCell(sheet: number, row: number, column: number): FormattedCell
   /** Returns the type of the content of a cell */
   getCellType(sheet: number, row: number, column: number): CellType
   /** Returns information about the array (spill) structure of a cell */
