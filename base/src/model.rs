@@ -395,16 +395,20 @@ impl<'a> Model<'a> {
                     column_right += cell.column;
                 }
                 // FIXME: HACK. The parser is currently parsing Sheet3!A1:A10 as Sheet3!A1:(present sheet)!A10
+                // The corners are put in order, as in value context. A formula
+                // parsed at one cell and evaluated at another (a shared formula,
+                // the body of a LAMBDA defined name) can give a range like
+                // A6:$A$3.
                 CalcResult::Range {
                     left: CellReferenceIndex {
                         sheet: *sheet_index,
-                        row: row_left,
-                        column: column_left,
+                        row: row_left.min(row_right),
+                        column: column_left.min(column_right),
                     },
                     right: CellReferenceIndex {
                         sheet: *sheet_index,
-                        row: row_right,
-                        column: column_right,
+                        row: row_left.max(row_right),
+                        column: column_left.max(column_right),
                     },
                 }
             }

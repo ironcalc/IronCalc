@@ -289,11 +289,6 @@ impl<'a> Model<'a> {
     /// The node is evaluated in reference context, so a reference stays a range
     /// even when it points at a single cell: `COUNTIF(A1,"x")` counts over the
     /// 1x1 range A1, as in Excel.
-    ///
-    /// The corners of the range are put in order. A formula parsed at one cell
-    /// and evaluated at another (a shared formula, the body of a LAMBDA defined
-    /// name) can give a range like A6:$A$3, and reference context does not
-    /// reorder it.
     fn node_to_range(
         &mut self,
         node: &Node,
@@ -311,18 +306,7 @@ impl<'a> Model<'a> {
                     "Ranges are in different sheets".to_string(),
                 ));
             }
-            Ok(Range {
-                left: CellReferenceIndex {
-                    sheet: left.sheet,
-                    row: left.row.min(right.row),
-                    column: left.column.min(right.column),
-                },
-                right: CellReferenceIndex {
-                    sheet: left.sheet,
-                    row: left.row.max(right.row),
-                    column: left.column.max(right.column),
-                },
-            })
+            Ok(Range { left, right })
         } else {
             Err(CalcResult::new_error(
                 Error::VALUE,
