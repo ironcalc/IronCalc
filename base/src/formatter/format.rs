@@ -10,6 +10,8 @@ use super::{
 const SECONDS_PER_DAY: i64 = 86_400;
 
 pub struct Formatted {
+    /// The color of the section used, from 1 (`[Color1]`) to 56, if it sets
+    /// one. See [crate::colors::get_number_format_color].
     pub color: Option<i32>,
     pub text: String,
     pub error: Option<String>,

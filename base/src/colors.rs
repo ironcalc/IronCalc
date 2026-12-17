@@ -144,6 +144,19 @@ pub fn get_indexed_color(index: i32) -> String {
     color_list[index as usize].to_string()
 }
 
+/// The color of a number format color section, as `#RRGGBB`.
+///
+/// `index` is the number [crate::formatter::format::Formatted::color] gives,
+/// from 1 (`[Color1]`, black) to 56. `[ColorN]` is entry `N + 7` of the
+/// indexed palette.
+pub fn get_number_format_color(index: i32) -> Option<String> {
+    if (1..=56).contains(&index) {
+        Some(get_indexed_color(index + 7))
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
