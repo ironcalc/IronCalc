@@ -217,9 +217,8 @@ export class AutoFilterLayer {
     const ctx = this.worksheet.ctx;
     this.worksheet.clipToCells();
     ctx.strokeStyle = this.worksheet.theme.primaryMain;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(...outline);
     ctx.lineWidth = 1;
+    ctx.strokeRect(...outline);
     ctx.restore();
   }
 }
