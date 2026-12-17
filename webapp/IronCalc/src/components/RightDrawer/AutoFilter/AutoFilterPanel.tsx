@@ -5,7 +5,7 @@ import {
   ArrowUpAZ,
   Check,
   EyeOff,
-  Funnel,
+  PackageOpen,
   PencilLine,
   Plus,
   RefreshCcw,
@@ -187,7 +187,7 @@ const AutoFilterPanel = ({
   const header = (
     <div className="ic-auto-filter-header">
       <div className="ic-auto-filter-header-title">
-        {t("auto_filter.edit_filter")}
+        {t("auto_filter.title")}
       </div>
       <Tooltip title={t("right_drawer.close")}>
         <IconButton
@@ -213,9 +213,11 @@ const AutoFilterPanel = ({
         <div className="ic-auto-filter-content">
           <div className="ic-auto-filter-empty">
             <div className="ic-auto-filter-empty-icon">
-              <Funnel />
+              <PackageOpen />
             </div>
-            {t("auto_filter.empty_message")}
+            {t("auto_filter.empty_message1")}
+            <br />
+            {t("auto_filter.empty_message2")}
           </div>
         </div>
         {error ? (
@@ -364,7 +366,6 @@ const AutoFilterPanel = ({
     setError("");
     setDraft(null);
     onUpdate();
-    // Without a filter there is nothing left to show
     onClose();
   };
 
@@ -844,7 +845,11 @@ const AutoFilterPanel = ({
           </div>
           {autoFilter.columns.length === 0 && !editing ? (
             <div className="ic-auto-filter-no-filters">
-              {t("auto_filter.no_filters")}
+              <div>
+                {t("auto_filter.no_filters")}
+                <br />
+                {t("auto_filter.no_filters_hint")}
+              </div>
             </div>
           ) : null}
           {autoFilter.columns.length > 0 || editing ? (
