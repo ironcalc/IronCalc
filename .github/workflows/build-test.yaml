@@ -5,6 +5,9 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  # macOS runners are currently unavailable, so the macOS tests only run when
+  # this workflow is triggered manually (Actions tab -> Run workflow).
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -29,10 +32,17 @@ jobs:
       - name: Lint
         run: make lint
   test-rust:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+      - name: Rust Tests
+        run: make test-rust
+  test-rust-macos:
+    # Disabled on push/PR: no macOS runners available. Run manually instead.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
       - name: Rust Cache
