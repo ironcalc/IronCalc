@@ -96,3 +96,22 @@ fn test_match_exact_omitted_lookup_value() {
     assert_eq!(model._get_text("A2"), "2");
     assert_eq!(model._get_text("A3"), "#N/A");
 }
+
+#[test]
+fn test_match_approximate_blank_lookup_value() {
+    // A blank or omitted lookup value is the number 0 in every match mode
+    let mut model = new_empty_model();
+    model._set("C1", "=MATCH(A1,{-1,0,1},1)");
+    model._set("C2", "=MATCH(,{-1,0,1},1)");
+    model._set("C3", "=MATCH(A1,{-1,0,1})");
+    model._set("C4", "=MATCH(A1,{1,0,-1},-1)");
+    model._set("C5", "=MATCH(,{1,0,-1},-1)");
+    model._set("C6", "=MATCH(A1,{1,2,3},1)");
+    model.evaluate();
+    assert_eq!(model._get_text("C1"), "2");
+    assert_eq!(model._get_text("C2"), "2");
+    assert_eq!(model._get_text("C3"), "2");
+    assert_eq!(model._get_text("C4"), "2");
+    assert_eq!(model._get_text("C5"), "2");
+    assert_eq!(model._get_text("C6"), "#N/A");
+}
