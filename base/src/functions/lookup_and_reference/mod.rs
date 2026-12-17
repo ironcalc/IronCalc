@@ -98,6 +98,19 @@ impl LookupTable {
     }
 }
 
+/// MATCH and LOOKUP read an empty lookup value (an empty cell or an omitted
+/// argument) as the number 0, in every match mode: `MATCH(,{-1,0,1})` is 2.
+/// It does not match an empty cell, FALSE or empty text.
+///
+/// XLOOKUP and XMATCH do not follow this rule: for them an empty lookup value
+/// is a blank that only matches empty cells.
+fn blank_lookup_value_as_zero(value: CalcResult) -> CalcResult {
+    match value {
+        CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
+        value => value,
+    }
+}
+
 /// Finds the 0-based index of `lookup_value` within `search_vector`.
 /// When `is_sorted` is true a binary search is used (assuming ascending order)
 /// returning the largest value smaller than or equal to the target; otherwise a
@@ -420,7 +433,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = self.evaluate_node_in_context(&args[0], cell);
+        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
         if target.is_error() {
             return target;
         }
@@ -431,21 +444,6 @@ impl<'a> Model<'a> {
             }
         } else {
             1
-        };
-        let target = match target {
-            // An exact MATCH uses numeric zero for a blank or omitted lookup
-            // value, without treating blank or boolean entries as numeric zeros.
-            CalcResult::EmptyCell | CalcResult::EmptyArg if match_type == 0 => {
-                CalcResult::Number(0.0)
-            }
-            CalcResult::EmptyCell => {
-                return CalcResult::Error {
-                    error: Error::NA,
-                    origin: cell,
-                    message: "Cannot match empty cell".to_string(),
-                };
-            }
-            _ => target,
         };
         let match_range = self.evaluate_node_with_reference(&args[1], cell);
 
@@ -673,7 +671,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = self.evaluate_node_in_context(&args[0], cell);
+        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
         if target.is_error() {
             return target;
         }

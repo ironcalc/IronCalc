@@ -127,3 +127,18 @@ fn test_lookup_array_form_range_wide() {
     model.evaluate();
     assert_eq!(model._get_text("E1"), "y");
 }
+
+#[test]
+fn test_lookup_blank_and_omitted_lookup_value() {
+    // A blank or omitted lookup value is the number 0
+    let mut model = new_empty_model();
+    model._set("C1", "=LOOKUP(A1,{-1,0,1})");
+    model._set("C2", "=LOOKUP(,{-1,0,1})");
+    model._set("C3", r#"=LOOKUP(,{-1,0,1},{"a","b","c"})"#);
+    model._set("C4", "=LOOKUP(,{1,2,3})");
+    model.evaluate();
+    assert_eq!(model._get_text("C1"), "0");
+    assert_eq!(model._get_text("C2"), "0");
+    assert_eq!(model._get_text("C3"), "b");
+    assert_eq!(model._get_text("C4"), "#N/A");
+}
