@@ -5,6 +5,7 @@ import type {
   FilterOperator,
   FilterValue,
   MergedCell,
+  Model,
 } from "@ironcalc/wasm";
 import { columnNameFromNumber } from "@ironcalc/wasm";
 
@@ -183,6 +184,32 @@ export function dataRegionAround(
     }
   }
   return range;
+}
+
+/** The range for a new filter: the selected one or, if it is a single cell,
+ *  the data around it */
+export function guessFilterRange(model: Model): string {
+  const {
+    sheet,
+    row,
+    column,
+    range: [rowStart, columnStart, rowEnd, columnEnd],
+  } = model.getSelectedView();
+  if (rowStart !== rowEnd || columnStart !== columnEnd) {
+    return filterRangeToString({
+      rowStart: Math.min(rowStart, rowEnd),
+      columnStart: Math.min(columnStart, columnEnd),
+      rowEnd: Math.max(rowStart, rowEnd),
+      columnEnd: Math.max(columnStart, columnEnd),
+    });
+  }
+  return filterRangeToString(
+    dataRegionAround(
+      row,
+      column,
+      (r, c) => model.getFormattedCellValue(sheet, r, c) === "",
+    ),
+  );
 }
 
 // What the user picks in a condition. The model only has the six comparison

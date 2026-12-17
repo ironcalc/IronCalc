@@ -9,6 +9,7 @@
     "cancel": "Cancelar",
     "clear": "Borrar",
     "column": "Columna {{letter}}",
+    "column_empty": "Esta columna está vacía",
     "condition_begins_with": "Empieza por",
     "condition_contains": "Contiene",
     "condition_does_not_contain": "No contiene",
@@ -45,7 +46,6 @@
     "sort_none": "Ninguno",
     "summary_and": "y",
     "summary_or": "o",
-    "title": "Filtro",
     "use_selection": "Usar el rango seleccionado",
     "value": "Valor",
     "value_hidden": "Todas las filas con este valor están ocultas",
@@ -506,7 +506,6 @@
     "align_center": "Alinear al centro",
     "align_left": "Alinear a la izquierda",
     "align_right": "Alinear a la derecha",
-    "auto_filter": "Filtro",
     "bold": "Negrita",
     "borders": {
       "all": "Todos los bordes",

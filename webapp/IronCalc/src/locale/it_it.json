@@ -9,6 +9,7 @@
     "cancel": "Annulla",
     "clear": "Cancella",
     "column": "Colonna {{letter}}",
+    "column_empty": "Questa colonna è vuota",
     "condition_begins_with": "Inizia con",
     "condition_contains": "Contiene",
     "condition_does_not_contain": "Non contiene",
@@ -45,7 +46,6 @@
     "sort_none": "Nessuno",
     "summary_and": "e",
     "summary_or": "o",
-    "title": "Filtro",
     "use_selection": "Usa l'intervallo selezionato",
     "value": "Valore",
     "value_hidden": "Tutte le righe con questo valore sono nascoste",
@@ -506,7 +506,6 @@
     "align_center": "Allinea al centro",
     "align_left": "Allinea a sinistra",
     "align_right": "Allinea a destra",
-    "auto_filter": "Filtro",
     "bold": "Grassetto",
     "borders": {
       "all": "Tutti i bordi",
