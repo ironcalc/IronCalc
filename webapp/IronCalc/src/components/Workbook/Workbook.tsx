@@ -22,6 +22,7 @@ import {
   getNewClipboardId,
 } from "../clipboard";
 import FormulaBar from "../FormulaBar/FormulaBar";
+import { guessFilterRange } from "../RightDrawer/AutoFilter/autoFilterUtil";
 import type { SaveError } from "../RightDrawer/NamedStyles/EditNamedStyle";
 import RightDrawer, {
   DEFAULT_DRAWER_WIDTH,
@@ -115,6 +116,23 @@ const Workbook = (
   // The filter drawer changes the sheet: it is not shown if the workbook is (or
   // becomes) read-only
   const isDrawerOpen = drawerOpen && (canEdit || drawerType !== "autoFilter");
+
+  /** Opens the filter drawer, creating the filter of the sheet if it has none */
+  const openAutoFilter = () => {
+    const sheet = model.getSelectedSheet();
+    if (!model.getAutoFilter(sheet)) {
+      try {
+        model.setAutoFilter(sheet, {
+          range: guessFilterRange(model),
+          columns: [],
+        });
+        setRedrawId((id) => id + 1);
+      } catch {
+        // The drawer then offers to create it and shows why that fails
+      }
+    }
+    openDrawer("autoFilter");
+  };
 
   // While the filter drawer is open the sheet outlines the range of its filter
   const isAutoFilterOpen = isDrawerOpen && drawerType === "autoFilter";
@@ -1166,7 +1184,7 @@ const Workbook = (
           isConditionalFormattingOpen={
             isDrawerOpen && drawerType === "conditionalFormatting"
           }
-          onOpenAutoFilter={() => openDrawer("autoFilter")}
+          onOpenAutoFilter={openAutoFilter}
           isAutoFilterOpen={isAutoFilterOpen}
           onOpenNamedStyles={actions.openNamedStyles}
           isNamedStylesOpen={isDrawerOpen && drawerType === "namedStyles"}

@@ -9,6 +9,7 @@
     "cancel": "Abbrechen",
     "clear": "Leeren",
     "column": "Spalte {{letter}}",
+    "column_empty": "Diese Spalte ist leer",
     "condition_begins_with": "Beginnt mit",
     "condition_contains": "Enthält",
     "condition_does_not_contain": "Enthält nicht",
@@ -45,7 +46,6 @@
     "sort_none": "Keine",
     "summary_and": "und",
     "summary_or": "oder",
-    "title": "Filter",
     "use_selection": "Ausgewählten Bereich verwenden",
     "value": "Wert",
     "value_hidden": "Alle Zeilen mit diesem Wert sind ausgeblendet",
@@ -506,7 +506,6 @@
     "align_center": "Zentrieren",
     "align_left": "Links ausrichten",
     "align_right": "Rechts ausrichten",
-    "auto_filter": "Filter",
     "bold": "Fett",
     "borders": {
       "all": "Alle Rahmen",

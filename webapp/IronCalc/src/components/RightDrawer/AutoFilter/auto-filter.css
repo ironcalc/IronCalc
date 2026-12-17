@@ -19,12 +19,15 @@
 .ic-auto-filter-header-title {
   width: 100%;
   font-size: 12px;
+  font-weight: 500;
 }
 
 .ic-auto-filter-content {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   color: var(--palette-grey-700);
   line-height: 1.5;
 }
@@ -33,8 +36,27 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 12px;
-  border-bottom: 1px solid var(--palette-grey-200);
+  padding: 12px;
+  border-bottom: 1px solid var(--palette-grey-300);
+}
+
+.ic-auto-filter-section-filters {
+  flex: 1;
+}
+
+.ic-auto-filter-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ic-auto-filter-no-filters {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--palette-grey-600);
 }
 
 .ic-auto-filter-section:last-child {
@@ -42,7 +64,7 @@
 }
 
 .ic-auto-filter-section-title {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--palette-common-black);
 }
@@ -96,36 +118,66 @@
   color: var(--palette-grey-500);
 }
 
+.ic-auto-filter-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--palette-grey-300);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
 .ic-auto-filter-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 8px;
-  border: 1px solid var(--palette-grey-300);
-  border-radius: 6px;
+  border-bottom: 1px solid var(--palette-grey-300);
+  border-left: 3px solid transparent;
+  transition: all 0.2s ease-in-out;
 }
 
-/* The filter of the column whose header button was clicked */
-.ic-auto-filter-card {
-  transition:
-    border-color 0.3s,
-    box-shadow 0.3s;
+.ic-auto-filter-card:last-child {
+  border-bottom: none;
 }
 
-.ic-auto-filter-card--highlighted {
-  border-color: var(--palette-primary-main);
-  box-shadow: 0 0 0 2px var(--palette-primary-light);
+.ic-auto-filter-card.ic-auto-filter-card--highlighted {
+  padding-left: 16px;
+  border-left-color: var(--palette-primary-main);
 }
 
-.ic-auto-filter-card-header {
-  display: flex;
+.ic-auto-filter-item {
+  flex-direction: row;
   align-items: center;
+  gap: 12px;
+  padding: 12px 8px;
+}
+
+.ic-auto-filter-item:hover {
+  background-color: var(--palette-grey-50);
+  padding-left: 16px;
+}
+
+.ic-auto-filter-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
 }
 
-.ic-auto-filter-card-header .ic-select {
-  flex: 1;
-  min-width: 0;
+.ic-auto-filter-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ic-auto-filter-item:hover .ic-auto-filter-item-actions,
+.ic-auto-filter-item:focus-within .ic-auto-filter-item-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .ic-auto-filter-card-title {
@@ -159,23 +211,32 @@
 .ic-auto-filter-values {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  border: 1px solid var(--palette-grey-300);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ic-auto-filter-values-empty {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--palette-grey-600);
 }
 
 .ic-auto-filter-values-actions {
   display: flex;
   gap: 4px;
+  padding: 2px 4px;
+  border-top: 1px solid var(--palette-grey-300);
 }
 
 .ic-auto-filter-values-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-height: 180px;
   overflow-y: auto;
-  padding: 6px 8px;
-  border: 1px solid var(--palette-grey-200);
-  border-radius: 4px;
+  padding: 8px 16px 8px 8px;
 }
 
 .ic-auto-filter-blanks {
@@ -183,7 +244,6 @@
   color: var(--palette-grey-600);
 }
 
-/* A ticked value whose rows are all hidden by other filters or by hand */
 .ic-auto-filter-value-hidden {
   display: inline-flex;
   align-items: center;
@@ -200,13 +260,13 @@
 .ic-auto-filter-conditions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ic-auto-filter-condition {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .ic-auto-filter-condition .ic-select {

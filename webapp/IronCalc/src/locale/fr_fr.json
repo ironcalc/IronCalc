@@ -9,6 +9,7 @@
     "cancel": "Annuler",
     "clear": "Effacer",
     "column": "Colonne {{letter}}",
+    "column_empty": "Cette colonne est vide",
     "condition_begins_with": "Commence par",
     "condition_contains": "Contient",
     "condition_does_not_contain": "Ne contient pas",
@@ -45,7 +46,6 @@
     "sort_none": "Aucun",
     "summary_and": "et",
     "summary_or": "ou",
-    "title": "Filtre",
     "use_selection": "Utiliser la plage sélectionnée",
     "value": "Valeur",
     "value_hidden": "Toutes les lignes avec cette valeur sont masquées",
@@ -506,7 +506,6 @@
     "align_center": "Centrer",
     "align_left": "Aligner à gauche",
     "align_right": "Aligner à droite",
-    "auto_filter": "Filtre",
     "bold": "Gras",
     "borders": {
       "all": "Toutes les bordures",

@@ -24,7 +24,6 @@ import {
   DecimalsArrowRight,
   DollarSign,
   Euro,
-  Funnel,
   Grid2X2,
   Grid2x2Check,
   Grid2x2X,
@@ -32,6 +31,7 @@ import {
   Italic,
   Layers,
   Link2,
+  ListFilterPlus,
   Minus,
   PaintBucket,
   PaintRoller,
@@ -741,28 +741,25 @@ function Toolbar(properties: ToolbarProperties) {
 
         <div className="ic-toolbar-divider" />
 
-        {/* Filter */}
-        <div className="ic-toolbar-button-group">
-          <Tooltip title={t("toolbar.auto_filter")}>
-            <IconButton
-              icon={<Funnel />}
-              aria-label={t("toolbar.auto_filter")}
-              pressed={properties.isAutoFilterOpen}
-              onClick={properties.onOpenAutoFilter}
-              disabled={!canEdit}
-            />
-          </Tooltip>
-        </div>
-
-        <div className="ic-toolbar-divider" />
-
-        {/* Links, checkboxes, dropdowns, etc */}
+        {/* Links, checkboxes, dropdowns, filters */}
         <div className="ic-toolbar-button-group">
           <Tooltip title={t("toolbar.add_link")}>
             <IconButton
               icon={<Link2 />}
               aria-label={t("toolbar.add_link")}
               onClick={properties.onOpenLinkDialog}
+              disabled={!canEdit}
+            />
+          </Tooltip>
+        </div>
+
+        <div className="ic-toolbar-button-group">
+          <Tooltip title={t("auto_filter.create")}>
+            <IconButton
+              icon={<ListFilterPlus />}
+              aria-label={t("auto_filter.create")}
+              pressed={properties.isAutoFilterOpen}
+              onClick={properties.onOpenAutoFilter}
               disabled={!canEdit}
             />
           </Tooltip>
