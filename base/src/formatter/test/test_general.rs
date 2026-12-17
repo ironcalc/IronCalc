@@ -2,6 +2,7 @@
 #![allow(clippy::expect_used)]
 
 use crate::{
+    colors::get_number_format_color,
     formatter::test::format_number,
     locale::{get_locale, Locale},
 };
@@ -74,10 +75,57 @@ fn test_decimal_part() {
 fn test_color() {
     let locale = get_default_locale();
     assert_eq!(format_number(3.1, "[blue]0.00", locale).text, "3.10");
-    assert_eq!(format_number(3.1, "[blue]0.00", locale).color, Some(4));
+    assert_eq!(format_number(3.1, "[blue]0.00", locale).color, Some(5));
 
     assert_eq!(format_number(3.1, "[Color42]0.00", locale).text, "3.10");
     assert_eq!(format_number(3.1, "[Color42]0.00", locale).color, Some(42));
+}
+
+#[test]
+fn test_color_names_match_color_numbers() {
+    let locale = get_default_locale();
+    let color = |format: &str| format_number(3.1, format, locale).color;
+    let names = [
+        "Black", "White", "Red", "Green", "Blue", "Yellow", "Magenta", "Cyan",
+    ];
+    for (i, name) in names.iter().enumerate() {
+        let number = i as i32 + 1;
+        assert_eq!(color(&format!("[{name}]0")), Some(number), "{name}");
+        assert_eq!(color(&format!("[Color{number}]0")), Some(number), "{name}");
+        assert_eq!(
+            color(&format!("[{}]0", name.to_uppercase())),
+            Some(number),
+            "{name}"
+        );
+    }
+    // The prefix is case-insensitive and may be followed by a space
+    assert_eq!(color("[color3]0"), Some(3));
+    assert_eq!(color("[COLOR3]0"), Some(3));
+    assert_eq!(color("[Color 3]0"), Some(3));
+    // The last color
+    assert_eq!(color("[Color56]0"), Some(56));
+}
+
+#[test]
+fn test_color_to_rgb() {
+    let locale = get_default_locale();
+    let rgb = |format: &str| {
+        format_number(3.1, format, locale)
+            .color
+            .and_then(get_number_format_color)
+    };
+    assert_eq!(rgb("[Black]0"), Some("#000000".to_string()));
+    assert_eq!(rgb("[White]0"), Some("#FFFFFF".to_string()));
+    assert_eq!(rgb("[Red]0"), Some("#FF0000".to_string()));
+    assert_eq!(rgb("[Green]0"), Some("#00FF00".to_string()));
+    assert_eq!(rgb("[Blue]0"), Some("#0000FF".to_string()));
+    assert_eq!(rgb("[Yellow]0"), Some("#FFFF00".to_string()));
+    assert_eq!(rgb("[Magenta]0"), Some("#FF00FF".to_string()));
+    assert_eq!(rgb("[Cyan]0"), Some("#00FFFF".to_string()));
+    assert_eq!(rgb("[Color9]0"), Some("#800000".to_string()));
+    assert_eq!(rgb("[Color10]0"), Some("#008000".to_string()));
+    assert_eq!(rgb("[Color56]0"), Some("#333333".to_string()));
+    assert_eq!(rgb("0"), None);
 }
 
 #[test]
@@ -86,6 +134,8 @@ fn test_failed_to_parse_color() {
     let error = Some("Problem parsing format string".to_string());
     assert_eq!(format_number(3.1, "[foo]0.00", locale).error, error);
     assert_eq!(format_number(3.1, "[Color999]0.00", locale).error, error);
+    assert_eq!(format_number(3.1, "[Color0]0.00", locale).error, error);
+    assert_eq!(format_number(3.1, "[Color57]0.00", locale).error, error);
     assert_eq!(format_number(3.1, "[Color42.5]0.00", locale).error, error);
 }
 

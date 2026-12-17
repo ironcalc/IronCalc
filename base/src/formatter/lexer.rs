@@ -290,22 +290,26 @@ impl Lexer {
         Some(token)
     }
 
+    /// Reads a color section such as `[Red]` or `[Color 23]` and returns its
+    /// number, from 1 to 56. A named color has the number of its `[ColorN]`
+    /// form: `[Black]` is `[Color1]`, `[Red]` is `[Color3]`, `[Cyan]` is `[Color8]`.
+    /// Names and the `Color` prefix are case-insensitive.
     fn consume_color(&mut self) -> Option<i32> {
         let colors = [
-            "black", "white", "red", "green", "blue", "yellow", "magenta",
+            "black", "white", "red", "green", "blue", "yellow", "magenta", "cyan",
         ];
         let mut chars = "".to_string();
         while let Some(ch) = self.read_next_char() {
             if ch == ']' {
                 let lc = chars.to_lowercase();
                 if let Some(index) = colors.iter().position(|&x| x == lc) {
-                    return Some(index as i32);
+                    return Some(index as i32 + 1);
                 }
-                if !chars.starts_with("Color") {
+                if !lc.starts_with("color") {
                     return None;
                 }
-                if let Ok(index) = chars[5..].trim().parse::<i32>() {
-                    if index < 57 && index > 0 {
+                if let Ok(index) = lc[5..].trim().parse::<i32>() {
+                    if (1..=56).contains(&index) {
                         return Some(index);
                     } else {
                         return None;
