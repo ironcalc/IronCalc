@@ -320,3 +320,13 @@ test('date system', (t) => {
   raw.setDateSystem("Excel1900");
   t.is(raw.getDateSystem(), "Excel1900");
 });
+
+test('number format colors', (t) => {
+  const model = new UserModel("Workbook1");
+  model.setUserInput(0, 1, 1, "-42.1");
+  model.setUserInput(0, 2, 1, "42.1");
+  model.updateRangeStyle(0, 1, 1, 2, 1, "num_fmt", "#,##0.00;[Red]\\-#,##0.00");
+  t.deepEqual(model.getFormattedCell(0, 1, 1), { text: "-42.10", color: "#FF0000" });
+  // The first section sets no color
+  t.deepEqual(model.getFormattedCell(0, 2, 1), { text: "42.10" });
+});

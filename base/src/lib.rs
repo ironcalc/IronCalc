@@ -80,6 +80,7 @@ pub use merged_cells::MergeStructure;
 pub use model::get_milliseconds_since_epoch;
 pub use model::DefinedNameEntry;
 pub use model::FmtSettings;
+pub use model::FormattedCell;
 pub use model::Model;
 pub use model::NamedFunctionCheck;
 pub use model::NamedFunctionEntry;

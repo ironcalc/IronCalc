@@ -309,6 +309,25 @@ impl Model {
       .map_err(to_js_error)
   }
 
+  /// Returns the formatted value of a cell with the color its number format
+  /// gives it, if any: `{ text, color }`, where `color` is `#RRGGBB` or
+  /// missing. The color of the number format takes precedence over the font
+  /// color of the cell.
+  #[napi(ts_return_type = "FormattedCell")]
+  pub fn get_formatted_cell<'e>(
+    &self,
+    env: &'e Env,
+    sheet: u32,
+    row: i32,
+    column: i32,
+  ) -> Result<Unknown<'e>> {
+    let formatted = self
+      .model
+      .get_formatted_cell(sheet, row, column)
+      .map_err(to_js_error)?;
+    env.to_js_value(&formatted).map_err(to_js_error)
+  }
+
   /// Returns true if the cell is empty
   #[napi]
   pub fn is_empty_cell(&self, sheet: u32, row: i32, column: i32) -> Result<bool> {

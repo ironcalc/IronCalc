@@ -165,6 +165,42 @@ test("bold text, colors and borders", async () => {
   await expectScreenshot(await renderToCanvas(model), "bold-colors-borders");
 });
 
+test("number format colors", async () => {
+  const model = await newModel();
+  labelTopLeftCell(model);
+  const negativeInRed = "#,##0.00;[Red]\\-#,##0.00";
+  // B2 is negative: red. B3 is positive: the first section sets no color
+  model.setUserInput(0, 2, 2, "-42.1");
+  model.setUserInput(0, 3, 2, "42.1");
+  model.updateRangeStyle(cell(2, 2, 1, 2), "num_fmt", negativeInRed);
+  // B4 has a blue font, but the number format color wins
+  model.setUserInput(0, 4, 2, "-42.1");
+  model.updateRangeStyle(cell(4, 2), "num_fmt", negativeInRed);
+  model.updateRangeStyle(cell(4, 2), "font.color", "#0000FF");
+  // B5: a numbered color on a fill
+  model.setUserInput(0, 5, 2, "7");
+  model.updateRangeStyle(cell(5, 2), "num_fmt", "[Color10]0");
+  model.updateRangeStyle(cell(5, 2), "fill.color", "#FFF2CC");
+
+  await expectScreenshot(await renderToCanvas(model), "number-format-colors");
+});
+
+test("number format color of a merged range whose anchor is out of view", async () => {
+  const model = await newModel();
+  labelTopLeftCell(model, 4, 1);
+  // The anchor B2 is scrolled out of view: its text and color come from the
+  // engine, not from the blocks of the frame
+  model.setUserInput(0, 2, 2, "-5");
+  model.updateRangeStyle(cell(2, 2), "num_fmt", "0;[Blue]-0");
+  model.mergeCells(cell(2, 2, 2, 5));
+  model.setTopLeftVisibleCell(4, 1);
+
+  await expectScreenshot(
+    await renderToCanvas(model),
+    "number-format-color-merged-anchor-off-view",
+  );
+});
+
 test("merging cells with different fills paints only the anchor fill", async () => {
   const model = await newModel();
   labelTopLeftCell(model);

@@ -122,6 +122,17 @@ export class FrameCells {
     return this.model.getFormattedCellValue(this.sheet, row, column);
   }
 
+  // The color the text of the cell takes instead of the font color of its
+  // style (see textColorOf), if any
+  getTextColor(row: number, column: number): string | undefined {
+    const found = this.find(row, column);
+    if (found) {
+      const [block, offset] = found;
+      return block.textAt[offset]?.color;
+    }
+    return textColorOf(this.model, this.sheet, row, column);
+  }
+
   // Whether the cell has a fill
   isFilled(row: number, column: number): boolean {
     const found = this.find(row, column);
@@ -168,4 +179,17 @@ export class FrameCells {
     }
     return resolved;
   }
+}
+
+// The color the text of a cell takes instead of the font color of its style:
+// the color of its number format section (`[Red]`, ...), unless a conditional
+// format sets the font color. It is the `color` of the cell's entry in a
+// CellsBlock, which applies that precedence.
+export function textColorOf(
+  model: Model,
+  sheet: number,
+  row: number,
+  column: number,
+): string | undefined {
+  return model.getCellsBlock(sheet, row, column, 1, 1).texts[0]?.color;
 }

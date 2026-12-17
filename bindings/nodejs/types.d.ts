@@ -470,6 +470,17 @@ export type Link =
  * only the formula can change it. */
 export type CellLink = { row: number; column: number; dynamic: boolean } & Link;
 
+/**
+ * The formatted value of a cell, see `getFormattedCell`. `color` is the color
+ * of the number format section (`[Red]`, `[Color10]`, ...) as `#RRGGBB`,
+ * missing if the section sets none. It takes precedence over the font color
+ * of the cell.
+ */
+export interface FormattedCell {
+  text: string;
+  color?: string;
+}
+
 export interface FmtSettings {
   currency: string;
   currency_format: string;

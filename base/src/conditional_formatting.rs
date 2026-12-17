@@ -1128,6 +1128,29 @@ impl<'a> Model<'a> {
 
     // -----------------------------------------------------------------------
 
+    /// Whether a conditional format applied to (`sheet`, `row`, `column`) by
+    /// the last evaluate() call sets the font color. That color takes
+    /// precedence over the one of the number format.
+    pub(crate) fn conditional_format_sets_font_color(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> bool {
+        let Some(results) = self.cf_cache.get(&(sheet, row, column)) else {
+            return false;
+        };
+        results.iter().any(|result| match result {
+            CfCellResult::Dxf(dxf_id) => self
+                .workbook
+                .styles
+                .dxfs
+                .get(*dxf_id as usize)
+                .is_some_and(|dxf| dxf.sets_font_color()),
+            _ => false,
+        })
+    }
+
     /// Returns the extended cell style for (`sheet`, `row`, `column`), including
     /// any conditional-formatting overlay computed by the last evaluate() call.
     pub fn get_extended_style_for_cell(

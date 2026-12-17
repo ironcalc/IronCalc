@@ -1,11 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{
-    cf_types::{CfRuleInput, Cfvo, ColorScaleThreshold},
+    cf_types::{CfRuleInput, Cfvo, ColorScaleThreshold, ValueOperator},
     constants::{LAST_COLUMN, LAST_ROW},
     expressions::types::Area,
     test::user_model::util::new_empty_user_model,
-    types::Color,
+    types::{Color, Dxf, DxfFont},
     user_model::{BorderArea, CellText, FillRun, UserModel},
 };
 
@@ -188,18 +188,21 @@ fn texts_list_the_non_empty_cells_in_row_major_order() {
                 row: 1,
                 column: 1,
                 text: "hello".to_string(),
+                color: None,
                 cell_type: 2,
             },
             CellText {
                 row: 1,
                 column: 3,
                 text: "2".to_string(),
+                color: None,
                 cell_type: 1,
             },
             CellText {
                 row: 2,
                 column: 2,
                 text: "TRUE".to_string(),
+                color: None,
                 cell_type: 4,
             },
         ]
@@ -280,4 +283,76 @@ fn invalid_blocks_are_errors() {
     assert!(model.get_cells_block(0, LAST_ROW, 1, 1, 2).is_err());
     assert!(model.get_cells_block(0, 1, LAST_COLUMN, 2, 1).is_err());
     assert!(model.get_cells_block(7, 1, 1, 1, 1).is_err());
+}
+
+#[test]
+fn texts_carry_the_color_of_the_number_format_section() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "-42.1").unwrap();
+    model.set_user_input(0, 1, 2, "42.1").unwrap();
+    model.set_user_input(0, 1, 3, "text").unwrap();
+    let row = Area {
+        sheet: 0,
+        row: 1,
+        column: 1,
+        width: 3,
+        height: 1,
+    };
+    model
+        .update_range_style(&row, "num_fmt", r"#,##0.00;[Red]\-#,##0.00")
+        .unwrap();
+    let block = model.get_cells_block(0, 1, 1, 3, 1).unwrap();
+    let colors: Vec<_> = block.texts.iter().map(|t| t.color.as_deref()).collect();
+    assert_eq!(colors, vec![Some("#FF0000"), None, None]);
+    assert_eq!(block.texts[0].text, "-42.10");
+}
+
+#[test]
+fn conditional_format_font_color_wins_over_the_number_format_color() {
+    let mut model = new_empty_user_model();
+    // A1 matches the conditional format, A2 does not
+    model.set_user_input(0, 1, 1, "-5").unwrap();
+    model.set_user_input(0, 2, 1, "-1").unwrap();
+    let column = Area {
+        sheet: 0,
+        row: 1,
+        column: 1,
+        width: 1,
+        height: 2,
+    };
+    model
+        .update_range_style(&column, "num_fmt", "0;[Red]-0")
+        .unwrap();
+    let blue_font = Dxf {
+        font: Some(DxfFont {
+            color: Color::Rgb("#0000FF".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    model
+        .add_conditional_formatting(
+            0,
+            "A1:A2",
+            CfRuleInput::CellIs {
+                operator: ValueOperator::LessThan,
+                formula: "-2".to_string(),
+                formula2: None,
+                format: blue_font,
+                stop_if_true: false,
+            },
+        )
+        .unwrap();
+    let block = model.get_cells_block(0, 1, 1, 1, 2).unwrap();
+    // The text takes the font color of the style, that of the conditional format
+    assert_eq!(block.texts[0].color, None);
+    let style = &block.styles[block.style_indices[0] as usize].style;
+    assert_eq!(style.font.color, Color::Rgb("#0000FF".to_string()));
+    // Without a conditional format the number format color applies
+    assert_eq!(block.texts[1].color.as_deref(), Some("#FF0000"));
+    // get_formatted_cell gives the color of the number format either way
+    assert_eq!(
+        model.get_formatted_cell(0, 1, 1).unwrap().color.as_deref(),
+        Some("#FF0000")
+    );
 }

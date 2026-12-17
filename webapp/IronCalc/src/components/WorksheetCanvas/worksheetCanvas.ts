@@ -33,7 +33,7 @@ import {
   LAST_COLUMN,
   LAST_ROW,
 } from "./constants";
-import { FrameCells } from "./frameCells";
+import { FrameCells, textColorOf } from "./frameCells";
 import { attachOutlineHandle } from "./outlineHandle";
 import {
   computeWrappedLines,
@@ -643,6 +643,13 @@ export default class WorksheetCanvas {
     return this.model.getFormattedCellValue(this.selectedSheet(), row, column);
   }
 
+  private getTextColor(row: number, column: number): string | undefined {
+    if (this.frame) {
+      return this.frame.getTextColor(row, column);
+    }
+    return textColorOf(this.model, this.selectedSheet(), row, column);
+  }
+
   private getCellType(row: number, column: number): number {
     if (this.frame) {
       return this.frame.getCellType(row, column);
@@ -657,7 +664,12 @@ export default class WorksheetCanvas {
     return this.model.resolveColor(color);
   }
 
-  private getFontStyle(style: CellStyle): {
+  // `textColor` is the color the text takes instead of the font color of the
+  // style, if any (see getTextColor)
+  private getFontStyle(
+    style: CellStyle,
+    textColor?: string,
+  ): {
     font: string;
     color: string;
     fontSize: number;
@@ -672,10 +684,17 @@ export default class WorksheetCanvas {
         : darkThemeVariables["--palette-sheet-default-text-color"]
       : this.theme.defaultTextColor;
 
+    if (textColor) {
+      color = textColor;
+      // Fills keep their light-theme colors, so only unfilled text adapts
+      if (!style.fill.color && !isLightColor(this.theme.backgroundColor)) {
+        color = darkModeColor(color);
+      }
+    }
     if (style.font) {
       // Font.color is optional: a missing color means "use the default" — fall back
       // to the theme's default text color rather than leaving it undefined.
-      if (style.font.color) {
+      if (style.font.color && !textColor) {
         color = this.resolveColor(style.font.color);
         // Fills keep their light-theme colors, so only unfilled text adapts
         if (!style.fill.color && !isLightColor(this.theme.backgroundColor)) {
@@ -1047,7 +1066,11 @@ export default class WorksheetCanvas {
       return;
     }
 
-    const { font, color: textColor, fontSize } = this.getFontStyle(style);
+    const {
+      font,
+      color: textColor,
+      fontSize,
+    } = this.getFontStyle(style, this.getTextColor(row, column));
 
     // Number = 1,
     // Text = 2,
