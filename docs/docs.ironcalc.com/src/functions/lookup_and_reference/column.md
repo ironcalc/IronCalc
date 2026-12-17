@@ -33,5 +33,5 @@ When a cell reference is made, the formula uses **=COLUMN(<span title="Reference
 ### Range References
 The COLUMN function can also be used to reference a range of cells or columns. When the range spans several columns, the result is one number per column, spilling into the cells to the right of the formula.<br><br>For example, **=COLUMN(A1:J1)** in A1 will show "1" in A1, "2" in B1, and so on up to "10" in J1. To get only the first number, use **=@COLUMN(A1:J1)**. A range within a single column, such as **=COLUMN(C2:C4)**, shows just "3".
 ## Links
-* Visit Microsoft Excel's [COLUMN function](https://support.microsoft.com/en-us/office/column-function-44e8c754-711c-4df3-9da4-47a55042554b) page.
+* Visit Microsoft Excel's [COLUMN function](https://support.microsoft.com/en-us/excel/functions/column-function) page.
 * Both [Google Sheets](https://support.google.com/docs/answer/3093373) and [LibreOffice Calc](https://wiki.documentfoundation.org/Documentation/Calc_Functions/COLUMN) provide versions of the COLUMN function.

@@ -34,5 +34,5 @@ When a cell reference is made, the formula uses **=ROW(<span title="Reference" s
 ### Range References
 The ROW function can also be used to reference a range of cells or rows. When the range spans several rows, the result is one number per row, spilling into the cells below the formula.<br><br>For example, **=ROW(C2:E4)** in A1 will show "2" in A1, "3" in A2 and "4" in A3. To get only the first number, use **=@ROW(C2:E4)**. A range within a single row, such as **=ROW(C7:E7)**, shows just "7".
 ## Links
-* Visit Microsoft Excel's [ROW function](https://support.microsoft.com/en-us/office/row-function-3a63b74a-c4d0-4093-b49a-e76eb49a6d8d) page.
+* Visit Microsoft Excel's [ROW function](https://support.microsoft.com/en-us/excel/functions/row-function) page.
 * Both [Google Sheets](https://support.google.com/docs/answer/3093316) and [LibreOffice Calc](https://wiki.documentfoundation.org/Documentation/Calc_Functions/ROW) provide versions of the ROW function.

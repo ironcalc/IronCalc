@@ -38,5 +38,5 @@ An array counts its own rows. For example, **=ROWS({1;2;3})** will output "3", a
 ### Single Cell & Single Row References
 When a single cell is referenced, such as **=ROWS(G1)**, an Output of "1" will always be the result. This result will also return when referencing single rows, for example **=ROWS(7:7)**.
 ## Links
-* Visit Microsoft Excel's [ROWS function](https://support.microsoft.com/en-us/office/rows-function-b592593e-3fc2-47f2-bec1-bda493811597) page.
+* Visit Microsoft Excel's [ROWS function](https://support.microsoft.com/en-us/excel/functions/rows-function) page.
 * Both [Google Sheets](https://support.google.com/docs/answer/3093382) and [LibreOffice Calc](https://wiki.documentfoundation.org/Documentation/Calc_Functions/ROWS) provide versions of the ROWS function.

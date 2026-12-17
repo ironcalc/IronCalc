@@ -38,5 +38,5 @@ An array counts its own columns. For example, **=COLUMNS({1,2,3,4})** will outpu
 ### Single Cell & Single Column References
 When a single cell is referenced, such as **=COLUMNS(G1)**, an Output of "1" will always be the result. This result will also return when referencing single columns, for example **=COLUMNS(G:G)**.
 ## Links
-* Visit Microsoft Excel's [COLUMNS function](https://support.microsoft.com/en-us/office/columns-function-4e8e7b4e-e603-43e8-b177-956088fa48ca) page.
+* Visit Microsoft Excel's [COLUMNS function](https://support.microsoft.com/en-us/excel/functions/columns-function) page.
 * Both [Google Sheets](https://support.google.com/docs/answer/3093374) and [LibreOffice Calc](https://wiki.documentfoundation.org/Documentation/Calc_Functions/COLUMNS) provide versions of the COLUMNS function.
