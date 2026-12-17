@@ -304,3 +304,28 @@ fn maxa_mina_text_in_references_counts_as_zero() {
     assert_eq!(model._get_text("A6"), *"-1");
     assert_eq!(model._get_text("A7"), *"1");
 }
+
+#[test]
+fn maxa_mina_without_values_are_zero() {
+    let mut model = new_empty_model();
+    // A single empty cell
+    model._set("A1", "=MAXA(B4)");
+    model._set("A2", "=MINA(B4)");
+    // A range of empty cells, and several empty references
+    model._set("A3", "=MAXA(B4:B6)");
+    model._set("A4", "=MINA(B4:B6)");
+    model._set("A5", "=MAXA(B4, C4:C6)");
+    // An error in the reference is still an error
+    model._set("B7", "=1/0");
+    model._set("A6", "=MAXA(B7)");
+    model._set("A7", "=MINA(B4, B7)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0");
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"0");
+    assert_eq!(model._get_text("A4"), *"0");
+    assert_eq!(model._get_text("A5"), *"0");
+    assert_eq!(model._get_text("A6"), *"#DIV/0!");
+    assert_eq!(model._get_text("A7"), *"#DIV/0!");
+}
