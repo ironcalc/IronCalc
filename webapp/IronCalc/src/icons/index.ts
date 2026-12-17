@@ -11,6 +11,8 @@ import BorderTopIconSvg from "./border-top.svg?react";
 import FxSvg from "./fx.svg?react";
 import IronCalcIconSvg from "./ironcalc_icon.svg?react";
 import IronCalcIconWhiteSvg from "./ironcalc_icon_white.svg?react";
+import ListFilterActiveSvg from "./list-filter-active.svg?react";
+import ListFilterXSvg from "./list-filter-x.svg?react";
 import IronCalcLogoSvg from "./orange+black.svg?react";
 
 // Explicit type for the svgr components (same as `vite-plugin-svgr/client`),
@@ -38,3 +40,6 @@ export const Fx: IconComponent = FxSvg;
 export const IronCalcIcon: IconComponent = IronCalcIconSvg;
 export const IronCalcIconWhite: IconComponent = IronCalcIconWhiteSvg;
 export const IronCalcLogo: IconComponent = IronCalcLogoSvg;
+// The filter icon of the toolbar once the sheet has a filter
+export const ListFilterActive: IconComponent = ListFilterActiveSvg;
+export const ListFilterX: IconComponent = ListFilterXSvg;

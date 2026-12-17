@@ -55,6 +55,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   font-size: 12px;
   color: var(--palette-grey-600);
 }
@@ -70,13 +71,15 @@
 }
 
 .ic-auto-filter-empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-items: center;
+  justify-content: center;
   text-align: center;
   font-size: 12px;
-  padding: 32px 20px 8px 20px;
+  padding: 0 20px;
   color: var(--palette-grey-600);
   text-wrap: balance;
 }
@@ -95,6 +98,7 @@
 .ic-auto-filter-empty-icon svg {
   width: 16px;
   height: 16px;
+  stroke-width: 2;
 }
 
 .ic-auto-filter-range-button.ic-button {
@@ -132,15 +136,13 @@
   gap: 8px;
   padding: 8px;
   border-bottom: 1px solid var(--palette-grey-300);
-  border-left: 3px solid transparent;
-  transition: all 0.2s ease-in-out;
 }
 
 .ic-auto-filter-card:last-child {
   border-bottom: none;
 }
 
-.ic-auto-filter-card.ic-auto-filter-card--highlighted {
+.ic-auto-filter-item.ic-auto-filter-card--highlighted {
   padding-left: 16px;
   border-left-color: var(--palette-primary-main);
 }
@@ -150,6 +152,8 @@
   align-items: center;
   gap: 12px;
   padding: 12px 8px;
+  border-left: 3px solid transparent;
+  transition: all 0.2s ease-in-out;
 }
 
 .ic-auto-filter-item:hover {
