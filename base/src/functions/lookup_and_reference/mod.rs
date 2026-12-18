@@ -496,20 +496,28 @@ impl<'a> Model<'a> {
 
         match match_type {
             -1 => {
-                // We apply binary search leftmost for value in the vector, up
-                // to the last cell that holds something (see `LookupVector::filled_len`).
+                // The vector is in descending order. A binary search finds
+                // how many values are larger than the target, up to the last
+                // cell that holds something (see `LookupVector::filled_len`).
+                let filled = values.filled_len();
                 let mut l = 0;
-                let mut r = values.filled_len();
+                let mut r = filled;
                 while l < r {
                     let m = (l + r) / 2;
-                    if compare_values(values.get(m), &target) >= 0 {
+                    if compare_values(values.get(m), &target) > 0 {
                         l = m + 1;
                     } else {
                         r = m;
                     }
                 }
-                // r is the number of elements less than target in the vector
-                // If target is less than the minimum return #N/A
+                // The value after them, if it is equal to the target, is the
+                // answer: of several equal values the first one is found.
+                if l < filled && compare_values(values.get(l), &target) == 0 {
+                    return CalcResult::Number(l as f64 + 1.0);
+                }
+                // Otherwise it is the last of the larger values, the smallest
+                // one that is larger than the target. If there is none the
+                // target is larger than every value.
                 if l == 0 {
                     return CalcResult::Error {
                         error: Error::NA,
@@ -517,7 +525,6 @@ impl<'a> Model<'a> {
                         message: "Not found".to_string(),
                     };
                 }
-                // Now l points to the leftmost element
                 CalcResult::Number(l as f64)
             }
             0 => {
