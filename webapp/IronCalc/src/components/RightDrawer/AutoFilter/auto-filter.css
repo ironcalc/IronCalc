@@ -208,8 +208,13 @@
 
 .ic-auto-filter-card-footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.ic-auto-filter-add-condition.ic-button {
+  margin-right: auto;
 }
 
 .ic-auto-filter-values {
@@ -218,6 +223,11 @@
   border: 1px solid var(--palette-grey-300);
   border-radius: 4px;
   overflow: hidden;
+}
+
+.ic-auto-filter-values .ic-input-control {
+  border-style: none;
+  border-radius: 0;
 }
 
 .ic-auto-filter-values-empty {
@@ -238,9 +248,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 180px;
+  max-height: 132px;
   overflow-y: auto;
   padding: 8px 16px 8px 8px;
+  border-top: 1px solid var(--palette-grey-300);
 }
 
 .ic-auto-filter-blanks {
@@ -284,14 +295,28 @@
   min-width: 0;
 }
 
-.ic-auto-filter-conditions-join {
-  display: flex;
-  justify-content: center;
+.ic-auto-filter-conditions-joined .ic-auto-filter-condition {
+  padding-left: 20px;
 }
 
-.ic-auto-filter-conditions-footer {
+.ic-auto-filter-conditions-join {
+  position: relative;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  height: 24px;
+}
+
+/* A bracket from the middle of the condition above to the middle of the one below */
+.ic-auto-filter-conditions-join::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: -24px;
+  width: 10px;
+  height: 72px;
+  box-sizing: border-box;
+  border: 1px solid var(--palette-grey-300);
+  border-right: none;
 }
 
 .ic-auto-filter-error {
