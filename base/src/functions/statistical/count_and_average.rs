@@ -111,14 +111,15 @@ impl<'a> Model<'a> {
         F: FnMut(f64),
     {
         for arg in args {
-            match self.evaluate_node_in_context(arg, cell) {
+            // A reference stays a reference, also to a single cell
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Number(value) => {
                     f(value);
                 }
-                CalcResult::Boolean(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::Boolean(value) => {
                     f(if value { 1.0 } else { 0.0 });
                 }
-                CalcResult::String(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::String(value) => {
                     if let Some(parsed) = self.cast_number(&value) {
                         f(parsed);
                     } else {
@@ -710,15 +711,8 @@ impl<'a> Model<'a> {
         }) {
             return e;
         }
-        if let Some(mina) = mina {
-            CalcResult::Number(mina)
-        } else {
-            CalcResult::Error {
-                error: Error::VALUE,
-                origin: cell,
-                message: "No numeric values for MINA".to_string(),
-            }
-        }
+        // With no values at all, as for a reference to empty cells, the result is 0
+        CalcResult::Number(mina.unwrap_or(0.0))
     }
 
     pub(crate) fn fn_maxa(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -735,15 +729,8 @@ impl<'a> Model<'a> {
         }) {
             return e;
         }
-        if let Some(maxa) = maxa {
-            CalcResult::Number(maxa)
-        } else {
-            CalcResult::Error {
-                error: Error::VALUE,
-                origin: cell,
-                message: "No numeric values for MAXA".to_string(),
-            }
-        }
+        // With no values at all, as for a reference to empty cells, the result is 0
+        CalcResult::Number(maxa.unwrap_or(0.0))
     }
 
     pub(crate) fn fn_skew(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {

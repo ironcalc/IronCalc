@@ -448,6 +448,13 @@ impl<'a> Model<'a> {
         };
 
         let (values1, values2): (Vec<f64>, Vec<f64>) = if matches!(test_type, TTestType::Paired) {
+            if values1_opts.len() != values2_opts.len() {
+                return CalcResult::new_error(
+                    Error::NA,
+                    cell,
+                    "For paired T.TEST, both samples must have the same length".to_string(),
+                );
+            }
             values1_opts
                 .into_iter()
                 .zip(values2_opts)
