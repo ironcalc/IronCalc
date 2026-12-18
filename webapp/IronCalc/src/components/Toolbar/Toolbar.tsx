@@ -144,6 +144,7 @@ type ToolbarProperties = {
   onOpenAutoFilter: () => void;
   isAutoFilterOpen: boolean;
   hasAutoFilter: boolean;
+  isAutoFilterActive: boolean;
   onClearAutoFilter: () => void;
   onReapplyAutoFilter: () => void;
   onDeleteAutoFilter: () => void;
@@ -773,7 +774,13 @@ function Toolbar(properties: ToolbarProperties) {
                       aria-label={t("auto_filter.filters")}
                       disabled={!canEdit}
                       style={{ gap: 0, paddingLeft: 6, paddingRight: 2 }}
-                      startIcon={<ListFilterActive />}
+                      startIcon={
+                        properties.isAutoFilterActive ? (
+                          <ListFilterActive />
+                        ) : (
+                          <ListFilter />
+                        )
+                      }
                       endIcon={<ChevronDown size={12} strokeWidth={2.67} />}
                     />
                   </Tooltip>

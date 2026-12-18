@@ -1220,6 +1220,10 @@ const Workbook = (
           onOpenAutoFilter={openAutoFilter}
           isAutoFilterOpen={isAutoFilterOpen}
           hasAutoFilter={!!model.getAutoFilter(model.getSelectedSheet())}
+          isAutoFilterActive={
+            (model.getAutoFilter(model.getSelectedSheet())?.columns.length ??
+              0) > 0
+          }
           onClearAutoFilter={clearAutoFilter}
           onReapplyAutoFilter={reapplyAutoFilter}
           onDeleteAutoFilter={deleteAutoFilter}
