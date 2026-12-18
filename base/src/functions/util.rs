@@ -15,7 +15,11 @@ use crate::{
 /// serial number as `f64`. Pure numeric strings are rejected here because the
 /// numeric branch in `build_criteria` handles them already, and date parsing
 /// must not shadow the simpler number path.
-fn parse_date_criterion(s: &str, locale: &Locale, date_system: DateSystem) -> Option<f64> {
+pub(crate) fn parse_date_criterion(
+    s: &str,
+    locale: &Locale,
+    date_system: DateSystem,
+) -> Option<f64> {
     let trimmed = s.trim();
     if trimmed.is_empty() || parse_finite_number(trimmed).is_some() {
         return None;
