@@ -71,3 +71,28 @@ fn whole_column_sees_a_spill_beyond_the_used_area() {
     assert_eq!(model._get_text("B1"), "3");
     assert!(model.evaluation.restarts_in_last_evaluation >= 1);
 }
+
+#[test]
+fn test_fn_averagea_arrays() {
+    let mut model = new_empty_model();
+    model._set("B1", "5");
+    model._set("B2", "3");
+    model._set("B3", "8");
+    model._set("B4", "1");
+    // (5 + 3 + 8 + 1) / 4
+    model._set("A1", "=AVERAGEA(B1:B4*1)");
+    // TRUE is 1, FALSE and text are 0: (1 + 1 + 0 + 0 + 5) / 5
+    model._set("A2", "=AVERAGEA({1,TRUE,FALSE,\"a\",5})");
+    model._set("A3", "=AVERAGEA(1/{1,0})");
+    // A comparison gives TRUE, FALSE, TRUE, FALSE
+    model._set("A4", "=AVERAGEA(B1:B4>4)");
+    // An array next to a cell reference: (2 + 4 + 5) / 3
+    model._set("A5", "=AVERAGEA({2,4},B1)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"4.25");
+    assert_eq!(model._get_text("A2"), *"1.4");
+    assert_eq!(model._get_text("A3"), *"#DIV/0!");
+    assert_eq!(model._get_text("A4"), *"0.5");
+    assert_eq!(model._get_text("A5"), *"3.666666667");
+}

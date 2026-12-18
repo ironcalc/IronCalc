@@ -341,7 +341,34 @@ impl<'a> Model<'a> {
                 }
                 error @ CalcResult::Error { .. } => return error,
                 CalcResult::EmptyCell | CalcResult::EmptyArg => {}
-                CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
+                CalcResult::Array(array) => {
+                    for row in array {
+                        for value in row {
+                            match value {
+                                ArrayNode::Number(value) => {
+                                    count += 1.0;
+                                    sum += value;
+                                }
+                                ArrayNode::Boolean(b) => {
+                                    count += 1.0;
+                                    if b {
+                                        sum += 1.0;
+                                    }
+                                }
+                                ArrayNode::String(_) => count += 1.0,
+                                ArrayNode::Error(error) => {
+                                    return CalcResult::Error {
+                                        error,
+                                        origin: cell,
+                                        message: "Error in array".to_string(),
+                                    }
+                                }
+                                ArrayNode::Empty => {}
+                            }
+                        }
+                    }
+                }
+                CalcResult::Lambda(_) | CalcResult::Union(_) => {
                     return CalcResult::Error {
                         error: Error::NIMPL,
                         origin: cell,
