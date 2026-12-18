@@ -208,4 +208,18 @@ impl<'a> Lexer<'a> {
             table_reference,
         })
     }
+
+    /// Reads a structured reference written without the table name (`[Amount]`,
+    /// `[[#This Row],[Amount]]`), whose opening '[' was just read, as one to
+    /// the table `table_name`.
+    pub(crate) fn consume_unqualified_structured_reference(
+        &mut self,
+        table_name: &str,
+    ) -> TokenType {
+        self.position -= 1;
+        match self.consume_structured_reference(table_name) {
+            Ok(token) => token,
+            Err(error) => TokenType::Illegal(error),
+        }
+    }
 }

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::expressions::parser::tests::utils::{new_parser, to_english_localized_string};
+use crate::expressions::parser::Node;
 use crate::expressions::types::CellReferenceRC;
 use crate::expressions::utils::{number_to_column, parse_reference_a1};
 use crate::types::{Table, TableColumn, TableStyleInfo};
@@ -163,4 +164,46 @@ fn data_and_totals_without_totals_row() {
         to_english_localized_string(&t, &cell_reference),
         "SUM($B$2:$B$4)"
     );
+}
+
+#[test]
+fn structured_reference_without_table_name() {
+    let worksheets = vec!["Sheet One".to_string()];
+
+    // Table1 on A1:C5: a header row, three data rows and a totals row
+    let column_names = ["Item", "Amount", "Double"];
+    let mut tables = create_test_table("Table1", &column_names, "A1", 5);
+    tables.get_mut("Table1").unwrap().totals_row_count = 1;
+    let mut parser = new_parser(worksheets, vec![], tables);
+
+    let b5 = CellReferenceRC {
+        sheet: "Sheet One".to_string(),
+        row: 5,
+        column: 2,
+    };
+    let t = parser.parse("SUBTOTAL(109,[Amount])", &b5);
+    assert_eq!(
+        to_english_localized_string(&t, &b5),
+        "SUBTOTAL(109,$B$2:$B$4)"
+    );
+
+    let c2 = CellReferenceRC {
+        sheet: "Sheet One".to_string(),
+        row: 2,
+        column: 3,
+    };
+    let t = parser.parse("[[#This Row],[Amount]]*2", &c2);
+    assert_eq!(to_english_localized_string(&t, &c2), "$B$2*2");
+    let t = parser.parse("SUM([Amount])", &c2);
+    assert_eq!(to_english_localized_string(&t, &c2), "SUM($B$2:$B$4)");
+
+    let f1 = CellReferenceRC {
+        sheet: "Sheet One".to_string(),
+        row: 1,
+        column: 6,
+    };
+    assert!(matches!(
+        parser.parse("SUM([Amount])", &f1),
+        Node::ParseErrorKind(_)
+    ));
 }
