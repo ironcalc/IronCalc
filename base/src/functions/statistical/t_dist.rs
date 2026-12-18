@@ -1,4 +1,5 @@
 use statrs::distribution::{Continuous, ContinuousCDF, StudentsT};
+use statrs::function::beta::beta_reg;
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -39,6 +40,31 @@ fn cauchy_upper_quantile(q: f64) -> f64 {
         return 0.0;
     }
     1.0 / (std::f64::consts::PI * q).tan()
+}
+
+/// Returns P(T > |x|) for Student's t with `df` degrees of freedom.
+///
+/// `1 - cdf(x)` loses every digit below 1E-16 of the result: near 0
+/// T.DIST(1E-8, 4, TRUE) came out as exactly 0.5. Both regularized beta
+/// forms are exact here, so pick the one that does not cancel.
+fn t_upper_tail_abs(x: f64, df: f64) -> f64 {
+    let x2 = x * x;
+    if x2 < df {
+        // P(0 < T < |x|) is small, compute it directly and subtract
+        0.5 - 0.5 * beta_reg(0.5, df / 2.0, x2 / (df + x2))
+    } else {
+        0.5 * beta_reg(df / 2.0, 0.5, df / (df + x2))
+    }
+}
+
+/// Returns (P(T <= x), P(T > x)) for Student's t with `df` degrees of freedom
+fn t_cdf_and_sf(x: f64, df: f64) -> (f64, f64) {
+    let tail = t_upper_tail_abs(x, df);
+    if x < 0.0 {
+        (tail, 1.0 - tail)
+    } else {
+        (1.0 - tail, tail)
+    }
 }
 
 enum TTestType {
@@ -93,7 +119,11 @@ impl<'a> Model<'a> {
             }
         };
 
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
+        let result = if cumulative {
+            t_cdf_and_sf(x, df).0
+        } else {
+            dist.pdf(x)
+        };
 
         if !result.is_finite() {
             return CalcResult::Error {
@@ -138,18 +168,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.DIST.2T".to_string(),
-                }
-            }
-        };
-
-        let upper_tail = 1.0 - dist.cdf(x);
+        let upper_tail = t_upper_tail_abs(x, df);
         let mut result = 2.0 * upper_tail;
 
         result = result.clamp(0.0, 1.0);
@@ -189,18 +208,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.DIST.RT".to_string(),
-                }
-            }
-        };
-
-        let result = 1.0 - dist.cdf(x);
+        let result = t_cdf_and_sf(x, df).1;
 
         if !result.is_finite() || result < 0.0 {
             return CalcResult::Error {
@@ -612,23 +620,19 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Student's t distribution".to_string(),
-                );
-            }
-        };
+        if StudentsT::new(0.0, 1.0, df).is_err() {
+            return CalcResult::new_error(
+                Error::NUM,
+                cell,
+                "Invalid parameters for Student's t distribution".to_string(),
+            );
+        }
 
-        let t_abs = t_stat.abs();
-        let cdf = dist.cdf(t_abs);
+        let upper_tail = t_upper_tail_abs(t_stat, df);
 
         let mut p = match tails {
-            TTestTails::OneTailed => 1.0 - cdf,
-            TTestTails::TwoTailed => 2.0 * (1.0 - cdf),
+            TTestTails::OneTailed => upper_tail,
+            TTestTails::TwoTailed => 2.0 * upper_tail,
         };
 
         // clamp tiny fp noise
