@@ -257,32 +257,88 @@ impl<'a> Model<'a> {
     }
 }
 
-/// Old style binary search over a vector of values.
-/// Returns the index of the matching element or the largest element smaller
-/// than `target`. Returns `-2` if `target` is smaller than every element.
+/// Whether a value of the vector can be compared with the lookup value in a
+/// sorted search: a number with a number, a text with a text, a boolean with
+/// a boolean. Anything else, an empty cell or an error among them, is passed
+/// over.
+fn same_kind(value: &CalcResult, target: &CalcResult) -> bool {
+    matches!(
+        (value, target),
+        (CalcResult::Number(_), CalcResult::Number(_))
+            | (CalcResult::String(_), CalcResult::String(_))
+            | (CalcResult::Boolean(_), CalcResult::Boolean(_))
+    )
+}
+
+/// The sorted search of MATCH (match type 1), VLOOKUP, HLOOKUP and LOOKUP.
+/// Returns the index of the last element equal to `target`, or of the largest
+/// element smaller than it. Returns `-2` if `target` is smaller than every
+/// element.
+///
+/// It is a binary search that only compares `target` with values of its own
+/// kind (`same_kind`). When the middle of what is left to search is an empty
+/// cell or a value of another kind, it steps forward to the first value of
+/// the right kind and compares with that one; if there is none before the
+/// upper end, everything from the middle on is left out. So with 10, 20, an
+/// empty cell, 40, 50 a search for 35 answers 20, the second: the empty cell
+/// is the middle, 40 after it is too large, and what is left is 10 and 20.
+/// The empty cells after the data are not searched (`LookupVector::filled_len`).
 pub(crate) fn binary_search_on_array(target: &CalcResult, array: &LookupVector) -> i32 {
-    // We apply binary search leftmost for value in the array, up to the last
-    // cell that holds something (see `LookupVector::filled_len`).
-    let mut l = 0;
-    let mut r = array.filled_len();
-    while l < r {
-        let m = (l + r) / 2;
-        match compare_values(array.get(m), target) {
-            -1 => {
-                l = m + 1;
+    // An empty lookup value is the number 0.
+    let zero = CalcResult::Number(0.0);
+    let target = match target {
+        CalcResult::EmptyCell | CalcResult::EmptyArg => &zero,
+        target => target,
+    };
+    // How `target` compares with the value at `index`; `None` if the value
+    // is not of its kind.
+    let compare = |index: i64| -> Option<Ordering> {
+        let value = array.get(index as usize);
+        if !same_kind(value, target) {
+            return None;
+        }
+        Some(match compare_values(value, target) {
+            -1 => Ordering::Greater,
+            1 => Ordering::Less,
+            _ => Ordering::Equal,
+        })
+    };
+    // The values at `low` and before are known to be too small, the values at
+    // `high` and after too large.
+    let mut low: i64 = -1;
+    let mut high: i64 = array.filled_len() as i64;
+    while high - low >= 2 {
+        let middle = low + (high - low) / 2;
+        let mut at = middle;
+        let mut order = compare(at);
+        while order.is_none() {
+            at += 1;
+            if at == high {
+                break;
             }
-            1 => {
-                r = m;
+            order = compare(at);
+            if order == Some(Ordering::Less) && at == high - 1 {
+                // Too large and the last one: nothing from the middle on.
+                order = None;
+                break;
             }
-            _ => {
-                return m as i32;
+        }
+        match order {
+            None => high = middle,
+            Some(Ordering::Less) => high = at,
+            Some(Ordering::Greater) => low = at,
+            Some(Ordering::Equal) => {
+                // The last of the values equal to it that follow one another.
+                while at + 1 < high && compare(at + 1) == Some(Ordering::Equal) {
+                    at += 1;
+                }
+                return at as i32;
             }
         }
     }
     // If target is less than the minimum return #N/A
-    if l == 0 {
+    if low < 0 {
         return -2;
     }
-    // Now l points to the leftmost element
-    (l - 1) as i32
+    low as i32
 }
