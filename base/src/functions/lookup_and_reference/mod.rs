@@ -996,6 +996,27 @@ impl<'a> Model<'a> {
         }
     }
 
+    // Reads the optional [height] / [width] argument of OFFSET as a span (size - 1).
+    // A missing or empty argument returns `default`, the span of the reference.
+    fn get_offset_span(
+        &mut self,
+        arg: Option<&Node>,
+        default: i32,
+        cell: CellReferenceIndex,
+    ) -> Result<i32, CalcResult> {
+        let node = match arg {
+            None | Some(Node::EmptyArgKind) => return Ok(default),
+            Some(node) => node,
+        };
+        let c = self.get_number(node, cell)?;
+        let size = if c < 1.0 {
+            c.ceil() as i32
+        } else {
+            c.floor() as i32
+        };
+        Ok(size.saturating_sub(1))
+    }
+
     // OFFSET(reference, rows, cols, [height], [width])
     // Returns a reference to a range that is a specified number of rows and columns from a cell or range of cells.
     // The reference that is returned can be a single cell or a range of cells.
@@ -1029,47 +1050,17 @@ impl<'a> Model<'a> {
             }
             Err(s) => return s,
         };
-        let row_start = reference.left.row + rows;
-        let column_start = reference.left.column + cols;
-        let width;
-        let height;
-        if l == 4 {
-            height = match self.get_number(&args[3], cell) {
-                Ok(c) => {
-                    if c < 1.0 {
-                        c.ceil() as i32 - 1
-                    } else {
-                        c.floor() as i32 - 1
-                    }
-                }
-                Err(s) => return s,
-            };
-            width = reference.right.column - reference.left.column;
-        } else if l == 5 {
-            height = match self.get_number(&args[3], cell) {
-                Ok(c) => {
-                    if c < 1.0 {
-                        c.ceil() as i32 - 1
-                    } else {
-                        c.floor() as i32 - 1
-                    }
-                }
-                Err(s) => return s,
-            };
-            width = match self.get_number(&args[4], cell) {
-                Ok(c) => {
-                    if c < 1.0 {
-                        c.ceil() as i32 - 1
-                    } else {
-                        c.floor() as i32 - 1
-                    }
-                }
-                Err(s) => return s,
-            };
-        } else {
-            width = reference.right.column - reference.left.column;
-            height = reference.right.row - reference.left.row;
-        }
+        // An omitted or empty [height] / [width] keeps the size of the reference
+        let reference_height = reference.right.row - reference.left.row;
+        let reference_width = reference.right.column - reference.left.column;
+        let height = match self.get_offset_span(args.get(3), reference_height, cell) {
+            Ok(h) => h,
+            Err(s) => return s,
+        };
+        let width = match self.get_offset_span(args.get(4), reference_width, cell) {
+            Ok(w) => w,
+            Err(s) => return s,
+        };
         // This is what Excel does
         if width == -1 || height == -1 {
             return CalcResult::Error {
@@ -1088,8 +1079,20 @@ impl<'a> Model<'a> {
             };
         }
 
-        let column_end = column_start + width;
-        let row_end = row_start + height;
+        // Huge `rows`, `cols`, `height` or `width` would overflow an i32: that is also #REF!
+        let row_start = reference.left.row.checked_add(rows);
+        let column_start = reference.left.column.checked_add(cols);
+        let row_end = row_start.and_then(|r| r.checked_add(height));
+        let column_end = column_start.and_then(|c| c.checked_add(width));
+        let (Some(row_start), Some(column_start), Some(row_end), Some(column_end)) =
+            (row_start, column_start, row_end, column_end)
+        else {
+            return CalcResult::Error {
+                error: Error::REF,
+                origin: cell,
+                message: "Invalid reference".to_string(),
+            };
+        };
         if row_start < 1 || row_end > LAST_ROW || column_start < 1 || column_end > LAST_COLUMN {
             return CalcResult::Error {
                 error: Error::REF,
