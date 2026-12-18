@@ -14,6 +14,8 @@ import {
   MAX_CONDITIONS,
   MAX_LISTED_VALUES,
   parseFilterRange,
+  searchValues,
+  tickValues,
   toUiCondition,
 } from "../src/components/RightDrawer/AutoFilter/autoFilterUtil";
 
@@ -220,6 +222,42 @@ test("conditions from a file are shown in the simplest way", () => {
   expect(toUiCondition({ operator: "LessThanOrEqual", value: "3" })).toEqual({
     kind: "less_than_or_equal",
     value: "3",
+  });
+});
+
+test("searching values and ticking the matches", () => {
+  const all = ["North", "south", "Northeast", ""].map((value) => ({
+    value,
+    hidden: false,
+  }));
+  const search = (text: string) =>
+    searchValues(all, text, "(Blanks)").map((v) => v.value);
+  expect(search("")).toEqual(["North", "south", "Northeast", ""]);
+  expect(search(" NORTH ")).toEqual(["North", "Northeast"]);
+  expect(search("blank")).toEqual([""]);
+  expect(search("west")).toEqual([]);
+
+  // Only the matches change
+  const matches = searchValues(all, "north", "(Blanks)");
+  const filter = {
+    type: "Values" as const,
+    values: ["north", "south"],
+    blanks: true,
+  };
+  expect(tickValues(filter, matches, true)).toEqual({
+    type: "Values",
+    values: ["south", "North", "Northeast"],
+    blanks: true,
+  });
+  expect(tickValues(filter, matches, false)).toEqual({
+    type: "Values",
+    values: ["south"],
+    blanks: true,
+  });
+  expect(tickValues(filter, all, false)).toEqual({
+    type: "Values",
+    values: [],
+    blanks: false,
   });
 });
 

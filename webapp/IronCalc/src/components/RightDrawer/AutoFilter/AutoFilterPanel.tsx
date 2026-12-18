@@ -1,4 +1,10 @@
-import type { AutoFilter, Filter, FilterColumn, Model } from "@ironcalc/wasm";
+import type {
+  AutoFilter,
+  Filter,
+  FilterColumn,
+  FilterValue,
+  Model,
+} from "@ironcalc/wasm";
 import { columnNameFromNumber } from "@ironcalc/wasm";
 import {
   ArrowDownAZ,
@@ -9,6 +15,7 @@ import {
   PencilLine,
   Plus,
   RefreshCcw,
+  Search,
   SquareMousePointer,
   Trash2,
   X,
@@ -42,6 +49,8 @@ import {
   listColumnValues,
   MAX_CONDITIONS,
   parseFilterRange,
+  searchValues,
+  tickValues,
   toUiCondition,
   type UiCondition,
   type ValuesFilter,
@@ -64,6 +73,8 @@ interface EditedConditions {
 interface EditedColumn {
   column: number;
   filter: ValuesFilter | EditedConditions;
+  // What is typed in the search of the values
+  search?: string;
 }
 
 /** Whether all the conditions that need a value have one */
@@ -371,22 +382,19 @@ const AutoFilterPanel = ({
 
   const renderValues = (column: EditedColumn, filter: ValuesFilter) => {
     const all = columnValues(column.column);
-    const { values, blanks, truncated } = listColumnValues(all);
-    if (values.length === 0 && !blanks) {
+    if (all.length === 0) {
       return (
         <div className="ic-auto-filter-values ic-auto-filter-values-empty">
           {t("auto_filter.column_empty")}
         </div>
       );
     }
+    const search = column.search ?? "";
+    const matches = searchValues(all, search, t("auto_filter.blanks"));
+    const { values, blanks, truncated } = listColumnValues(matches);
     const ticked = new Set(filter.values.map((v) => v.toLowerCase()));
-    const toggle = (value: string, checked: boolean) => {
-      const key = value.toLowerCase();
-      const next = checked
-        ? [...filter.values, value]
-        : filter.values.filter((v) => v.toLowerCase() !== key);
-      setDraftFilter({ ...filter, values: next });
-    };
+    const tick = (changed: FilterValue[], checked: boolean) =>
+      setDraftFilter(tickValues(filter, changed, checked));
     // A ticked value whose rows are all hidden, by other filters or by hand,
     // is grayed out
     const label = (text: string, grayed: boolean, className?: string) =>
@@ -403,13 +411,26 @@ const AutoFilterPanel = ({
       );
     return (
       <div className="ic-auto-filter-values">
+        <Input
+          type="text"
+          value={search}
+          onChange={(e) =>
+            setDraftColumn({ ...column, search: e.target.value })
+          }
+          placeholder={t("auto_filter.search_placeholder")}
+          aria-label={t("auto_filter.search_placeholder")}
+          startAdornment={<Search />}
+        />
         <div className="ic-auto-filter-values-list">
+          {matches.length === 0 ? (
+            <div className="ic-auto-filter-note">
+              {t("auto_filter.no_search_results")}
+            </div>
+          ) : null}
           {blanks ? (
             <Checkbox
               checked={filter.blanks}
-              onChange={(checked) =>
-                setDraftFilter({ ...filter, blanks: checked })
-              }
+              onChange={(checked) => tick([blanks], checked)}
               label={label(
                 t("auto_filter.blanks"),
                 filter.blanks && blanks.hidden,
@@ -417,13 +438,14 @@ const AutoFilterPanel = ({
               )}
             />
           ) : null}
-          {values.map(({ value, hidden }) => {
+          {values.map((filterValue) => {
+            const { value, hidden } = filterValue;
             const checked = ticked.has(value.toLowerCase());
             return (
               <Checkbox
                 key={value.toLowerCase()}
                 checked={checked}
-                onChange={(next) => toggle(value, next)}
+                onChange={(next) => tick([filterValue], next)}
                 label={label(value, checked && hidden)}
               />
             );
@@ -438,16 +460,16 @@ const AutoFilterPanel = ({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setDraftFilter(allValuesFilter(column.column))}
+            disabled={matches.length === 0}
+            onClick={() => tick(matches, true)}
           >
             {t("auto_filter.select_all")}
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            onClick={() =>
-              setDraftFilter({ type: "Values", values: [], blanks: false })
-            }
+            disabled={matches.length === 0}
+            onClick={() => tick(matches, false)}
           >
             {t("auto_filter.clear")}
           </Button>
@@ -465,14 +487,20 @@ const AutoFilterPanel = ({
       label: t(`auto_filter.condition_${kind}`),
     }));
     return (
-      <div className="ic-auto-filter-conditions">
+      <div
+        className={
+          conditions.length > 1
+            ? "ic-auto-filter-conditions ic-auto-filter-conditions-joined"
+            : "ic-auto-filter-conditions"
+        }
+      >
         {conditions.map((condition, conditionIndex) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: conditions have no identity other than their position
           <Fragment key={conditionIndex}>
             {conditionIndex > 0 ? (
               <div className="ic-auto-filter-conditions-join">
                 <ToggleButton
-                  size="md"
+                  size="xs"
                   value={filter.and ? "and" : "or"}
                   options={[
                     { value: "and", label: t("auto_filter.match_and") },
@@ -529,34 +557,24 @@ const AutoFilterPanel = ({
               ) : (
                 <div className="ic-auto-filter-condition-spacer" />
               )}
-              <Tooltip title={t("auto_filter.remove_condition")}>
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  icon={<X />}
-                  aria-label={t("auto_filter.remove_condition")}
-                  disabled={conditions.length <= 1}
-                  onClick={() =>
-                    setConditions(
-                      conditions.filter((_, i) => i !== conditionIndex),
-                    )
-                  }
-                />
-              </Tooltip>
+              {conditions.length > 1 ? (
+                <Tooltip title={t("auto_filter.remove_condition")}>
+                  <IconButton
+                    size="md"
+                    variant="ghost"
+                    icon={<X />}
+                    aria-label={t("auto_filter.remove_condition")}
+                    onClick={() =>
+                      setConditions(
+                        conditions.filter((_, i) => i !== conditionIndex),
+                      )
+                    }
+                  />
+                </Tooltip>
+              ) : null}
             </div>
           </Fragment>
         ))}
-        <div className="ic-auto-filter-conditions-footer">
-          <Button
-            size="xs"
-            variant="ghost"
-            startIcon={<Plus />}
-            disabled={conditions.length >= MAX_CONDITIONS}
-            onClick={() => setConditions(addCondition(conditions))}
-          >
-            {t("auto_filter.add_condition")}
-          </Button>
-        </div>
       </div>
     );
   };
@@ -701,21 +719,40 @@ const AutoFilterPanel = ({
             if (type === filter.type) {
               return;
             }
-            setDraftFilter(
-              type === "Values"
-                ? allValuesFilter(column.column)
-                : {
-                    type: "Custom",
-                    and: true,
-                    conditions: addCondition([]),
-                  },
-            );
+            setDraftColumn({
+              column: column.column,
+              filter:
+                type === "Values"
+                  ? allValuesFilter(column.column)
+                  : {
+                      type: "Custom",
+                      and: true,
+                      conditions: addCondition([]),
+                    },
+            });
           }}
         />
         {filter.type === "Values"
           ? renderValues(column, filter)
           : renderConditions(filter)}
         <div className="ic-auto-filter-card-footer">
+          {filter.type === "Custom" &&
+          filter.conditions.length < MAX_CONDITIONS ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              startIcon={<Plus />}
+              className="ic-auto-filter-add-condition"
+              onClick={() =>
+                setDraftFilter({
+                  ...filter,
+                  conditions: addCondition(filter.conditions),
+                })
+              }
+            >
+              {t("auto_filter.add_condition")}
+            </Button>
+          ) : null}
           <Button size="sm" variant="secondary" onClick={() => setDraft(null)}>
             {t("auto_filter.cancel")}
           </Button>

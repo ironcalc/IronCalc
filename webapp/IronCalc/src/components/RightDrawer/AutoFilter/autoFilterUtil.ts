@@ -393,6 +393,37 @@ export function filterOfAllValues(all: FilterValue[]): ValuesFilter {
   };
 }
 
+/** The values that contain `search`, ignoring the case. Blanks are searched by
+ *  the label they are listed with. */
+export function searchValues(
+  all: FilterValue[],
+  search: string,
+  blanksLabel: string,
+): FilterValue[] {
+  const query = search.trim().toLowerCase();
+  return all.filter((v) =>
+    (v.value || blanksLabel).toLowerCase().includes(query),
+  );
+}
+
+/** Ticks or unticks some values of the filter. The others stay as they are. */
+export function tickValues(
+  filter: ValuesFilter,
+  changed: FilterValue[],
+  checked: boolean,
+): ValuesFilter {
+  const keys = new Set(changed.map((v) => v.value.toLowerCase()));
+  const others = filter.values.filter((v) => !keys.has(v.toLowerCase()));
+  const ticked = checked
+    ? changed.map((v) => v.value).filter((value) => value !== "")
+    : [];
+  return {
+    ...filter,
+    values: [...others, ...ticked],
+    blanks: keys.has("") ? checked : filter.blanks,
+  };
+}
+
 /** The filter without the values, or the blanks, that are not in the column */
 export function dropMissingValues(
   filter: ValuesFilter,
