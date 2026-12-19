@@ -240,6 +240,16 @@ impl PyUserModel {
         Ok(self.model.resolve_color(&color))
     }
 
+    /// Returns the cell the workbook focuses on when it is opened
+    pub fn get_focus_on_open(&self) -> Option<(u32, i32, i32)> {
+        self.model.get_focus_on_open()
+    }
+
+    /// Sets the cell the workbook focuses on when it is opened
+    pub fn set_focus_on_open(&mut self, focus: Option<(u32, i32, i32)>) -> PyResult<()> {
+        self.model.set_focus_on_open(focus).map_err(to_py_err)
+    }
+
     // Cell values
 
     /// Sets the user input in a cell: a value like "3.5", "Hello" or a formula like "=A1*2"
