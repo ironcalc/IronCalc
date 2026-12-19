@@ -259,6 +259,8 @@
     "error_autofill_array": "El área de relleno no puede cubrir parte de una fórmula matricial.",
     "error_autofill_merged": "El área de relleno no puede cubrir parte de una celda combinada.",
     "error_clipboard_paste": "Acceso al portapapeles denegado. Por favor, permite el acceso al portapapeles en tu navegador.",
+    "error_copy": "No se puede copiar la selección",
+    "error_copy_too_large": "La selección es demasiado grande. Selecciona un rango más pequeño e inténtalo de nuevo.",
     "error_deleting_cells": "Error al eliminar las celdas",
     "error_deleting_columns": "Error al eliminar las columnas",
     "error_deleting_rows": "Error al eliminar las filas",

@@ -326,6 +326,23 @@ const Workbook = (
     setRedrawId((id) => id + 1);
   };
 
+  const copySelection = (event: React.ClipboardEvent) => {
+    try {
+      return model.copyToClipboard();
+    } catch (error) {
+      event.preventDefault();
+      event.stopPropagation();
+      const message = String(error);
+      setAlertDialog({
+        title: t("error_dialog.error_copy"),
+        message: message.includes("Selection too large to copy")
+          ? t("error_dialog.error_copy_too_large")
+          : message,
+      });
+      return null;
+    }
+  };
+
   // A rejected paste (e.g. it would partially cover a merged cell) gets a
   // dialog; the merged-cell case is localized, the rest show the raw error.
   const showPasteError = (error: unknown) => {
@@ -1048,7 +1065,10 @@ const Workbook = (
         event.stopPropagation();
       }}
       onCopy={(event: React.ClipboardEvent) => {
-        const data = model.copyToClipboard();
+        const data = copySelection(event);
+        if (!data) {
+          return;
+        }
         const sheet = model.getSelectedSheet();
         // '2024-10-18T14:07:37.599Z'
 
@@ -1092,7 +1112,10 @@ const Workbook = (
           event.stopPropagation();
           return;
         }
-        const data = model.copyToClipboard();
+        const data = copySelection(event);
+        if (!data) {
+          return;
+        }
         const sheet = model.getSelectedSheet();
         // '2024-10-18T14:07:37.599Z'
 
