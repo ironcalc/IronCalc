@@ -58,17 +58,21 @@ harness = false
 
 Milliseconds for one `evaluate()`, by commit.
 
-| Scenario                             | `d0c52cfe` (main) | `-------` |
-| ------------------------------------ | ----------------: | --------: |
-| control: arithmetic, no ranges       |            0.9 ms |           |
-| countif duplicate check, numeric id  |          793.8 ms |           |
-| sumif text key, whole columns        |         1215.2 ms |           |
-| sumifs 3 criteria, selective first   |         1209.5 ms |           |
-| sumifs 3 criteria, unselective first |         2171.6 ms |           |
-| sumifs flag = 1 first                |         1616.5 ms |           |
-| sumifs date window                   |         1235.0 ms |           |
-| sumifs text key and date window      |         1325.3 ms |           |
-| countif running count, growing range |          842.7 ms |           |
-| countif wildcard                     |         1533.6 ms |           |
-| countif, each range used twice       |         1106.2 ms |           |
-| countif, each range used once        |          838.6 ms |           |
+| Scenario                                  | `d0c52cfe` (main) | `4c4b24cc` | `-------` |
+| ----------------------------------------- | ----------------: | ---------: | --------: |
+| control: arithmetic, no ranges            |            0.9 ms |     0.6 ms |           |
+| countif duplicate check, numeric id       |          793.8 ms |   464.9 ms |           |
+| sumif text key, whole columns             |         1215.2 ms |   878.7 ms |           |
+| sumifs 3 criteria, selective first        |         1209.5 ms |   875.5 ms |           |
+| sumifs 3 criteria, unselective first      |         2171.6 ms |  1803.1 ms |           |
+| sumifs flag = 1 first                     |         1616.5 ms |  1263.1 ms |           |
+| sumifs date window                        |         1235.0 ms |   910.8 ms |           |
+| sumifs text key and date window           |         1325.3 ms |   976.2 ms |           |
+| countif running count, growing range      |          842.7 ms |   480.7 ms |           |
+| countif wildcard                          |         1533.6 ms |  1179.2 ms |           |
+| countif, each range used twice            |         1106.2 ms |   726.7 ms |           |
+| countif, each range used once             |          838.6 ms |   495.1 ms |           |
+| sumif whole column, values from row 2     |                   |   823.5 ms |           |
+| sumif whole column, one cell of values    |                   |   818.5 ms |           |
+| averageif whole column, values from row 2 |                   |   820.6 ms |           |
+| sumifs from row 2 to the last row         |                   |   886.9 ms |           |

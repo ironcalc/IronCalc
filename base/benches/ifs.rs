@@ -55,11 +55,23 @@ fn scenario(
     formula: impl Fn(usize, usize) -> (Option<String>, String),
 ) {
     let n = bench.size(5000, 50);
+    scenario_of(bench, name, n, formula);
+}
+
+/// The same with only `formulas` formulas over the `n` rows of data, for the
+/// formulas that are too slow to have one per row.
+fn scenario_of(
+    bench: &mut Bench,
+    name: &str,
+    formulas: usize,
+    formula: impl Fn(usize, usize) -> (Option<String>, String),
+) {
+    let n = bench.size(5000, 50);
     bench.run(
         name,
         || {
             let mut model = data(n);
-            for i in 0..n {
+            for i in 0..formulas {
                 let (key, formula) = formula(i, n);
                 let row = i as i32 + 1;
                 if let Some(key) = key {
@@ -71,7 +83,9 @@ fn scenario(
         },
         |model| model.evaluate(),
         |model| {
-            checksum((1..=n as i32).map(|row| model.get_formatted_cell_value(1, row, 2).unwrap()))
+            checksum(
+                (1..=formulas as i32).map(|row| model.get_formatted_cell_value(1, row, 2).unwrap()),
+            )
         },
     );
 }
@@ -162,6 +176,42 @@ fn main() {
         (
             None,
             format!("=COUNTIF(Sheet1!$A$1:$A${},\"K0001\")", n - i),
+        )
+    });
+
+    // A range that reaches the last row without starting at the first one.
+    let few = b.size(50, 2);
+    scenario_of(b, "sumif whole column, values from row 2", few, |i, n| {
+        let row = i + 1;
+        (
+            text_key(i),
+            format!("=SUMIF(Sheet1!$A:$A,$A{row},Sheet1!$E$2:$E${n})"),
+        )
+    });
+    scenario_of(b, "sumif whole column, one cell of values", few, |i, _| {
+        let row = i + 1;
+        (
+            text_key(i),
+            format!("=SUMIF(Sheet1!$A:$A,$A{row},Sheet1!$E$2)"),
+        )
+    });
+    scenario_of(
+        b,
+        "averageif whole column, values from row 2",
+        few,
+        |i, n| {
+            let row = i + 1;
+            (
+                text_key(i),
+                format!("=AVERAGEIF(Sheet1!$A:$A,$A{row},Sheet1!$E$2:$E${n})"),
+            )
+        },
+    );
+    scenario_of(b, "sumifs from row 2 to the last row", few, |i, _| {
+        let row = i + 1;
+        (
+            text_key(i),
+            format!("=SUMIFS(Sheet1!$E$2:$E$1048576,Sheet1!$A$2:$A$1048576,$A{row})"),
         )
     });
 
