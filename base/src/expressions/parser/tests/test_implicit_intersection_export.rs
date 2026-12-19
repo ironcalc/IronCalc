@@ -205,3 +205,57 @@ fn array_formulas_keep_every_intersection() {
         );
     }
 }
+
+// A formula that is not an array formula intersects a range given as the
+// criteria of SUMIF, like the scalar arguments of any other function. Excel
+// adds the operator again when it reads the formula, so it is not exported.
+#[test]
+fn sumif_range_criteria_is_intersected() {
+    check(&[
+        (
+            "SUMIF(D1:D9,B5:C5,E1)",
+            "SUMIF(D1:D9,@B5:C5,E1)",
+            "SUMIF(D1:D9,B5:C5,E1)",
+        ),
+        (
+            "SUMIF(D1:D9,B5:C5)",
+            "SUMIF(D1:D9,@B5:C5)",
+            "SUMIF(D1:D9,B5:C5)",
+        ),
+        // a range of two rows and two columns
+        (
+            "SUMIF(D1:D9,B5:C6,E1:E9)",
+            "SUMIF(D1:D9,@B5:C6,E1:E9)",
+            "SUMIF(D1:D9,B5:C6,E1:E9)",
+        ),
+        (
+            "SUMIF(D1:D9,_xlfn.SINGLE(B5:C5),E1)",
+            "SUMIF(D1:D9,@B5:C5,E1)",
+            "SUMIF(D1:D9,B5:C5,E1)",
+        ),
+        // the ranges that are tested and added are never intersected
+        (
+            "SUMIF(D1:D9,B5,E1:E9)",
+            "SUMIF(D1:D9,B5,E1:E9)",
+            "SUMIF(D1:D9,B5,E1:E9)",
+        ),
+    ]);
+}
+
+// An array that is calculated is not a reference: SUMIF gives a sum for each of
+// its elements, and an operator written on it is kept.
+#[test]
+fn sumif_array_criteria_is_not_intersected() {
+    check(&[
+        (
+            "SUM(SUMIF(D1:D9,{1,2},E1:E9))",
+            "SUM(SUMIF(D1:D9,{1,2},E1:E9))",
+            "SUM(SUMIF(D1:D9,{1,2},E1:E9))",
+        ),
+        (
+            "SUM(SUMIF(D1:D9,_xlfn.SINGLE(_xlfn.UNIQUE(D1:D9)),E1:E9))",
+            "SUM(SUMIF(D1:D9,@UNIQUE(D1:D9),E1:E9))",
+            "SUM(SUMIF(D1:D9,_xlfn.SINGLE(_xlfn.UNIQUE(D1:D9)),E1:E9))",
+        ),
+    ]);
+}
