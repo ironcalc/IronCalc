@@ -248,6 +248,9 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_averagea(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        // A union of references, `(A1:A3,C1:C3)`, is taken area by area
+        let args = self.union_areas_as_arguments(args, cell);
+        let args: &[Node] = &args;
         if args.is_empty() {
             return CalcResult::new_args_number_error(cell);
         }
@@ -368,12 +371,21 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
-                CalcResult::Lambda(_) | CalcResult::Union(_) => {
-                    return CalcResult::Error {
-                        error: Error::NIMPL,
-                        origin: cell,
-                        message: "Arrays not supported yet".to_string(),
-                    }
+                // A LAMBDA that is not called is not a value, as in a cell
+                CalcResult::Lambda(_) => {
+                    return CalcResult::new_error(
+                        Error::CALC,
+                        cell,
+                        "A LAMBDA was passed but not called".to_string(),
+                    )
+                }
+                // Unions were taken apart into their areas above
+                CalcResult::Union(_) => {
+                    return CalcResult::new_error(
+                        Error::VALUE,
+                        cell,
+                        "Expected a value".to_string(),
+                    )
                 }
             };
         }
