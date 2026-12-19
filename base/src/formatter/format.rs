@@ -3,7 +3,7 @@ use crate::{locale::Locale, number_format::parse_finite_number};
 
 use super::{
     dates::{calendar_year, serial_to_weekday, serial_to_ymd, ymd_to_serial},
-    lexer::Compare,
+    lexer::{is_likely_date_number_format, Compare},
     parser::{ParsePart, Parser, TextToken},
 };
 
@@ -944,6 +944,7 @@ pub(crate) fn parse_date(
 /// "$ 123,345.678" => (123345.678, "$#,##0.00")
 /// "30.34%" => (0.3034, "0.00%")
 /// 100€ => (100, "100€")
+/// "(5)" => (-5, None), "($1,000)" => (-1000, "$#,##0")
 pub(crate) fn parse_formatted_number(
     original: &str,
     currencies: &[&str],
@@ -951,6 +952,9 @@ pub(crate) fn parse_formatted_number(
     date_system: DateSystem,
 ) -> Result<(f64, Option<String>), String> {
     let value = original.trim();
+    if let Some(parsed) = parse_accounting_negative(value, currencies, locale, date_system) {
+        return Ok(parsed);
+    }
     let scientific_format = "0.00E+00";
 
     let symbols = &locale.numbers.symbols;
@@ -1025,6 +1029,197 @@ pub(crate) fn parse_formatted_number(
         return Ok((f, Some("#,##0".to_string())));
     }
     Ok((f, None))
+}
+
+/// Accounting parentheses denote a negative number: `(5)` is -5, `($1,000)` and
+/// `$(5)` are currency, and `(5%)`, `(5)%`, `%(5)` and `(%5)` are percents.
+///
+/// The wrapped text is parsed as a positive formatted number and then negated.
+/// A sign inside the parentheses (`(-5)`, `(+5)`, `($-5)`) is not an accounting
+/// negative. Nested or unbalanced parentheses fail. A currency suffix inside
+/// the parentheses (`(5$)`, `(5€)`) fails, while the same suffix without
+/// parentheses still parses. Currency together with `%`, or more than one `%`,
+/// fails (`$(5)%`, `(5%)%`, `%(5)%`).
+fn parse_accounting_negative(
+    value: &str,
+    currencies: &[&str],
+    locale: &Locale,
+    date_system: DateSystem,
+) -> Option<(f64, Option<String>)> {
+    let span = split_accounting_parentheses(value, currencies)?;
+    // `%(5)%` has a percent on both sides of the parentheses.
+    if span.leading_percent && span.trailing_percent {
+        return None;
+    }
+    let mut inner = span.inner.trim();
+    if inner.is_empty() || inner.contains(['(', ')']) {
+        return None;
+    }
+    // `(%5)` is a leading percent. A second one, as in `(%5)%` or `(%5%)`, is not.
+    let mut percent = span.leading_percent || span.trailing_percent;
+    if let Some(rest) = inner.strip_prefix('%') {
+        if percent {
+            return None;
+        }
+        percent = true;
+        inner = rest.trim_start();
+        if inner.is_empty() {
+            return None;
+        }
+    }
+    // `(5%)%` and `%(5%)` carry a percent inside as well as outside.
+    if percent && inner.contains('%') {
+        return None;
+    }
+    // `(5$)` is not negative 5. `5$` without parentheses still is.
+    if is_suffix_currency(inner, currencies) {
+        return None;
+    }
+    let has_currency = span.leading_currency.is_some()
+        || currencies
+            .iter()
+            .any(|currency| !currency.is_empty() && inner.contains(*currency));
+    // `$(5)%` and `($5%)` mix a currency with a percent.
+    if has_currency && (percent || inner.contains('%')) {
+        return None;
+    }
+
+    let mut candidate = String::new();
+    if let Some(currency) = span.leading_currency {
+        candidate.push_str(currency);
+    }
+    candidate.push_str(inner);
+    // `(5%)` already ends in `%`. `%(5)`, `(%5)` and `(5)%` need one appended.
+    if percent {
+        candidate.push('%');
+    }
+    if has_explicit_number_sign(&candidate, currencies) {
+        return None;
+    }
+    // `candidate` has no parentheses, so this does not recurse.
+    let (number, format) =
+        parse_formatted_number(&candidate, currencies, locale, date_system).ok()?;
+    if number < 0.0 || format.as_deref().is_some_and(is_likely_date_number_format) {
+        return None;
+    }
+    // Negating 0 would produce -0, which is not what `(0)` means.
+    let number = if number == 0.0 { 0.0 } else { -number };
+    Some((number, format))
+}
+
+struct AccountingSpan<'a> {
+    leading_currency: Option<&'a str>,
+    leading_percent: bool,
+    inner: &'a str,
+    trailing_percent: bool,
+}
+
+/// One parenthesized span. A currency or `%` may sit before the `(`, and a
+/// `%` may sit just after the `)`. `$(5)` and `%(5)` match; `-(5)` does not.
+fn split_accounting_parentheses<'a>(
+    value: &'a str,
+    currencies: &'a [&str],
+) -> Option<AccountingSpan<'a>> {
+    let mut trailing_percent = false;
+    let mut body = value;
+    if let Some(before_percent) = value.strip_suffix('%') {
+        let before_percent = before_percent.trim_end();
+        if before_percent.ends_with(')') {
+            trailing_percent = true;
+            body = before_percent;
+        }
+    }
+
+    let mut leading_currency = None;
+    let mut leading_percent = false;
+    let mut wrapped = body;
+    for currency in currencies {
+        if currency.is_empty() {
+            continue;
+        }
+        if let Some(rest) = body.strip_prefix(currency) {
+            let rest = rest.trim_start();
+            if rest.starts_with('(') {
+                leading_currency = Some(*currency);
+                wrapped = rest;
+                break;
+            }
+        }
+    }
+    if leading_currency.is_none() {
+        if let Some(rest) = body.strip_prefix('%') {
+            let rest = rest.trim_start();
+            if rest.starts_with('(') {
+                leading_percent = true;
+                wrapped = rest;
+            }
+        }
+    }
+
+    let inner = wrapped.strip_prefix('(')?.strip_suffix(')')?;
+    Some(AccountingSpan {
+        leading_currency,
+        leading_percent,
+        inner,
+        trailing_percent,
+    })
+}
+
+/// `5$` and `5€` are suffix currencies. `$5` and `€5` are not, and neither is
+/// `5%` (the percent is removed before the check).
+fn is_suffix_currency(value: &str, currencies: &[&str]) -> bool {
+    let value = value.trim();
+    let value = value.strip_suffix('%').unwrap_or(value).trim_end();
+    if value.is_empty() {
+        return false;
+    }
+    let starts_with_currency = currencies
+        .iter()
+        .any(|currency| !currency.is_empty() && value.starts_with(currency));
+    let ends_with_currency = currencies
+        .iter()
+        .any(|currency| !currency.is_empty() && value.ends_with(currency));
+    ends_with_currency && !starts_with_currency
+}
+
+/// True when `value` carries a leading `+` or `-`, including one written on
+/// either side of a currency symbol (`-$5`, `$-5`). An exponent sign (`1.5E-2`)
+/// is part of the number, not a sign of the number.
+fn has_explicit_number_sign(value: &str, currencies: &[&str]) -> bool {
+    let value = value.trim();
+    if value.starts_with(['+', '-']) || signed_after_currency(value, currencies) {
+        return true;
+    }
+    if let Some(without_percent) = value.strip_suffix('%') {
+        let without_percent = without_percent.trim_end();
+        if without_percent.starts_with(['+', '-'])
+            || signed_after_currency(without_percent, currencies)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn signed_after_currency(value: &str, currencies: &[&str]) -> bool {
+    currencies.iter().any(|currency| {
+        if currency.is_empty() {
+            return false;
+        }
+        if let Some(rest) = value.strip_prefix(currency) {
+            let rest = rest.trim_start();
+            if rest.starts_with(['+', '-']) {
+                return true;
+            }
+        }
+        if let Some(rest) = value.strip_suffix(currency) {
+            let rest = rest.trim_end();
+            if rest.starts_with(['+', '-']) {
+                return true;
+            }
+        }
+        false
+    })
 }
 
 struct NumberOptions {
