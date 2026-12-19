@@ -934,6 +934,16 @@ impl PyModel {
         to_python(py, &settings)
     }
 
+    /// Returns the cell the workbook focuses on when it is opened
+    pub fn get_focus_on_open(&self) -> Option<(u32, i32, i32)> {
+        self.model.get_focus_on_open()
+    }
+
+    /// Sets the cell the workbook focuses on when it is opened
+    pub fn set_focus_on_open(&mut self, focus: Option<(u32, i32, i32)>) -> PyResult<()> {
+        self.model.set_focus_on_open(focus).map_err(to_py_err)
+    }
+
     #[allow(clippy::panic)]
     pub fn test_panic(&self) -> PyResult<()> {
         panic!("This function panics for testing panic handling");

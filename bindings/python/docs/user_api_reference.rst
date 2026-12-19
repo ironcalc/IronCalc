@@ -386,3 +386,10 @@ Workbook properties
 
    Resolves a color to a CSS hex string using the current workbook theme;
    returns ``""`` for no color.
+
+.. method:: UserModel.get_focus_on_open() -> tuple[int, int, int] | None
+.. method:: UserModel.set_focus_on_open(focus: tuple[int, int, int] | None)
+
+   The cell the workbook opens on, as ``(sheet, row, column)``, where ``sheet``
+   is the sheet index. It is saved to xlsx as the active sheet and selected cell.
+   With ``None`` the workbook opens on A1 of the first visible sheet.

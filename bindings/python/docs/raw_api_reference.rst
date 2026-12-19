@@ -203,3 +203,9 @@ Workbook properties
 .. method:: Model.get_language() -> str
 .. method:: Model.set_language(language: str)
 .. method:: Model.get_fmt_settings() -> dict
+.. method:: Model.get_focus_on_open() -> tuple[int, int, int] | None
+.. method:: Model.set_focus_on_open(focus: tuple[int, int, int] | None)
+
+   The cell the workbook opens on, as ``(sheet, row, column)``, where ``sheet``
+   is the sheet index. It is saved to xlsx as the active sheet and selected cell.
+   With ``None`` the workbook opens on A1 of the first visible sheet.
