@@ -114,3 +114,14 @@ fn preserves_sums_grouped_on_the_right() {
     assert_formula_round_trip("A1+(A2-A3)", "A1+(A2-A3)");
     assert_formula_round_trip("(A1+A2)+A3", "A1+A2+A3");
 }
+
+#[test]
+fn preserves_comparisons_under_concatenation() {
+    assert_formula_round_trip("(A1=A2)&A3", "(A1=A2)&A3");
+    assert_formula_round_trip("A1&(A2=A3)", "A1&(A2=A3)");
+    assert_formula_round_trip("(A1<A2)&(A2<>A3)", "(A1<A2)&(A2<>A3)");
+    assert_formula_round_trip("A1&A2=A3", "A1&A2=A3");
+    assert_formula_round_trip("A1&(A2&A3)", "A1&(A2&A3)");
+    assert_formula_round_trip("(A1&A2)&A3", "A1&A2&A3");
+    assert_formula_round_trip("(A1+A2)&A3", "A1+A2&A3");
+}

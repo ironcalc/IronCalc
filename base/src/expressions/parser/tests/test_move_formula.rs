@@ -729,8 +729,36 @@ fn test_move_grouped_arithmetic_and_comparisons() {
         ("A1-(A2&A3)", "B4-(B5&B6)"),
         ("A1+(A2+A3)", "B4+(B5+B6)"),
         ("A1<(A2<A3)", "B4<(B5<B6)"),
+        // a comparison inside a concatenation
+        ("(A1=A2)&A3", "(B4=B5)&B6"),
+        ("A1&(A2=A3)", "B4&(B5=B6)"),
+        ("A1&A2=A3", "B4&B5=B6"),
+        ("(A1+A2)&A3", "B4+B5&B6"),
+        // powers
+        ("(A1+A2)^A3", "(B4+B5)^B6"),
+        ("(A1*A2)^A3", "(B4*B5)^B6"),
+        ("(A1&A2)^A3", "(B4&B5)^B6"),
+        ("(A1=A2)^A3", "(B4=B5)^B6"),
+        ("A1^(A2+A3)", "B4^(B5+B6)"),
+        ("A1^(A2/A3)", "B4^(B5/B6)"),
+        ("A1^(A2^A3)", "B4^(B5^B6)"),
+        ("(A1^A2)^A3", "B4^B5^B6"),
+        ("A1+A2^A3", "B4+B5^B6"),
+        ("(-A1)^A2", "-B4^B5"),
+        ("-(A1^A2)", "-(B4^B5)"),
+        ("A1^-A2", "B4^-B5"),
+        ("SUM(A1:A3)^A2", "SUM(B4:B6)^B5"),
     ] {
         let node = parser.parse(input, &cell);
-        assert_eq!(move_formula(&node, &context), expected);
+        let moved = move_formula(&node, &context);
+        assert_eq!(moved, expected);
+        // What is written reads back as the same formula, three rows down
+        // and a column to the right
+        let target = CellReferenceRC {
+            sheet: cell.sheet.clone(),
+            row: cell.row + 3,
+            column: cell.column + 1,
+        };
+        assert_eq!(parser.parse(&moved, &target), node, "{input}");
     }
 }
