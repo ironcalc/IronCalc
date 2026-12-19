@@ -687,5 +687,119 @@
       "iso": "EUR",
       "symbol": "€"
     }
+  },
+  "pt": {
+    "dates": {
+      "day_names": [
+        "domingo",
+        "segunda-feira",
+        "terça-feira",
+        "quarta-feira",
+        "quinta-feira",
+        "sexta-feira",
+        "sábado"
+      ],
+      "day_names_short": [
+        "dom.",
+        "seg.",
+        "ter.",
+        "qua.",
+        "qui.",
+        "sex.",
+        "sáb."
+      ],
+      "months": [
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro"
+      ],
+      "months_short": [
+        "jan.",
+        "fev.",
+        "mar.",
+        "abr.",
+        "mai.",
+        "jun.",
+        "jul.",
+        "ago.",
+        "set.",
+        "out.",
+        "nov.",
+        "dez."
+      ],
+      "months_letter": [
+        "J",
+        "F",
+        "M",
+        "A",
+        "M",
+        "J",
+        "J",
+        "A",
+        "S",
+        "O",
+        "N",
+        "D"
+      ],
+      "date_formats": {
+        "full": "dddd, d \"de\" mmmm \"de\" yyyy",
+        "long": "d \"de\" mmmm \"de\" yyyy",
+        "medium": "d \"de\" mmm \"de\" yyyy",
+        "short": "dd/mm/yyyy"
+      },
+      "time_formats": {
+        "full": "HH:mm:ss zzzz",
+        "long": "HH:mm:ss z",
+        "medium": "HH:mm:ss",
+        "short": "HH:mm"
+      },
+      "date_time_formats": {
+        "full": "{1} {0}",
+        "long": "{1} {0}",
+        "medium": "{1} {0}",
+        "short": "{1} {0}"
+      }
+    },
+    "numbers": {
+      "symbols-numberSystem-latn": {
+        "decimal": ",",
+        "group": ".",
+        "list": ";",
+        "percentSign": "%",
+        "plusSign": "+",
+        "minusSign": "-",
+        "approximatelySign": "~",
+        "exponential": "E",
+        "superscriptingExponent": "×",
+        "perMille": "‰",
+        "infinity": "∞",
+        "nan": "NaN",
+        "timeSeparator": ":"
+      },
+      "decimalFormats-numberSystem-latn": {
+        "standard": "#,##0.###"
+      },
+      "currencyFormats-numberSystem-latn": {
+        "standard": "¤ #,##0.00",
+        "standard-alphaNextToNumber": "¤ #,##0.00",
+        "standard-noCurrency": "#,##0.00",
+        "accounting": "¤ #,##0.00",
+        "accounting-alphaNextToNumber": "¤ #,##0.00",
+        "accounting-noCurrency": "#,##0.00"
+      }
+    },
+    "currency": {
+      "iso": "BRL",
+      "symbol": "R$"
+    }
   }
 }

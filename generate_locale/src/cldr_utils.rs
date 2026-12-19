@@ -45,6 +45,8 @@ pub fn cldr_to_excel_date_format(cldr_pattern: &str) -> String {
                 "dddd, d \"de\" mmmm \"de\" yyyy",
             );
             m.insert("d 'de' MMMM 'de' y", "d \"de\" mmmm \"de\" yyyy");
+            // Portuguese medium date, same literal "de"
+            m.insert("d 'de' MMM 'de' y", "d \"de\" mmm \"de\" yyyy");
             // medium here reuses "d MMM y" → already in map above
             m.insert("d/M/yy", "d/m/yy");
 
