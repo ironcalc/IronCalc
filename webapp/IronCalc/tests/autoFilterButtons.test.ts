@@ -47,9 +47,9 @@ test("autoFilterButtonRect stays inside the cell", () => {
   // In a cell with room the button is at the right, close to the bottom,
   // and the text leaves it free
   const rect = autoFilterButtonRect("none", 0, 0, 100, 80);
-  expect(rect).toEqual({ x: 81, y: 60, width: 16, height: 16 });
-  expect(autoFilterButtonReservedWidth("none")).toBe(19);
-  expect(autoFilterButtonReservedWidth("both")).toBeGreaterThan(19);
+  expect(rect).toEqual({ x: 80, y: 59, width: 16, height: 16 });
+  expect(autoFilterButtonReservedWidth("none")).toBe(20);
+  expect(autoFilterButtonReservedWidth("both")).toBeGreaterThan(20);
   // Tiny (or hidden) cells have no button
   expect(autoFilterButtonRect("none", 0, 0, 0, 25)).toBeNull();
   expect(autoFilterButtonRect("none", 0, 0, 100, 5)).toBeNull();

@@ -23,14 +23,36 @@ export class AutoFilterLayer {
     row: number;
     columnStart: number;
     kinds: AutoFilterButtonKind[];
+    descending: boolean;
   } | null;
   // The buttons painted in the last render, for hit-testing
   private buttons: AutoFilterButton[];
+  // The header cell of the button the pointer is over, if any, and whether
+  // the button is being pressed
+  private hovered: { row: number; column: number; pressed: boolean } | null;
 
   constructor(worksheet: WorksheetCanvas) {
     this.worksheet = worksheet;
     this.header = null;
     this.buttons = [];
+    this.hovered = null;
+  }
+
+  // Sets the button the pointer is over and whether it is pressed. Returns
+  // whether that changed, and then the buttons need to be painted again.
+  setHovered(button: AutoFilterButton | null, pressed: boolean): boolean {
+    const hovered = button
+      ? { row: button.row, column: button.column, pressed }
+      : null;
+    if (
+      hovered?.row === this.hovered?.row &&
+      hovered?.column === this.hovered?.column &&
+      hovered?.pressed === this.hovered?.pressed
+    ) {
+      return false;
+    }
+    this.hovered = hovered;
+    return true;
   }
 
   // The header row of the autofilter of the selected sheet, if there is one
@@ -51,6 +73,7 @@ export class AutoFilterLayer {
       row: range.rowStart,
       columnStart: range.columnStart,
       kinds,
+      descending: autoFilter.sort?.descending ?? false,
     };
   }
 
@@ -167,7 +190,19 @@ export class AutoFilterLayer {
         ctx.beginPath();
         ctx.rect(clip[0], clip[1], clip[2], clip[3]);
         ctx.clip();
-        drawAutoFilterButton(ctx, { ...rect, kind }, this.worksheet.theme);
+        const isHovered =
+          this.hovered?.row === row && this.hovered?.column === buttonColumn;
+        drawAutoFilterButton(
+          ctx,
+          {
+            ...rect,
+            kind,
+            descending: header.descending,
+            hovered: isHovered,
+            pressed: isHovered && (this.hovered?.pressed ?? false),
+          },
+          this.worksheet.theme,
+        );
         ctx.restore();
         this.buttons.push({
           ...rect,
