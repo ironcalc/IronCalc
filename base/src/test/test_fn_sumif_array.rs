@@ -184,3 +184,37 @@ fn sumif_intersected_criteria() {
     assert_eq!(model._get_text("H1"), "40");
     assert_eq!(model._get_text("H2"), "20");
 }
+
+// With a whole column to test, the range of values ends at the last row
+// without starting at the first one.
+#[test]
+fn sumif_whole_column_and_values_from_another_row() {
+    let mut model = numeric_model();
+    model._set("D1", r#"=SUMIF(A:A,">1",B2:B5)"#);
+    model._set("D2", r#"=SUMIF(A:A,">1",B2)"#);
+    model._set("D3", r#"=AVERAGEIF(A:A,">1",B2:B5)"#);
+    model._set("D4", r#"=SUMIF(1:1,">0",A2)"#);
+    model._set("D5", r#"=SUMIF(A:A,">1",B9)"#);
+    model.evaluate();
+    // A2:A5 are paired with B3:B6
+    assert_eq!(model._get_text("D1"), "120");
+    assert_eq!(model._get_text("D2"), "120");
+    assert_eq!(model._get_text("D3"), "40");
+    // A1, B1 and D1 are paired with A2, B2 and D2
+    assert_eq!(model._get_text("D4"), "142");
+    assert_eq!(model._get_text("D5"), "0");
+}
+
+// The cells below the data are not walked, but a spill that lands there counts.
+#[test]
+fn sumif_whole_column_sees_a_spill_below_the_data() {
+    let mut model = numeric_model();
+    model._set("D1", r#"=SUMIF(A:A,"",B2:B5)"#);
+    model._set("B8", "=SEQUENCE(4)");
+    model.evaluate();
+    // A7:A10 are empty and paired with B8:B11
+    assert_eq!(model._get_text("D1"), "10");
+    model._set("B8", "=SEQUENCE(5)");
+    model.evaluate();
+    assert_eq!(model._get_text("D1"), "15");
+}

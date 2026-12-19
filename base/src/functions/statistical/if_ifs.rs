@@ -263,10 +263,19 @@ impl<'a> Model<'a> {
         let mut right_row = sum_range.right.row;
         let mut right_column = sum_range.right.column;
 
+        // A range that reaches the last row or column is clipped wherever it
+        // starts: SUMIF over a whole column moves its range of values to end
+        // there, and the cells past the used area are empty all the same.
+        let clip_row = if right_row == LAST_ROW { 1 } else { left_row };
+        let clip_column = if right_column == LAST_COLUMN {
+            1
+        } else {
+            left_column
+        };
         match self.clip_to_used_area(
             sum_range.left.sheet,
-            left_row,
-            left_column,
+            clip_row,
+            clip_column,
             right_row,
             right_column,
         ) {
