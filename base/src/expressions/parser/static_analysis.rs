@@ -224,16 +224,15 @@ fn add_implicit_intersection_to_ranges(node: &mut Node, add: bool) {
             let arg_count = args.len();
             let signature = get_function_args_signature(kind, arg_count);
             for index in 0..arg_count {
-                if matches!(signature[index], Signature::Scalar)
-                    && matches!(
+                let intersect = match signature[index] {
+                    Signature::Scalar => matches!(
                         run_static_analysis_on_node(&args[index]),
                         StaticResult::Range(_, _) | StaticResult::Unknown
-                    )
-                {
-                    add_implicit_intersection(&mut args[index], true);
-                } else {
-                    add_implicit_intersection(&mut args[index], false);
-                }
+                    ),
+                    Signature::ScalarReference => is_reference(&args[index]),
+                    Signature::Vector | Signature::Error => false,
+                };
+                add_implicit_intersection(&mut args[index], intersect);
             }
             // There are some function that will never add an automatic II:
             let new_function = matches!(kind, Function::Let | Function::Lambda);
@@ -330,8 +329,16 @@ pub fn remove_redundant_implicit_intersection(node: &mut Node, add: bool) {
             let signature = get_function_args_signature(kind, arg_count);
             for index in 0..arg_count {
                 // Scalar arguments are an intersecting context; vector arguments
-                // (ranges/arrays) are not.
-                let child_add = matches!(signature[index], Signature::Scalar);
+                // (ranges/arrays) are not. An argument that only intersects
+                // references is one if what is intersected is a reference.
+                let child_add = match signature[index] {
+                    Signature::Scalar => true,
+                    Signature::ScalarReference => matches!(
+                        &args[index],
+                        Node::ImplicitIntersection { child, .. } if is_reference(child)
+                    ),
+                    Signature::Vector | Signature::Error => false,
+                };
                 remove_redundant_implicit_intersection(&mut args[index], child_add);
             }
         }
@@ -427,7 +434,7 @@ pub(crate) fn run_static_analysis_on_node(node: &Node) -> StaticResult {
             if absolute_row1 != absolute_row2 || absolute_column1 != absolute_column2 {
                 StaticResult::Unknown
             } else {
-                StaticResult::Range(row2 - row1, column2 - column1)
+                StaticResult::Range(row2 - row1 + 1, column2 - column1 + 1)
             }
         }
         Node::OpRangeKind { .. } | Node::OpIntersectKind { .. } | Node::OpUnionKind(_) => {
@@ -608,7 +615,20 @@ fn static_analysis_index(args: &[Node]) -> StaticResult {
 enum Signature {
     Scalar,
     Vector,
+    // A reference is intersected, like in a `Scalar`. Any other array is left
+    // alone, like in a `Vector`: the function works it out element by element.
+    ScalarReference,
     Error,
+}
+
+/// True if the node is a reference to a range of cells, as opposed to an array
+/// that is the result of a calculation.
+fn is_reference(node: &Node) -> bool {
+    match node {
+        Node::RangeKind { .. } | Node::OpRangeKind { .. } | Node::OpIntersectKind { .. } => true,
+        Node::DefinedNameKind { formula, .. } => is_range_reference(formula),
+        _ => matches!(run_static_analysis_on_node(node), StaticResult::Range(_, _)),
+    }
 }
 
 fn args_signature_no_args(arg_count: usize) -> Vec<Signature> {
@@ -688,15 +708,21 @@ fn args_signature_sumif(arg_count: usize) -> Vec<Signature> {
     }
 }
 
-/// SUMIF signature with the criteria argument as a `Vector` instead of a
-/// `Scalar`. This stops a range/array criteria from being collapsed by implicit
-/// intersection, so SUMIF can spill one sum per criterion. (COUNTIF/AVERAGEIF
-/// keep the classic [`args_signature_sumif`], intersecting range criteria.)
+/// SUMIF signature with the criteria argument as a `ScalarReference` instead
+/// of a `Scalar`. A formula that is not an array formula intersects a range
+/// given as criteria, `SUMIF(A1:A9,C1:D1)` is `SUMIF(A1:A9,@C1:D1)`, but an
+/// array that is calculated is not collapsed: `SUMIF(A1:A9,UNIQUE(A1:A9))`
+/// gives one sum per criterion. (COUNTIF/AVERAGEIF keep the classic
+/// [`args_signature_sumif`], intersecting any criteria.)
 fn args_signature_sumif_spill(arg_count: usize) -> Vec<Signature> {
     if arg_count == 2 {
-        vec![Signature::Vector, Signature::Vector]
+        vec![Signature::Vector, Signature::ScalarReference]
     } else if arg_count == 3 {
-        vec![Signature::Vector, Signature::Vector, Signature::Vector]
+        vec![
+            Signature::Vector,
+            Signature::ScalarReference,
+            Signature::Vector,
+        ]
     } else {
         vec![Signature::Error; arg_count]
     }
