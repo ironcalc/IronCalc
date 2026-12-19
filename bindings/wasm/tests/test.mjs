@@ -474,3 +474,67 @@ test('focus on open', () => {
     model = Model.fromBytes(model.toBytes(), 'en');
     assert.deepStrictEqual(Array.from(model.getSelectedCell()), [0, 1, 1]);
 });
+
+test('getCellValue gives values unformatted', () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    model.setUserInput(0, 1, 1, '3.14159');
+    model.updateRangeStyle({ sheet: 0, row: 1, column: 1, width: 1, height: 1 }, "num_fmt", "0.00");
+    model.setUserInput(0, 2, 1, "'001");
+    model.setUserInput(0, 3, 1, 'FALSE');
+    model.setUserInput(0, 4, 1, '=VLOOKUP(9,A1:A3,1,FALSE)');
+    model.setUserInput(0, 5, 1, '=A1*2');
+    model.setUserInput(0, 1, 2, '=SEQUENCE(3)');
+    model.setUserInput(0, 6, 1, '#N/A');
+    model.evaluate();
+
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 1), "3.14");
+    assert.deepStrictEqual(model.getCellValue(0, 1, 1), { type: "number", value: 3.14159 });
+    assert.deepStrictEqual(model.getCellValue(0, 2, 1), { type: "text", value: "001" });
+    assert.deepStrictEqual(model.getCellValue(0, 3, 1), { type: "boolean", value: false });
+    assert.deepStrictEqual(model.getCellValue(0, 4, 1), { type: "error", value: "#N/A" });
+    assert.deepStrictEqual(model.getCellValue(0, 5, 1), { type: "number", value: 6.28318 });
+    assert.deepStrictEqual(model.getCellValue(0, 6, 1), { type: "error", value: "#N/A" });
+    assert.deepStrictEqual(model.getCellValue(0, 9, 9), { type: "empty" });
+    // A cell the formula spills into
+    assert.deepStrictEqual(model.getCellValue(0, 3, 2), { type: "number", value: 3 });
+    assert.throws(() => model.getCellValue(0, 0, 1));
+
+    assert.deepStrictEqual(model.getCellValuesBlock(0, 2, 1, 2, 2), [
+        [{ type: "text", value: "001" }, { type: "number", value: 2 }],
+        [{ type: "boolean", value: false }, { type: "number", value: 3 }],
+    ]);
+    assert.throws(() => model.getCellValuesBlock(0, 1, 1, 0, 1));
+    assert.throws(() => model.getCellValuesBlock(0, 1, 16384, 2, 1));
+});
+
+test('getCellValue gives the error codes in English whatever the language', () => {
+    const model = new Model('Workbook1', 'de', 'UTC', 'de');
+    model.setUserInput(0, 1, 1, '=1/0');
+    model.evaluate();
+    assert.strictEqual(model.getFormattedCellValue(0, 1, 1), '#DIV/0!');
+    assert.deepStrictEqual(model.getCellValue(0, 1, 1), { type: "error", value: "#DIV/0!" });
+    model.setUserInput(0, 2, 1, '=NV()');
+    model.evaluate();
+    assert.deepStrictEqual(model.getCellValue(0, 2, 1), { type: "error", value: "#N/A" });
+});
+
+test('getCellFormula gives the formula in English whatever the locale', () => {
+    const model = new Model('Workbook1', 'de', 'UTC', 'de');
+    model.setUserInput(0, 1, 1, '1,5');
+    model.setUserInput(0, 2, 1, '2,25');
+    model.setUserInput(0, 1, 2, '=SUMME(A1;A2;0,25)');
+    model.setUserInput(0, 2, 2, '=WENN(A1>1;"groß";"klein")');
+    model.setUserInput(0, 3, 2, '=SEQUENZ(2)');
+    model.evaluate();
+
+    assert.deepStrictEqual(model.getCellValue(0, 1, 2), { type: "number", value: 4 });
+    assert.strictEqual(model.getCellFormula(0, 1, 2), '=SUM(A1,A2,0.25)');
+    assert.strictEqual(model.getCellFormula(0, 2, 2), '=IF(A1>1,"groß","klein")');
+    assert.strictEqual(model.getCellFormula(0, 3, 2), '=SEQUENCE(2)');
+    // No formula: a value, an empty cell and a cell the formula spills into
+    assert.strictEqual(model.getCellFormula(0, 1, 1), undefined);
+    assert.strictEqual(model.getCellFormula(0, 9, 9), undefined);
+    assert.strictEqual(model.getCellFormula(0, 4, 2), undefined);
+    // What the user sees is still localised
+    assert.strictEqual(model.getCellContent(0, 1, 2), '=SUMME(A1;A2;0,25)');
+});
