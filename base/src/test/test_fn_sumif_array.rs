@@ -123,3 +123,64 @@ fn sumif_array_criteria_with_no_match() {
     assert_eq!(model._get_text("D1"), "120");
     assert_eq!(model._get_text("E1"), "0");
 }
+
+// ── The cells that are added are the ones in the positions of the criteria range ──
+
+#[test]
+fn sumif_sum_range_takes_the_shape_of_the_criteria_range() {
+    let mut model = numeric_model();
+    // only the top left cell of the sum range counts
+    model._set("D1", r#"=SUMIF(A1:A5,">2",B1)"#);
+    model._set("D2", r#"=SUMIF(A1:A5,">2",B1:B2)"#);
+    // a sum range that is too long is cut
+    model._set("D3", r#"=SUMIF(A1:A3,">0",B1:B5)"#);
+    // the sum range may start in another row
+    model._set("D4", r#"=SUMIF(A1:A4,">2",B2)"#);
+    // a row of sums for a row of criteria
+    model._set("D5", r#"=SUM(SUMIF(A1:A5,{1,5},B1))"#);
+    model.evaluate();
+    assert_eq!(model._get_text("D1"), "120");
+    assert_eq!(model._get_text("D2"), "120");
+    assert_eq!(model._get_text("D3"), "60");
+    // A3 and A4 are more than 2: B4+B5
+    assert_eq!(model._get_text("D4"), "90");
+    assert_eq!(model._get_text("D5"), "60");
+}
+
+#[test]
+fn sumif_sum_range_of_two_columns() {
+    let mut model = new_empty_model();
+    model._set("A1", "1");
+    model._set("B1", "2");
+    model._set("A2", "3");
+    model._set("B2", "4");
+    model._set("D1", "10");
+    model._set("E1", "20");
+    model._set("D2", "30");
+    model._set("E2", "40");
+    model._set("G1", r#"=SUMIF(A1:B2,">1",D1)"#);
+    model._set("G2", r#"=SUMIF(A1:B2,">1",D1:D2)"#);
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "90");
+    assert_eq!(model._get_text("G2"), "90");
+}
+
+// An error given as criteria matches the cells with that error, and a range
+// that the formula does not cross is such an error.
+#[test]
+fn sumif_intersected_criteria() {
+    let mut model = numeric_model();
+    model._set("A2", "=1/0");
+    model._set("A4", r#"=1+"a""#);
+    model._set("F9", "3");
+    model._set("G9", "5");
+    // column G crosses F9:G9 in G9
+    model._set("G1", "=SUMIF(A1:A5,@F9:G9,B1)");
+    // column H does not cross it: the criteria is #VALUE!, the error in A4
+    model._set("H1", "=SUMIF(A1:A5,@F9:G9,B1)");
+    model._set("H2", "=SUMIF(A1:A5,#DIV/0!,B1)");
+    model.evaluate();
+    assert_eq!(model._get_text("G1"), "50");
+    assert_eq!(model._get_text("H1"), "40");
+    assert_eq!(model._get_text("H2"), "20");
+}

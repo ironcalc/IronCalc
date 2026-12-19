@@ -61,3 +61,39 @@ fn test_fn_averageifs_whole_column_sees_a_spill_beyond_the_used_area() {
         assert_eq!(model.evaluation.restarts_in_last_evaluation, 1, "{formula}");
     }
 }
+
+// The cells that are averaged are the ones in the positions of the range that
+// is tested, starting at the top left cell of the average range.
+#[test]
+fn averageif_average_range_takes_the_shape_of_the_criteria_range() {
+    let mut model = new_empty_model();
+    for (i, (a, b)) in [(1, 10), (2, 20), (2, 30), (3, 40), (5, 50)]
+        .iter()
+        .enumerate()
+    {
+        let row = i + 1;
+        model._set(&format!("A{row}"), &a.to_string());
+        model._set(&format!("B{row}"), &b.to_string());
+    }
+    model._set("D1", "=AVERAGEIF(A1:A5,2,B1:B5)");
+    // only the top left cell of the average range counts
+    model._set("D2", "=AVERAGEIF(A1:A5,2,B1)");
+    model._set("D3", "=AVERAGEIF(A1:A5,2,B1:B2)");
+    // an average range that is too long is cut
+    model._set("D4", "=AVERAGEIF(A1:A3,\">0\",B1:B5)");
+    // the average range may start in another row
+    model._set("D5", "=AVERAGEIF(A1:A4,2,B2)");
+    // nothing to average
+    model._set("D6", "=AVERAGEIF(A1:A5,7,B1)");
+    model._set("D7", "=AVERAGEIF(A1:A5,\">1\")");
+    model._set("D8", "=AVERAGEIF(A1:A5)");
+    model.evaluate();
+    assert_eq!(model._get_text("D1"), "25");
+    assert_eq!(model._get_text("D2"), "25");
+    assert_eq!(model._get_text("D3"), "25");
+    assert_eq!(model._get_text("D4"), "20");
+    assert_eq!(model._get_text("D5"), "35");
+    assert_eq!(model._get_text("D6"), "#DIV/0!");
+    assert_eq!(model._get_text("D7"), "3");
+    assert_eq!(model._get_text("D8"), "#ERROR!");
+}

@@ -40,15 +40,40 @@ impl<'a> Model<'a> {
     /// AVERAGEIF(criteria_range, criteria, [average_range])
     /// if average_rage is missing then criteria_range will be used
     pub(crate) fn fn_averageif(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
-        if args.len() == 2 {
-            let arguments = vec![args[0].clone(), args[0].clone(), args[1].clone()];
-            self.fn_averageifs(&arguments, cell)
-        } else if args.len() == 3 {
-            let arguments = vec![args[2].clone(), args[0].clone(), args[1].clone()];
-            self.fn_averageifs(&arguments, cell)
-        } else {
-            CalcResult::new_args_number_error(cell)
+        let (criteria_range, criteria, average_range) = match args.len() {
+            2 => (&args[0], &args[1], &args[0]),
+            3 => (&args[0], &args[1], &args[2]),
+            _ => return CalcResult::new_args_number_error(cell),
+        };
+        let (criteria_range, average_range) =
+            match self.if_ranges(criteria_range, average_range, cell) {
+                Ok(ranges) => ranges,
+                Err(e) => return e,
+            };
+        let criterion = self.evaluate_node_in_context(criteria, cell);
+        let fn_criteria = [build_criteria(&criterion, self.locale, self.date_system())];
+        let mut total = 0.0;
+        let mut count = 0.0;
+        if let Err(e) = self.run_ifs(
+            &average_range,
+            std::slice::from_ref(&criteria_range),
+            &fn_criteria,
+            cell,
+            |value| {
+                total += value;
+                count += 1.0;
+            },
+        ) {
+            return e;
         }
+        if count == 0.0 {
+            return CalcResult::Error {
+                error: Error::DIV,
+                origin: cell,
+                message: "division by 0".to_string(),
+            };
+        }
+        CalcResult::Number(total / count)
     }
 
     // FIXME: This function shares a lot of code with apply_ifs. Can we merge them?
@@ -284,6 +309,30 @@ impl<'a> Model<'a> {
         Ok(())
     }
 
+    /// The range that is tested and the range of the values of SUMIF and
+    /// AVERAGEIF.
+    ///
+    /// Only the top left cell of the range of values counts: the values are the
+    /// cells in the positions of the range that is tested, so
+    /// `SUMIF(A1:A9,"x",B1)` adds over B1:B9 and `SUMIF(A1:A3,"x",B1:B9)` over
+    /// B1:B3.
+    fn if_ranges(
+        &mut self,
+        criteria_range: &Node,
+        value_range: &Node,
+        cell: CellReferenceIndex,
+    ) -> Result<(Range, Range), CalcResult> {
+        let mut value_range = self.node_to_range(value_range, cell)?;
+        let criteria_range = self.node_to_range(criteria_range, cell)?;
+        value_range.right.row = (value_range.left.row + criteria_range.right.row
+            - criteria_range.left.row)
+            .min(LAST_ROW);
+        value_range.right.column = (value_range.left.column + criteria_range.right.column
+            - criteria_range.left.column)
+            .min(LAST_COLUMN);
+        Ok((criteria_range, value_range))
+    }
+
     /// Evaluates `node` and requires it to be a single-sheet range.
     ///
     /// The node is evaluated in reference context, so a reference stays a range
@@ -326,11 +375,15 @@ impl<'a> Model<'a> {
         sum_range: &Node,
         cell: CellReferenceIndex,
     ) -> CalcResult {
+        let (criteria_range, sum_range) = match self.if_ranges(criteria_range, sum_range, cell) {
+            Ok(ranges) => ranges,
+            Err(e) => return e,
+        };
+        let criteria_value = self.evaluate_node_in_context(criteria, cell);
+
         // Collect the criteria into a 2-D grid of scalar values. A scalar
-        // criterion takes the ordinary (non-spilling) SUMIFS path.
-        let criteria_grid: Vec<Vec<CalcResult>> = match self
-            .evaluate_node_in_context(criteria, cell)
-        {
+        // criterion gives a single sum.
+        let criteria_grid: Vec<Vec<CalcResult>> = match criteria_value {
             CalcResult::Range { left, right } => {
                 if left.sheet != right.sheet {
                     return CalcResult::new_error(
@@ -361,24 +414,24 @@ impl<'a> Model<'a> {
                         .collect()
                 })
                 .collect(),
-            _ => {
-                // Single criterion: delegate to SUMIFS, which returns a scalar.
-                let arguments = vec![sum_range.clone(), criteria_range.clone(), criteria.clone()];
-                return self.fn_sumifs(&arguments, cell);
+            criterion => {
+                let fn_criteria = [build_criteria(&criterion, self.locale, self.date_system())];
+                let mut total = 0.0;
+                return match self.run_ifs(
+                    &sum_range,
+                    std::slice::from_ref(&criteria_range),
+                    &fn_criteria,
+                    cell,
+                    |v| total += v,
+                ) {
+                    Ok(()) => CalcResult::Number(total),
+                    Err(e) => e,
+                };
             }
         };
 
-        // Range/array criteria: resolve the ranges once, then compute one sum
-        // per criterion and spill the results.
-        let sum_range = match self.node_to_range(sum_range, cell) {
-            Ok(r) => r,
-            Err(e) => return e,
-        };
-        let criteria_range = match self.node_to_range(criteria_range, cell) {
-            Ok(r) => r,
-            Err(e) => return e,
-        };
-
+        // Range/array criteria: compute one sum per criterion and spill the
+        // results.
         let mut output: Vec<Vec<ArrayNode>> = Vec::with_capacity(criteria_grid.len());
         for criteria_row in &criteria_grid {
             let mut out_row: Vec<ArrayNode> = Vec::with_capacity(criteria_row.len());
