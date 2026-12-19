@@ -156,8 +156,9 @@ pub(crate) fn range_operand_needs_parentheses(node: &Node) -> bool {
     matches!(node, Node::OpIntersectKind { .. })
 }
 
-/// Comparisons and arithmetic are left-associative. Keep lower-precedence
-/// operands and equally binding right operands grouped in both formula writers.
+/// Comparisons, concatenation and arithmetic are left-associative, `^`
+/// included. Keep lower-precedence operands and equally binding right operands
+/// grouped in both formula writers.
 fn comparison_or_arithmetic_operand_needs_parentheses(
     parent: &Node,
     operand: &Node,
@@ -169,6 +170,7 @@ fn comparison_or_arithmetic_operand_needs_parentheses(
         OpConcatenateKind { .. } => Some(1),
         OpSumKind { .. } => Some(2),
         OpProductKind { .. } => Some(3),
+        OpPowerKind { .. } => Some(4),
         _ => None,
     };
     match (precedence(parent), precedence(operand)) {

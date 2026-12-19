@@ -584,6 +584,8 @@ fn test_grouped_arithmetic_and_comparison_round_trip() {
         ("=A1*(A2&A3)", CellValue::Number(23.0)),
         ("=A1<(A2<A3)", CellValue::Boolean(true)),
         ("=(A1&A2)+A3", CellValue::Number(15.0)),
+        ("=(A1=A2)&A3", CellValue::String("FALSE3".to_string())),
+        ("=A1&(A2=A3)", CellValue::String("1FALSE".to_string())),
     ] {
         model._set("B1", input);
         let saved = model.get_cell_formula(0, 1, 2).unwrap().unwrap();

@@ -424,11 +424,9 @@ fn to_string_moved(
                 .collect();
             format!("({})", areas.join(separator))
         }
-        OpConcatenateKind { left, right } => format!(
-            "{}&{}",
-            to_string_moved(left, move_context, locale, language),
-            to_string_moved(right, move_context, locale, language),
-        ),
+        OpConcatenateKind { left, right } => {
+            format!("{}&{}", side(left, false), side(right, true))
+        }
         CompareKind { kind, left, right } => {
             format!("{}{}{}", side(left, false), kind, side(right, true))
         }
@@ -438,11 +436,9 @@ fn to_string_moved(
         OpProductKind { kind, left, right } => {
             format!("{}{}{}", side(left, false), kind, side(right, true))
         }
-        OpPowerKind { left, right } => format!(
-            "{}^{}",
-            to_string_moved(left, move_context, locale, language),
-            to_string_moved(right, move_context, locale, language),
-        ),
+        OpPowerKind { left, right } => {
+            format!("{}^{}", side(left, false), side(right, true))
+        }
         NamedFunctionKind { name, args, id: _ } => {
             move_function(name, args, move_context, locale, language)
         }
