@@ -2927,6 +2927,17 @@ export default class WorksheetCanvas {
     return this.autoFilter.getButtonAt(x, y);
   }
 
+  // Paints the autofilter button the pointer is over (null if none) as
+  // hovered, or as pressed
+  setHoveredAutoFilterButton(
+    button: AutoFilterButton | null,
+    pressed = false,
+  ): void {
+    if (this.autoFilter.setHovered(button, pressed)) {
+      this.renderSheet();
+    }
+  }
+
   private drawActiveRanges(topLeftCell: Cell, bottomRightCell: Cell): void {
     let activeRanges = this.workbookState.getActiveRanges();
     const ctx = this.ctx;

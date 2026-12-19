@@ -165,10 +165,13 @@ const usePointer = (options: PointerSettings): PointerEvents => {
       // tells they can be clicked
       const wrapper = options.worksheetElement.current;
       if (wrapper) {
-        const isOverButton =
-          options.onAutoFilterButton !== undefined &&
-          !isDragging() &&
-          worksheet.getAutoFilterButtonAt(x, y) !== null;
+        const button =
+          options.onAutoFilterButton !== undefined && !isDragging()
+            ? worksheet.getAutoFilterButtonAt(x, y)
+            : null;
+        // The primary button is held down
+        worksheet.setHoveredAutoFilterButton(button, (event.buttons & 1) === 1);
+        const isOverButton = button !== null;
         if (isOverButton && cursorBeforeButton.current === null) {
           cursorBeforeButton.current = wrapper.style.cursor;
           wrapper.style.cursor = "pointer";
@@ -302,6 +305,13 @@ const usePointer = (options: PointerSettings): PointerEvents => {
       if (event.pointerType !== "mouse") {
         touchDown.current = false;
       }
+      const worksheet = options.worksheetCanvas.current;
+      if (worksheet && options.onAutoFilterButton) {
+        const { x, y } = worksheet.eventCoordinates(event);
+        worksheet.setHoveredAutoFilterButton(
+          worksheet.getAutoFilterButtonAt(x, y),
+        );
+      }
       if (isSelecting.current) {
         isSelecting.current = false;
         releasePointer(event.pointerId);
@@ -373,6 +383,7 @@ const usePointer = (options: PointerSettings): PointerEvents => {
       if (autoFilterButton && event.button === 0) {
         event.preventDefault();
         event.stopPropagation();
+        worksheet.setHoveredAutoFilterButton(autoFilterButton, true);
         options.onAutoFilterButton?.(autoFilterButton.offset);
         return;
       }

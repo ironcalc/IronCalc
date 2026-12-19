@@ -4,12 +4,12 @@
 
 import type { AutoFilter } from "@ironcalc/wasm";
 import { drawLucideIcon } from "./cfRenderer";
-import { hexToRGBA10Percent, type Theme } from "./util";
+import type { Theme } from "./util";
 
 // What the button of a column shows:
-//  * "none": the column can be filtered or sorted (a chevron)
-//  * "filter": the column has a filter (a funnel)
-//  * "sort": the data is sorted by the column (arrows)
+//  * "none": the column can be filtered or sorted (a gray list filter)
+//  * "filter": the column has a filter (a list filter with a dot)
+//  * "sort": the data is sorted by the column (an A-Z or Z-A arrow)
 //  * "both": the column has a filter and the data is sorted by it
 export type AutoFilterButtonKind = "none" | "filter" | "sort" | "both";
 
@@ -36,7 +36,7 @@ const ICON_SIZE = 12;
 // The gap between the two icons of a "both" button
 const ICON_GAP = 1;
 // Between the button and the right and bottom edges of the cell
-const BUTTON_MARGIN = 3;
+const BUTTON_MARGIN = 4;
 const BUTTON_RADIUS = 3;
 // Smaller cells have no button
 const MIN_CELL_SIZE = 8;
@@ -119,15 +119,55 @@ export function autoFilterButtonAt(
   return null;
 }
 
+/** The list filter icon, with a dot at its top right if the column has a filter */
+function drawFilterIcon(
+  context: CanvasRenderingContext2D,
+  hasFilter: boolean,
+  color: string,
+  theme: Theme,
+  centerX: number,
+  centerY: number,
+  size: number,
+): void {
+  if (!hasFilter) {
+    drawLucideIcon(context, "ListFilter", color, centerX, centerY, size);
+    return;
+  }
+  drawLucideIcon(context, "ListFilterActive", color, centerX, centerY, size);
+  // The dot is at (19, 5) with a radius of 3 in the 24×24 box of the icon
+  const scale = size / 24;
+  context.save();
+  context.beginPath();
+  context.arc(
+    centerX - size / 2 + 19 * scale,
+    centerY - size / 2 + 5 * scale,
+    3 * scale,
+    0,
+    2 * Math.PI,
+  );
+  context.fillStyle = theme.primaryMain;
+  context.fill();
+  context.restore();
+}
+
 /** Paints a button. The caller clips to the pane of the cell. */
 export function drawAutoFilterButton(
   context: CanvasRenderingContext2D,
-  button: AutoFilterButtonRect & { kind: AutoFilterButtonKind },
+  button: AutoFilterButtonRect & {
+    kind: AutoFilterButtonKind;
+    // The direction of the sort, for the "sort" and "both" buttons
+    descending: boolean;
+    // The pointer is over the button, and pressing it
+    hovered: boolean;
+    pressed: boolean;
+  },
   theme: Theme,
 ): void {
-  const { x, y, width, height, kind } = button;
+  const { x, y, width, height, kind, descending, hovered, pressed } = button;
+  const sortIcon = descending ? "ArrowDownAZ" : "ArrowUpAZ";
   const isActive = kind !== "none";
-  const color = isActive ? theme.primaryMain : theme.headerTextColor;
+  const color = isActive ? theme.commonBlack : theme.grey400;
+  const hasFilter = kind === "filter" || kind === "both";
 
   context.save();
   context.beginPath();
@@ -138,14 +178,22 @@ export function drawAutoFilterButton(
   }
   // Opaque: the text of the cell (or of a neighbour that spills) does not
   // show through the button
-  context.fillStyle = theme.backgroundColor;
+  context.fillStyle = pressed
+    ? theme.grey200
+    : hovered
+      ? theme.grey100
+      : theme.backgroundColor;
   context.fill();
-  if (isActive) {
-    context.fillStyle = hexToRGBA10Percent(theme.primaryMain);
-    context.fill();
-  }
   context.lineWidth = 1;
-  context.strokeStyle = isActive ? color : theme.gridSeparatorColor;
+  // The border is a notch darker when the button is active, and one more
+  // when it is hovered
+  context.strokeStyle = isActive
+    ? hovered
+      ? theme.grey500
+      : theme.grey400
+    : hovered
+      ? theme.grey400
+      : theme.gridSeparatorColor;
   context.stroke();
   context.restore();
 
@@ -158,29 +206,37 @@ export function drawAutoFilterButton(
   if (kind === "both" && width >= buttonWidth("both")) {
     const offset = (ICON_SIZE + ICON_GAP) / 2;
     const centerX = x + width / 2;
+    drawFilterIcon(
+      context,
+      true,
+      color,
+      theme,
+      centerX + offset,
+      centerY,
+      iconSize,
+    );
     drawLucideIcon(
       context,
-      "Funnel",
+      sortIcon,
       color,
       centerX - offset,
       centerY,
       iconSize,
     );
-    drawLucideIcon(
+    return;
+  }
+  const centerX = x + width / 2;
+  if (kind === "sort") {
+    drawLucideIcon(context, sortIcon, color, centerX, centerY, iconSize);
+  } else {
+    drawFilterIcon(
       context,
-      "ArrowDownUp",
+      hasFilter,
       color,
-      centerX + offset,
+      theme,
+      centerX,
       centerY,
       iconSize,
     );
-    return;
   }
-  const icon =
-    kind === "none"
-      ? "ChevronDown"
-      : kind === "sort"
-        ? "ArrowDownUp"
-        : "Funnel";
-  drawLucideIcon(context, icon, color, x + width / 2, centerY, iconSize);
 }

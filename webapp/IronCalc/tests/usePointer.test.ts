@@ -16,6 +16,7 @@ function clickFilterButton(
     height: 500,
     eventCoordinates: () => ({ x: 200, y: 100 }),
     getAutoFilterButtonAt: () => ({ offset: 1 }),
+    setHoveredAutoFilterButton: () => {},
     getCellByCoordinates: () => ({ row: 3, column: 2 }),
   };
   let pointer: ReturnType<typeof usePointer> | undefined;

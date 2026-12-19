@@ -661,6 +661,9 @@ const Worksheet = forwardRef(
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onPointerLeave={() =>
+            worksheetCanvas.current?.setHoveredAutoFilterButton(null)
+          }
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
