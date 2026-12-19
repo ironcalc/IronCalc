@@ -735,24 +735,24 @@ const AutoFilterPanel = ({
         {filter.type === "Values"
           ? renderValues(column, filter)
           : renderConditions(filter)}
+        {filter.type === "Custom" &&
+        filter.conditions.length < MAX_CONDITIONS ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            startIcon={<Plus />}
+            className="ic-auto-filter-add-condition"
+            onClick={() =>
+              setDraftFilter({
+                ...filter,
+                conditions: addCondition(filter.conditions),
+              })
+            }
+          >
+            {t("auto_filter.add_condition")}
+          </Button>
+        ) : null}
         <div className="ic-auto-filter-card-footer">
-          {filter.type === "Custom" &&
-          filter.conditions.length < MAX_CONDITIONS ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              startIcon={<Plus />}
-              className="ic-auto-filter-add-condition"
-              onClick={() =>
-                setDraftFilter({
-                  ...filter,
-                  conditions: addCondition(filter.conditions),
-                })
-              }
-            >
-              {t("auto_filter.add_condition")}
-            </Button>
-          ) : null}
           <Button size="sm" variant="secondary" onClick={() => setDraft(null)}>
             {t("auto_filter.cancel")}
           </Button>
@@ -891,14 +891,23 @@ const AutoFilterPanel = ({
           ) : null}
           {autoFilter.columns.length > 0 || editing ? (
             <div className="ic-auto-filter-list">
-              {autoFilter.columns.map((column) =>
-                editing?.original === column.column
-                  ? renderEditor(editing)
-                  : renderFilter(column),
-              )}
-              {editing && !filteredColumns.has(editing.original ?? -1)
-                ? renderEditor(editing)
-                : null}
+              {[
+                ...autoFilter.columns.map((column) =>
+                  editing?.original === column.column
+                    ? renderEditor(editing)
+                    : renderFilter(column),
+                ),
+                ...(editing && !filteredColumns.has(editing.original ?? -1)
+                  ? [renderEditor(editing)]
+                  : []),
+              ].map((card, index) => (
+                <Fragment key={card.key}>
+                  {index > 0 ? (
+                    <div className="ic-auto-filter-divider" />
+                  ) : null}
+                  {card}
+                </Fragment>
+              ))}
             </div>
           ) : null}
         </div>
