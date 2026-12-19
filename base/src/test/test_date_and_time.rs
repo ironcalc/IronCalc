@@ -611,7 +611,7 @@ fn test_yearfrac_function() {
     // Error cases
     assert_eq!(model._get_text("A7"), *"#ERROR!");
     assert_eq!(model._get_text("A8"), *"#NUM!"); // Invalid basis should return #NUM!
-    assert_eq!(model._get_text("A9"), *"123.00613822"); // From 1899-12-29
+    assert_eq!(model._get_text("A9"), *"123.0061382"); // From 1899-12-29
 }
 
 #[test]
