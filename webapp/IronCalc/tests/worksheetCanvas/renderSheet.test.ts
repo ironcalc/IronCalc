@@ -386,8 +386,8 @@ test.each([
 test("autofilter header buttons", async () => {
   const model = await newModel();
   labelTopLeftCell(model);
-  // B2:E5 with one header of each kind: no criteria (chevron), a filter
-  // (funnel), the sort column (arrows) and both
+  // B2:E5 with one header of each kind: no criteria (gray list filter), a
+  // filter (list filter with a dot), the sort column (A-Z arrow) and both
   const headers = ["Name", "A long header that is clipped", "Amount", "Total"];
   headers.forEach((text, index) => {
     model.setUserInput(0, 2, 2 + index, text);

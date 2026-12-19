@@ -11,19 +11,38 @@ export interface IconPathSpec {
 // Most Lucide icons are stroke-based with strokeWidth=2.
 export const ICON_PATH_SPECS: Record<string, IconPathSpec> = {
   // The buttons of the autofilter headers
-  ChevronDown: {
-    paths: ["m6 9 6 6 6-6"],
+  ListFilter: {
+    paths: ["M2 5h20", "M6 12h12", "M9 19h6"],
     stroke: true,
+    strokeWidth: 1,
   },
-  Funnel: {
+  // ListFilter with a shorter top line, to make room for a dot
+  ListFilterActive: {
+    paths: ["M12 5H2", "M6 12h12", "M9 19h6"],
+    stroke: true,
+    strokeWidth: 1,
+  },
+  ArrowUpAZ: {
     paths: [
-      "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z",
+      "m3 8 4-4 4 4",
+      "M7 4v16",
+      "M20 8h-5",
+      "M15 10V6.5a2.5 2.5 0 0 1 5 0V10",
+      "M15 14h5l-5 6h5",
     ],
     stroke: true,
+    strokeWidth: 1,
   },
-  ArrowDownUp: {
-    paths: ["m3 16 4 4 4-4", "M7 20V4", "m21 8-4-4-4 4", "M17 4v16"],
+  ArrowDownAZ: {
+    paths: [
+      "m3 16 4 4 4-4",
+      "M7 20V4",
+      "M20 8h-5",
+      "M15 10V6.5a2.5 2.5 0 0 1 5 0V10",
+      "M15 14h5l-5 6h5",
+    ],
     stroke: true,
+    strokeWidth: 1,
   },
   ArrowUp: {
     paths: ["m5 12 7-7 7 7", "M12 19V5"],

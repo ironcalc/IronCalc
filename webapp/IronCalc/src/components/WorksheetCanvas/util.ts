@@ -100,6 +100,11 @@ export function readThemeFromCSS(root: Element): Theme {
     filledCellTextColor:
       defaultThemeVariables["--palette-sheet-default-text-color"],
     commonWhite: readCSSVar("--palette-common-white", style),
+    commonBlack: readCSSVar("--palette-common-black", style),
+    grey100: readCSSVar("--palette-grey-100", style),
+    grey200: readCSSVar("--palette-grey-200", style),
+    grey400: readCSSVar("--palette-grey-400", style),
+    grey500: readCSSVar("--palette-grey-500", style),
     gridColor: readCSSVar("--palette-sheet-grid-color", style),
     cellFontFamily: readCSSVar(
       "--palette-sheet-default-cell-font-family",
@@ -152,5 +157,10 @@ export interface Theme {
   defaultTextColor: string;
   filledCellTextColor: string;
   commonWhite: string;
+  commonBlack: string;
+  grey100: string;
+  grey200: string;
+  grey400: string;
+  grey500: string;
   headerSelectedColor: string;
 }
