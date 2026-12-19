@@ -1035,6 +1035,11 @@ export declare class UserModel {
   copyToClipboard(): Clipboard
   /** Pastes data copied with `copyToClipboard` into the selected area */
   pasteFromClipboard(sourceSheet: number, sourceRange: [number, number, number, number], clipboard: ClipboardData, isCut: boolean): void
+  /**
+   * Pastes data copied with `copyToClipboard` in another workbook into the
+   * selected area. Merged cells are not pasted and a cut pastes as a copy.
+   */
+  pasteFromOtherWorkbook(sourceRange: [number, number, number, number], clipboard: ClipboardData): void
   /** Pastes a csv string starting at the top-left corner of the given area */
   pasteCsvString(sheet: number, startRow: number, startColumn: number, endRow: number, endColumn: number, csv: string): void
 }

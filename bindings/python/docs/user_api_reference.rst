@@ -361,6 +361,11 @@ Clipboard
    adjusting relative references. Pass ``clipboard["data"]`` as the
    ``clipboard`` argument.
 
+.. method:: UserModel.paste_from_other_workbook(source_range: tuple, clipboard: dict)
+
+   Pastes data copied with ``copy_to_clipboard`` in another workbook into the
+   selected area. Merged cells are not pasted and a cut pastes as a copy.
+
 .. method:: UserModel.paste_csv_string(sheet, start_row, start_column, end_row, end_column, csv: str)
 
    Pastes tab separated text starting at the top-left corner of the area.
