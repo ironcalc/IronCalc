@@ -74,6 +74,10 @@ export interface CanvasSettings {
   onAutofillError?: (message: string) => void;
   linkTooltipCell: LinkHoverCell | null;
   refresh: () => void;
+  // When false, the column and row headers have no resize handles: a
+  // read-only workbook keeps its column widths and row heights. True by
+  // default.
+  canResize?: boolean;
 }
 
 // Read at each use, not once at module load: browser zoom changes the ratio,
@@ -173,6 +177,8 @@ export default class WorksheetCanvas {
 
   refresh: () => void;
 
+  canResize: boolean;
+
   cells: TextProperties[];
   spills: Map<string, number>;
 
@@ -270,6 +276,7 @@ export default class WorksheetCanvas {
     this.onColumnWidthChanges = options.onColumnWidthChanges;
     this.onRowHeightChanges = options.onRowHeightChanges;
     this.onAutofillError = options.onAutofillError;
+    this.canResize = options.canResize ?? true;
     this.resetHeaders();
     this.cellOutlineHandle = attachOutlineHandle(this);
 
@@ -2106,7 +2113,9 @@ export default class WorksheetCanvas {
         y + rowHeight / 2,
         headerColumnWidth,
       );
-      this.addRowResizeHandle(y + rowHeight, row, rowHeight);
+      if (this.canResize) {
+        this.addRowResizeHandle(y + rowHeight, row, rowHeight);
+      }
     };
 
     let y = headerRowHeight + 0.5;
@@ -2263,7 +2272,9 @@ export default class WorksheetCanvas {
     if (marginLeft !== 0) {
       div.style.marginLeft = `${marginLeft}px`;
     }
-    this.addColumnResizeHandle(x + columnWidth, column, columnWidth);
+    if (this.canResize) {
+      this.addColumnResizeHandle(x + columnWidth, column, columnWidth);
+    }
     return columnWidth;
   }
 

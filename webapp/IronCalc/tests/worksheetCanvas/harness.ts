@@ -55,6 +55,8 @@ export interface RenderOptions {
   // The screen's density (2 by default, like a retina display)
   devicePixelRatio?: number;
   themeVars?: Record<string, string>;
+  // Whether the headers get resize handles (true by default)
+  canResize?: boolean;
 }
 
 // Builds the WorksheetCanvas for `model` and renders one frame. Returns the
@@ -108,6 +110,7 @@ export async function renderWorksheet(
     onRowHeightChanges: () => {},
     linkTooltipCell: null,
     refresh: () => {},
+    canResize: options.canResize,
   });
   worksheet.renderSheet();
   return { canvas, worksheet };

@@ -68,6 +68,7 @@ function SheetTabBar(props: SheetTabBarProps) {
               sheetOptionsList={sheets}
               onSheetSelected={onSheetSelected}
               selectedIndex={selectedIndex}
+              canEdit={props.canEdit}
             />
           </Menu>
         </Tooltip>
