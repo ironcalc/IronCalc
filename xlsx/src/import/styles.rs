@@ -65,7 +65,11 @@ fn get_border(
             Some("mediumdashed") => BorderStyle::MediumDashed,
             Some("mediumdashdot") => BorderStyle::MediumDashDot,
             Some("mediumdashdotdot") => BorderStyle::MediumDashDotDot,
-            // TODO: Should we fail in this case or set the border to None?
+            // ECMA-376 §18.18.3: of all the border styles, only `none` draws no line
+            Some("none") => {
+                return Ok(None);
+            }
+            // The line styles IronCalc does not have are drawn as thin lines
             Some(_) => BorderStyle::Thin,
             None => {
                 return Ok(None);
