@@ -88,6 +88,20 @@ export function computeWrappedLines(
   return wrappedLines;
 }
 
+// The font family a cell is drawn with: the cell's own font, then the theme's
+// font for a browser that does not have it. The name is a quoted CSS string,
+// as names such as "Times New Roman" have spaces.
+export function cellFontFamily(
+  name: string | undefined,
+  themeFontFamily: string,
+): string {
+  if (!name) {
+    return themeFontFamily;
+  }
+  const quoted = name.replace(/["\\]/g, "\\$&");
+  return `"${quoted}", ${themeFontFamily}`;
+}
+
 function readCSSVar(name: string, style: CSSStyleDeclaration): string {
   return style.getPropertyValue(name).trim();
 }

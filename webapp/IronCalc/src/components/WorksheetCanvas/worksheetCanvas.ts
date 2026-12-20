@@ -36,6 +36,7 @@ import {
 import { FrameCells, textColorOf } from "./frameCells";
 import { attachOutlineHandle } from "./outlineHandle";
 import {
+  cellFontFamily,
   computeWrappedLines,
   darkModeColor,
   hexToRGBA10Percent,
@@ -675,7 +676,7 @@ export default class WorksheetCanvas {
     fontSize: number;
   } {
     const fontSize = style.font?.sz || 13;
-    let font = `${fontSize}px ${this.theme.cellFontFamily}`;
+    let font = `${fontSize}px ${cellFontFamily(style.font?.name, this.theme.cellFontFamily)}`;
     // Fills keep their colors in both themes, so text on a fill takes the
     // light or dark theme's text color depending on the fill, not the theme
     let color = style.fill.color
@@ -1911,7 +1912,7 @@ export default class WorksheetCanvas {
           column,
         );
         const fontSize = cellStyle.font.sz;
-        let font = `${fontSize}px ${this.theme.cellFontFamily}`;
+        let font = `${fontSize}px ${cellFontFamily(cellStyle.font.name, this.theme.cellFontFamily)}`;
         font = cellStyle.font.b ? `bold ${font}` : `400 ${font}`;
         this.ctx.font = font;
         const lines = fullText.split("\n");
@@ -1989,7 +1990,7 @@ export default class WorksheetCanvas {
         );
         const fontSize = cellStyle.font.sz;
         const lineHeight = fontSize * 1.5;
-        let font = `${fontSize}px ${this.theme.cellFontFamily}`;
+        let font = `${fontSize}px ${cellFontFamily(cellStyle.font.name, this.theme.cellFontFamily)}`;
         font = cellStyle.font.b ? `bold ${font}` : `400 ${font}`;
         this.ctx.font = font;
         const lines = computeWrappedLines(
