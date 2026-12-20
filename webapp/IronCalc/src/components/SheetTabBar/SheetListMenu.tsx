@@ -11,29 +11,42 @@ interface SheetListMenuProps {
   onSheetSelected: (index: number) => void;
   sheetOptionsList: SheetOptions[];
   selectedIndex: number;
+  /**
+   * When false, hidden sheets are not listed: choosing one would unhide it,
+   * and a read-only workbook cannot change.
+   */
+  canEdit: boolean;
 }
 
 const SheetListMenu = ({
   onSheetSelected,
   sheetOptionsList,
   selectedIndex,
+  canEdit,
 }: SheetListMenuProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const hasColors = sheetOptionsList.some((tab) => !isWhiteColor(tab.color));
+  // The sheets in the list, with their index in the workbook
+  const listedSheets = sheetOptionsList
+    .map((tab, index) => ({ tab, index }))
+    .filter(({ tab }) => canEdit || tab.state === "visible");
+  const hasColors = listedSheets.some(({ tab }) => !isWhiteColor(tab.color));
+  const selectedPosition = listedSheets.findIndex(
+    ({ index }) => index === selectedIndex,
+  );
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const items = containerRef.current?.querySelectorAll<HTMLButtonElement>(
         '[role="menuitemradio"]',
       );
-      items?.[selectedIndex]?.focus();
+      items?.[selectedPosition]?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [selectedIndex]);
+  }, [selectedPosition]);
 
   return (
     <div ref={containerRef}>
-      {sheetOptionsList.map((tab, index) => (
+      {listedSheets.map(({ tab, index }) => (
         <MenuItem
           key={tab.sheetId}
           checked={index === selectedIndex}

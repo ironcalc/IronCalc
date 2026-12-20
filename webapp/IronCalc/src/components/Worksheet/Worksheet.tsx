@@ -50,6 +50,9 @@ const Worksheet = forwardRef(
       workbookState: WorkbookState;
       refresh: () => void;
       canEdit: boolean;
+      // Whether the column and row headers have resize handles (false in a
+      // read-only workbook)
+      canResize: boolean;
       // Shared with the toolbar, the keyboard and the host application
       actions: WorkbookActions;
       onEditLink?: (row: number, column: number) => void;
@@ -396,6 +399,7 @@ const Worksheet = forwardRef(
           worksheetCanvas.current?.renderSheet();
         },
         refresh,
+        canResize: props.canResize,
       });
       // The engine's own scrolling (page up / down, ...) works in the
       // scrolling pane

@@ -1267,6 +1267,7 @@ const Workbook = (
           }}
           ref={worksheetRef}
           canEdit={canEdit && canEditFormula}
+          canResize={canEdit}
           actions={actions}
           onAutoFilterButton={
             canEdit
@@ -1303,6 +1304,10 @@ const Workbook = (
           workbookState={workbookState}
           onSheetSelected={(sheet: number): void => {
             if (info[sheet].state !== "visible") {
+              // Selecting a hidden sheet unhides it, which is an edit
+              if (!canEdit) {
+                return;
+              }
               model.unhideSheet(sheet);
             }
             model.setSelectedSheet(sheet);
