@@ -109,6 +109,13 @@ pub(super) fn load_styles<R: Read + std::io::Seek>(
         for num_fmt in num_fmts_nodes[0].children() {
             let num_fmt_id = get_number(num_fmt, "numFmtId");
             let format_code = num_fmt.attribute("formatCode").unwrap_or("").to_string();
+            // An empty format code defines no format. Some writers redefine the
+            // built-in id 0 that way. Leaving it out keeps the id's built-in
+            // meaning (General for 0 and for any custom id); kept, every number
+            // in the cells that use it would show #VALUE!.
+            if format_code.is_empty() {
+                continue;
+            }
             num_fmts.push(NumFmt {
                 num_fmt_id,
                 format_code,
