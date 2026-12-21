@@ -64,3 +64,34 @@ fn equal_x_values() {
         assert_eq!(model._get_text(&cell), *"#DIV/0!", "{formula}");
     }
 }
+
+// A different number of values gives #N/A in every function that pairs two
+// ranges or arrays
+#[test]
+fn different_sizes() {
+    let mut model = new_empty_model();
+    for row in 1..=3 {
+        model._set(&format!("A{row}"), &format!("{row}"));
+        model._set(&format!("B{row}"), &format!("{}", 2 * row));
+    }
+    let formulas = [
+        "CORREL(A1:A3, B1:B2)",
+        "PEARSON(A1:A3, B1:B2)",
+        "RSQ(B1:B2, A1:A3)",
+        "SLOPE(B1:B2, A1:A3)",
+        "INTERCEPT(B1:B2, A1:A3)",
+        "STEYX(B1:B2, A1:A3)",
+        "FORECAST(1, B1:B2, A1:A3)",
+        "FORECAST.LINEAR(1, B1:B2, A1:A3)",
+        "CHISQ.TEST(A1:A3, B1:B2)",
+        "CORREL({1,2,3}, {1,2})",
+    ];
+    for (row, formula) in formulas.iter().enumerate() {
+        model._set(&format!("D{}", row + 1), &format!("={formula}"));
+    }
+    model.evaluate();
+    for (row, formula) in formulas.iter().enumerate() {
+        let cell = format!("D{}", row + 1);
+        assert_eq!(model._get_text(&cell), *"#N/A", "{formula}");
+    }
+}
