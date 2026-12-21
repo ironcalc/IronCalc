@@ -200,3 +200,45 @@ fn test_fn_gamma_huge_arguments() {
     assert_eq!(model._get_text("A3"), *"#NUM!");
     assert_eq!(model._get_text("A4"), *"#NUM!");
 }
+
+#[test]
+fn test_fn_gamma_integers_are_factorials() {
+    let mut model = new_empty_model();
+    // Γ(n) = (n - 1)!, to the last digit while it is an exact double
+    for n in 1..=23 {
+        model._set(&format!("A{n}"), &format!("=GAMMA({n})-FACT({n}-1)"));
+    }
+    // After that, within a few units in the last place
+    for n in 24..=171 {
+        model._set(
+            &format!("A{n}"),
+            &format!("=ABS(GAMMA({n})/FACT({n}-1)-1)<1E-15"),
+        );
+    }
+    model.evaluate();
+
+    for n in 1..=23 {
+        assert_eq!(model._get_text(&format!("A{n}")), *"0", "GAMMA({n})");
+    }
+    for n in 24..=171 {
+        assert_eq!(model._get_text(&format!("A{n}")), *"TRUE", "GAMMA({n})");
+    }
+}
+
+#[test]
+fn test_fn_gamma_ln_near_its_zeros() {
+    let mut model = new_empty_model();
+    // ln Γ(x) crosses zero at 1 and 2: the digits there are all significant
+    model._set("A1", "=GAMMALN(1)");
+    model._set("A2", "=GAMMALN(2)");
+    model._set("A3", "=GAMMALN(1.000001)*1E+6");
+    model._set("A4", "=GAMMALN(2.000001)*1E+6");
+    model._set("A5", "=GAMMALN.PRECISE(1.000001)*1E+6");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0");
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"-0.577214842");
+    assert_eq!(model._get_text("A4"), *"0.422784658");
+    assert_eq!(model._get_text("A5"), *"-0.577214842");
+}
