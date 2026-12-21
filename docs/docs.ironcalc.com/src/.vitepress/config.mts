@@ -64,6 +64,7 @@ export default defineConfig({
             { text: "Working with Sheets", link: "/features/working-with-sheets" },
             { text: "Merge Cells", link: "/features/merge-cells" },
             { text: "Links", link: "/features/links" },
+            { text: "Filters", link: "/features/filters" },
             { text: "Name Manager", link: "/features/name-manager" },
             { text: "Keyboard Shortcuts", link: "/features/keyboard-shortcuts" },
           ],
