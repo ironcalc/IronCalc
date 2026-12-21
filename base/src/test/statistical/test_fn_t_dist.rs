@@ -252,3 +252,21 @@ fn test_fn_t_dist_and_inv_precision() {
         );
     }
 }
+
+#[test]
+fn test_fn_t_dist_near_zero_keeps_digits() {
+    // Near 0 the distribution moves by pdf(0) * x, with pdf(0) = 0.375 for
+    // 4 degrees of freedom. 1 - cdf(x) used to round that away entirely.
+    let mut model = new_empty_model();
+    model._set("A1", "=ROUND((T.DIST(1E-8,4,TRUE)-0.5)*1E8,6)");
+    model._set("A2", "=ROUND((0.5-T.DIST(-1E-8,4,TRUE))*1E8,6)");
+    model._set("A3", "=ROUND((0.5-T.DIST.RT(1E-8,4))*1E8,6)");
+    model._set("A4", "=ROUND((1-T.DIST.2T(1E-8,4))*1E8,6)");
+    model._set("A5", "=ROUND((0.5-TDIST(1E-8,4,1))*1E8,6)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), *"0.375");
+    assert_eq!(model._get_text("A2"), *"0.375");
+    assert_eq!(model._get_text("A3"), *"0.375");
+    assert_eq!(model._get_text("A4"), *"0.75");
+    assert_eq!(model._get_text("A5"), *"0.375");
+}
