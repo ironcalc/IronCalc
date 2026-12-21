@@ -6,12 +6,18 @@ use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
 
+/// Γ(x) does not fit in an f64 from 171.6243769563027 on.
+const MAX_GAMMA_ARGUMENT: f64 = 171.7;
+
 /// Γ(x), also for 160 < x < 171.62 where Γ(x) still fits in an f64 but the
 /// Lanczos approximation overflows in its intermediate power.
 /// Uses Γ(x) = (x − 1)(x − 2)…(x − k) Γ(x − k) to step down below 160.
 fn gamma_of(x: f64) -> f64 {
     if x <= 160.0 {
         return gamma(x);
+    }
+    if x > MAX_GAMMA_ARGUMENT {
+        return f64::INFINITY;
     }
     let mut y = x;
     let mut product = 1.0;
