@@ -1,6 +1,6 @@
 use libm::{lgamma, tgamma};
-use statrs::distribution::{Continuous, ContinuousCDF, Gamma};
 
+use super::incomplete_gamma::{gamma_density, incomplete_gamma, inverse_incomplete_gamma};
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -73,20 +73,13 @@ impl<'a> Model<'a> {
             );
         }
 
-        let rate = 1.0 / beta_scale;
-
-        let dist = match Gamma::new(alpha, rate) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Gamma distribution".to_string(),
-                )
-            }
+        // In units of the scale it is the distribution of shape alpha
+        let t = x / beta_scale;
+        let result = if cumulative {
+            incomplete_gamma(alpha, t).0
+        } else {
+            gamma_density(alpha, t) / beta_scale
         };
-
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
 
         if result.is_nan() || result.is_infinite() {
             return CalcResult::new_error(
@@ -134,20 +127,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let rate = 1.0 / beta_scale;
-
-        let dist = match Gamma::new(alpha, rate) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Gamma distribution".to_string(),
-                )
-            }
-        };
-
-        let x = dist.inverse_cdf(p);
+        let x = beta_scale * inverse_incomplete_gamma(alpha, p, 1.0 - p);
         if x.is_nan() || x.is_infinite() || x < 0.0 {
             return CalcResult::new_error(
                 Error::NUM,

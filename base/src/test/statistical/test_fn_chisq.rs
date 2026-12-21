@@ -167,10 +167,9 @@ fn test_booleans() {
     model.evaluate();
 
     assert_eq!(model._get_text("A1"), "0.991849028");
-    // FIXME: This should be 7, earlier versions of statrs returned 7 exactly
-    assert_eq!(model._get_text("A2"), "6.999999999");
+    assert_eq!(model._get_text("A2"), "7");
     assert_eq!(model._get_text("A3"), "0.008150972");
-    assert_eq!(model._get_text("A4"), "6.999999999");
+    assert_eq!(model._get_text("A4"), "7");
 }
 
 #[test]
@@ -220,4 +219,42 @@ fn test_arguments() {
     assert_eq!(model._get_text("D2"), "#ERROR!");
     assert_eq!(model._get_text("D3"), "8");
     assert_eq!(model._get_text("D4"), "#ERROR!");
+}
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_chisq_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        (
+            "CHISQ.DIST(0.001,3,TRUE)",
+            "8.4079190580461590603E-6",
+            "1E-14",
+        ),
+        ("CHISQ.DIST(4,3,FALSE)", "0.1079819330263761039", "1E-14"),
+        (
+            "CHISQ.DIST.RT(1000,10)",
+            "1.8702907209159496958E-208",
+            "1E-12",
+        ),
+        ("CHISQ.INV(0.5,1)", "0.45493642311957275194", "1E-14"),
+        ("CHISQ.INV(1E-10,100)", "34.399823909124818234", "1E-14"),
+        ("CHISQ.INV.RT(1E-20,5)", "103.42897723775794862", "1E-14"),
+        ("CHISQ.INV.RT(CHISQ.DIST.RT(250,7),7)", "250", "1E-14"),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
 }
