@@ -58,3 +58,51 @@ fn test_fn_poisson_dist_arguments() {
     assert_eq!(model._get_text("A4"), *"0.124652019");
     assert_eq!(model._get_text("A5"), *"#ERROR!");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_poisson_dist_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        (
+            "POISSON.DIST(100,80,TRUE)",
+            "0.98683114512406614551",
+            "1E-14",
+        ),
+        (
+            "POISSON.DIST(100,80,FALSE)",
+            "0.003939458159199259677",
+            "1E-14",
+        ),
+        (
+            "POISSON.DIST(1000,1200,TRUE)",
+            "1.5531469821142221561E-9",
+            "1E-13",
+        ),
+        (
+            "POISSON.DIST(0,1E-5,TRUE)",
+            "0.99999000004999983333",
+            "1E-15",
+        ),
+        (
+            "POISSON.DIST(3,0.5,FALSE)",
+            "0.012636055410679862992",
+            "1E-14",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

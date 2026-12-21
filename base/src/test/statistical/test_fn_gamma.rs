@@ -242,3 +242,56 @@ fn test_fn_gamma_ln_near_its_zeros() {
     assert_eq!(model._get_text("A4"), *"0.422784658");
     assert_eq!(model._get_text("A5"), *"-0.577214842");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_gamma_dist_and_inv_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        ("GAMMA.DIST(10,9,2,TRUE)", "0.06809363472184855877", "1E-14"),
+        (
+            "GAMMA.DIST(10,9,2,FALSE)",
+            "0.032639019674079372329",
+            "1E-14",
+        ),
+        (
+            "GAMMA.DIST(2000,1000,2,TRUE)",
+            "0.5042052441802155085",
+            "1E-14",
+        ),
+        (
+            "GAMMA.DIST(1E-5,9,2,TRUE)",
+            "5.3822646906896911142E-54",
+            "1E-13",
+        ),
+        (
+            "(1-GAMMA.DIST(0.3,0.5,3,TRUE))",
+            "0.65472084601857702044",
+            "1E-14",
+        ),
+        ("GAMMA.INV(1E-7,9,2)", "1.4902187371078088989", "1E-14"),
+        ("GAMMA.INV(0.5,1000,2)", "1999.3333728539303641", "1E-14"),
+        ("GAMMA.INV(0.25,0.1,5)", "2.8958566474848032612E-6", "1E-13"),
+        ("GAMMA.INV(GAMMA.DIST(10,9,2,TRUE),9,2)", "10", "1E-14"),
+        (
+            "GAMMA.INV(GAMMA.DIST(3,200,0.02,TRUE),200,0.02)",
+            "3",
+            "1E-13",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

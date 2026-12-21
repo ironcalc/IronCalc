@@ -1,5 +1,4 @@
-use statrs::distribution::{ChiSquared, Continuous, ContinuousCDF};
-
+use super::incomplete_gamma::{gamma_density, incomplete_gamma, inverse_incomplete_gamma};
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -48,18 +47,13 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match ChiSquared::new(df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Chi-squared distribution".to_string(),
-                )
-            }
+        // A chi-squared variable with df degrees of freedom is twice a gamma
+        // variable of shape df / 2
+        let result = if cumulative {
+            incomplete_gamma(0.5 * df, 0.5 * x).0
+        } else {
+            0.5 * gamma_density(0.5 * df, 0.5 * x)
         };
-
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
 
         if result.is_nan() || result.is_infinite() {
             return CalcResult::new_error(
@@ -111,20 +105,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match ChiSquared::new(df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Chi-squared distribution".to_string(),
-                )
-            }
-        };
-
-        // Right-tail probability: P(X > x).
-        // Use sf(x) directly for better numerical properties than 1 - cdf(x).
-        let result = dist.sf(x);
+        // Right-tail probability: P(X > x)
+        let result = incomplete_gamma(0.5 * df, 0.5 * x).1;
 
         if result.is_nan() || result.is_infinite() || result < 0.0 {
             return CalcResult::new_error(
@@ -171,18 +153,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match ChiSquared::new(df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Chi-squared distribution".to_string(),
-                )
-            }
-        };
-
-        let x = dist.inverse_cdf(p);
+        let x = 2.0 * inverse_incomplete_gamma(0.5 * df, p, 1.0 - p);
 
         if x.is_nan() || x.is_infinite() || x < 0.0 {
             return CalcResult::new_error(
@@ -234,20 +205,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match ChiSquared::new(df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Chi-squared distribution".to_string(),
-                )
-            }
-        };
-
-        // Right-tail inverse: p = P(X > x) = SF(x) = 1 - CDF(x)
-        // So x = inverse_cdf(1 - p).
-        let x = dist.inverse_cdf(1.0 - p);
+        // Right-tail inverse: p = P(X > x)
+        let x = 2.0 * inverse_incomplete_gamma(0.5 * df, 1.0 - p, p);
 
         if x.is_nan() || x.is_infinite() || x < 0.0 {
             return CalcResult::new_error(
@@ -478,18 +437,7 @@ impl<'a> Model<'a> {
             total - 1
         };
 
-        let dist = match ChiSquared::new(df as f64) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid degrees of freedom in CHISQ.TEST".to_string(),
-                );
-            }
-        };
-
-        let mut p = 1.0 - dist.cdf(chi2);
+        let mut p = incomplete_gamma(0.5 * df as f64, 0.5 * chi2).1;
 
         // clamp tiny fp noise
         if p < 0.0 && p > -1e-15 {

@@ -1,5 +1,4 @@
-use statrs::distribution::{Discrete, DiscreteCDF, Poisson};
-
+use super::incomplete_gamma::{gamma_density, incomplete_gamma};
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -68,18 +67,15 @@ impl<'a> Model<'a> {
             return CalcResult::Number(result);
         }
 
-        let dist = match Poisson::new(lambda) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for POISSON.DIST".to_string(),
-                }
-            }
+        // With a = k + 1: the probability of at most k events is Q(a, lambda),
+        // and that of exactly k is lambda^k e^-lambda / k!, the gamma density
+        // of shape a at lambda
+        let a = k as f64 + 1.0;
+        let prob = if cumulative {
+            incomplete_gamma(a, lambda).1
+        } else {
+            gamma_density(a, lambda)
         };
-
-        let prob = if cumulative { dist.cdf(k) } else { dist.pmf(k) };
 
         if !prob.is_finite() {
             return CalcResult::Error {
