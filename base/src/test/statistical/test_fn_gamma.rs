@@ -184,3 +184,19 @@ fn test_fn_gamma_large_arguments() {
     assert_eq!(model._get_text("B1"), *"TRUE");
     assert_eq!(model._get_text("B2"), *"TRUE");
 }
+
+// These used to loop once per unit of the argument
+#[test]
+fn test_fn_gamma_huge_arguments() {
+    let mut model = new_empty_model();
+    model._set("A1", "=GAMMA(171.6)");
+    model._set("A2", "=GAMMA(171.7)");
+    model._set("A3", "=GAMMA(1E+10)");
+    model._set("A4", "=GAMMA(1E+300)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"1.5859E+308");
+    assert_eq!(model._get_text("A2"), *"#NUM!");
+    assert_eq!(model._get_text("A3"), *"#NUM!");
+    assert_eq!(model._get_text("A4"), *"#NUM!");
+}
