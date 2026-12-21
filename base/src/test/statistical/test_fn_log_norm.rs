@@ -92,3 +92,47 @@ fn test_fn_log_norm_arguments() {
     assert_eq!(model._get_text("B4"), *"33.115451959");
     assert_eq!(model._get_text("B5"), *"#ERROR!");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_log_norm_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        (
+            "LOGNORM.DIST(4,3.5,1.2,FALSE)",
+            "0.017617596681819223728",
+            "1E-14",
+        ),
+        (
+            "LOGNORM.DIST(4,3.5,1.2,TRUE)",
+            "0.039083555706800473296",
+            "1E-14",
+        ),
+        (
+            "LOGNORM.DIST(0.001,2,0.5,FALSE)",
+            "9.5730986072517290534E-67",
+            "1E-13",
+        ),
+        ("LOGNORM.INV(0.3,3.5,1.2)", "17.649710566572111465", "1E-14"),
+        (
+            "LOGNORM.INV(1E-12,0,1)",
+            "0.00088097278344686047694",
+            "1E-14",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

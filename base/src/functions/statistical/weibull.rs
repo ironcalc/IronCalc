@@ -1,5 +1,3 @@
-use statrs::distribution::{Continuous, ContinuousCDF, Weibull};
-
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -44,19 +42,25 @@ impl<'a> Model<'a> {
             };
         }
 
-        // statrs::Weibull: shape = k (alpha), scale = lambda (beta)
-        let dist = match Weibull::new(alpha, beta) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for WEIBULL.DIST".to_string(),
-                }
+        // With t = (x / beta)^alpha the distribution is 1 - e^-t, and its
+        // density alpha / beta (x / beta)^(alpha - 1) e^-t = alpha t e^-t / x
+        let scaled = x / beta;
+        let t = scaled.powf(alpha);
+        let result = if cumulative {
+            -(-t).exp_m1()
+        } else if scaled == 0.0 {
+            // The power alone: it is 0 for alpha > 1 and infinite below 1
+            alpha / beta * scaled.powf(alpha - 1.0)
+        } else {
+            let density = alpha / x * t * (-t).exp();
+            if density.is_finite() && density > 0.0 {
+                density
+            } else {
+                // Something overflowed, or underflowed, on the way: the
+                // same in logarithms
+                (alpha.ln() + alpha * scaled.ln() - x.ln() - t).exp()
             }
         };
-
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
 
         if !result.is_finite() {
             return CalcResult::Error {
