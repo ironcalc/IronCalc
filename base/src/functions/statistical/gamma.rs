@@ -73,6 +73,17 @@ impl<'a> Model<'a> {
             );
         }
 
+        // At zero the density is only given for a shape above 1, where it
+        // vanishes. It is infinite below 1; for a shape of exactly 1 the
+        // limit is 1 / beta, but that is an error too.
+        if !cumulative && x == 0.0 && alpha <= 1.0 {
+            return CalcResult::new_error(
+                Error::NUM,
+                cell,
+                "GAMMA.DIST density at 0 needs alpha > 1".to_string(),
+            );
+        }
+
         // In units of the scale it is the distribution of shape alpha
         let t = x / beta_scale;
         let result = if cumulative {

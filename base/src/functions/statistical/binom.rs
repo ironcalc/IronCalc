@@ -20,8 +20,8 @@ pub(super) fn binomial_pmf(n: f64, k: f64, p: f64) -> f64 {
     beta_density(k + 1.0, n - k + 1.0, p, 1.0 - p) / (n + 1.0)
 }
 
-/// BINOM.DIST takes fewer trials than this: 2^31 - 1, the largest signed
-/// 32-bit integer.
+/// BINOM.DIST, BINOM.DIST.RANGE and BINOM.INV take fewer trials than this:
+/// 2^31 - 1, the largest signed 32-bit integer.
 const MAX_TRIALS: f64 = 2147483647.0;
 
 impl<'a> Model<'a> {
@@ -116,16 +116,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        // number_s (lower)
+        // number_s (lower), rounded down so that a small negative is out of range
         let number_s = match self.get_number(&args[2], cell) {
-            Ok(f) => f.trunc(),
+            Ok(f) => f.floor(),
             Err(e) => return e,
         };
 
         // number_s2 (upper, optional)
         let number_s2 = if args.len() == 4 {
             match self.get_number(&args[3], cell) {
-                Ok(f) => f.trunc(),
+                Ok(f) => f.floor(),
                 Err(e) => return e,
             }
         } else {
@@ -147,7 +147,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        if trials > u64::MAX as f64 {
+        if trials >= MAX_TRIALS {
             return CalcResult::new_error(
                 Error::NUM,
                 cell,
@@ -203,7 +203,7 @@ impl<'a> Model<'a> {
         };
 
         if trials < 0.0
-            || trials > u64::MAX as f64
+            || trials >= MAX_TRIALS
             || p.is_nan()
             || p <= 0.0
             || p >= 1.0

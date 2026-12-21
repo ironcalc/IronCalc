@@ -119,6 +119,16 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
+        // Below one degree of freedom the density is a division by zero,
+        // T.DIST(,,) included, while the cumulative function is out of range
+        if !cumulative && df < 1.0 {
+            return CalcResult::Error {
+                error: Error::DIV,
+                origin: cell,
+                message: "deg_freedom must be >= 1 in T.DIST".to_string(),
+            };
+        }
+
         if df < 1.0 {
             return CalcResult::Error {
                 error: Error::NUM,
@@ -333,7 +343,7 @@ impl<'a> Model<'a> {
             return CalcResult::Number(x);
         }
 
-        if p <= 0.0 || p > 1.0 || df < 1.0 {
+        if p <= 0.0 || p >= 2.0 || df < 1.0 {
             return CalcResult::Error {
                 error: Error::NUM,
                 origin: cell,
@@ -341,7 +351,14 @@ impl<'a> Model<'a> {
             };
         }
 
-        let x = student_t_two_tailed_inverse(p, df);
+        // A probability between 1 and 2 is not rejected: the result carries
+        // on by symmetry into negative values, T.INV.2T(1.5, 10) is
+        // -T.INV.2T(0.5, 10)
+        let x = if p > 1.0 {
+            -student_t_two_tailed_inverse(2.0 - p, df)
+        } else {
+            student_t_two_tailed_inverse(p, df)
+        };
 
         if !x.is_finite() {
             return CalcResult::Error {
@@ -351,7 +368,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        CalcResult::Number(x.abs())
+        CalcResult::Number(x)
     }
 
     /// Reads a sample of T.TEST from a range. The paired test pairs the values

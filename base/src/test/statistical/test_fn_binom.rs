@@ -317,3 +317,22 @@ fn test_fn_binom_dist_trials_limit() {
     assert_eq!(model._get_text("A3"), *"#NUM!");
     assert_eq!(model._get_text("A4"), *"#NUM!");
 }
+
+#[test]
+fn test_fn_binom_range_and_inv_limits() {
+    let mut model = new_empty_model();
+    model._set("A1", "=BINOM.DIST.RANGE(2147483647, 0.3, 2)");
+    model._set("A2", "=BINOM.DIST.RANGE(2147483646, 0.3, 2)");
+    model._set("A3", "=BINOM.INV(2147483647, 0.3, 0.5)");
+    model._set("A4", "=BINOM.INV(2147483646, 0.3, 0.5)");
+    model._set("A5", "=BINOM.DIST.RANGE(10, 0.5, -1E-10)");
+    model._set("A6", "=BINOM.DIST.RANGE(10, 0.5, 0, -1E-10)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#NUM!");
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"#NUM!");
+    assert_eq!(model._get_text("A4"), *"644245094");
+    assert_eq!(model._get_text("A5"), *"#NUM!");
+    assert_eq!(model._get_text("A6"), *"#NUM!");
+}

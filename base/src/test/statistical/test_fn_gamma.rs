@@ -295,3 +295,21 @@ fn test_fn_gamma_dist_and_inv_precision() {
         );
     }
 }
+
+#[test]
+fn test_fn_gamma_dist_density_at_zero() {
+    let mut model = new_empty_model();
+    model._set("A1", "=GAMMA.DIST(0, 1, 1, FALSE)");
+    model._set("A2", "=GAMMA.DIST(0, 0.5, 1, FALSE)");
+    model._set("A3", "=GAMMA.DIST(0, 9, 2, FALSE)");
+    // The cumulative function is fine there
+    model._set("A4", "=GAMMA.DIST(0, 1, 1, TRUE)");
+    model._set("A5", "=GAMMA.DIST(0, 0.5, 1, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#NUM!");
+    assert_eq!(model._get_text("A2"), *"#NUM!");
+    assert_eq!(model._get_text("A3"), *"0");
+    assert_eq!(model._get_text("A4"), *"0");
+    assert_eq!(model._get_text("A5"), *"0");
+}
