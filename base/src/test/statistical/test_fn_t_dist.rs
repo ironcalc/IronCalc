@@ -209,3 +209,46 @@ fn test_fn_t_dist_arguments() {
     assert_eq!(model._get_text("B3"), *"8");
     assert_eq!(model._get_text("B4"), *"#ERROR!");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_t_dist_and_inv_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        ("T.DIST(1.5,10,TRUE)", "0.91774633677727990958", "1E-13"),
+        ("T.DIST(-40,5,TRUE)", "9.2059810858864771776E-8", "1E-13"),
+        ("T.DIST(0,7,FALSE)", "0.38499145083226732785", "1E-13"),
+        ("T.DIST(1.5,10,FALSE)", "0.12744479428709168073", "1E-13"),
+        (
+            "T.DIST(2,1000000,FALSE)",
+            "0.053991060997102184493",
+            "1E-13",
+        ),
+        ("T.DIST.2T(3,4)", "0.039941968071718827276", "1E-13"),
+        ("T.DIST.RT(100,3)", "1.1022609615924555587E-6", "1E-13"),
+        ("T.INV(0.001,12)", "-3.9296332646264918828", "1E-13"),
+        ("T.INV(1E-30,3)", "-10331108360.446529095", "1E-13"),
+        ("T.INV.2T(0.05,99)", "1.9842169515864174951", "1E-13"),
+        ("T.INV.2T(1E-10,30)", "9.6673517624925579186", "1E-13"),
+        (
+            "CONFIDENCE.T(0.05,50000,100)",
+            "9921.0847579320874755",
+            "1E-13",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

@@ -1,4 +1,4 @@
-use statrs::distribution::{Continuous, ContinuousCDF, StudentsT};
+use super::incomplete_beta::{beta_reciprocal, incomplete_beta, inverse_incomplete_beta};
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -52,6 +52,51 @@ enum TTestTails {
     TwoTailed,
 }
 
+/// With x = df / (df + t^2), the probability that |T| is above |t| is
+/// I_x(df / 2, 1 / 2). This is (x, 1 - x), each computed without rounding
+/// where it is small.
+fn student_t_to_beta(t: f64, df: f64) -> (f64, f64) {
+    if t * t <= df {
+        let u = t * t / df;
+        (1.0 / (1.0 + u), u / (1.0 + u))
+    } else {
+        // Also for a t whose square does not fit in a double
+        let s = df.sqrt() / t.abs();
+        let u = s * s;
+        (u / (1.0 + u), 1.0 / (1.0 + u))
+    }
+}
+
+/// (P(T <= t), P(T > t)) for Student's t distribution with df degrees of
+/// freedom, which need not be an integer.
+pub(super) fn student_t_cdf(t: f64, df: f64) -> (f64, f64) {
+    let (x, y) = student_t_to_beta(t, df);
+    let tail = 0.5 * incomplete_beta(0.5 * df, 0.5, x, y).0;
+    if t >= 0.0 {
+        (1.0 - tail, tail)
+    } else {
+        (tail, 1.0 - tail)
+    }
+}
+
+/// The density of Student's t distribution:
+/// (1 + t^2 / df)^(-(df + 1) / 2) / (sqrt(df) B(df / 2, 1 / 2))
+fn student_t_density(t: f64, df: f64) -> f64 {
+    let (x, _) = student_t_to_beta(t, df);
+    let decay = if t * t <= df {
+        (-0.5 * (df + 1.0) * (t * t / df).ln_1p()).exp()
+    } else {
+        x.powf(0.5 * (df + 1.0))
+    };
+    decay * beta_reciprocal(0.5 * df, 0.5) / df.sqrt()
+}
+
+/// The t >= 0 for which P(|T| > t) = p.
+pub(super) fn student_t_two_tailed_inverse(p: f64, df: f64) -> f64 {
+    let (x, y) = inverse_incomplete_beta(0.5 * df, 0.5, p, 1.0 - p);
+    (df * y / x).sqrt()
+}
+
 impl<'a> Model<'a> {
     // T.DIST(x, deg_freedom, cumulative)
     pub(crate) fn fn_t_dist(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -82,18 +127,11 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.DIST".to_string(),
-                }
-            }
+        let result = if cumulative {
+            student_t_cdf(x, df).0
+        } else {
+            student_t_density(x, df)
         };
-
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
 
         if !result.is_finite() {
             return CalcResult::Error {
@@ -138,18 +176,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.DIST.2T".to_string(),
-                }
-            }
-        };
-
-        let upper_tail = 1.0 - dist.cdf(x);
+        let upper_tail = student_t_cdf(x, df).1;
         let mut result = 2.0 * upper_tail;
 
         result = result.clamp(0.0, 1.0);
@@ -189,18 +216,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.DIST.RT".to_string(),
-                }
-            }
-        };
-
-        let result = 1.0 - dist.cdf(x);
+        let result = student_t_cdf(x, df).1;
 
         if !result.is_finite() || result < 0.0 {
             return CalcResult::Error {
@@ -259,18 +275,12 @@ impl<'a> Model<'a> {
             return CalcResult::Number(x);
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.INV".to_string(),
-                }
-            }
+        // By symmetry, from the tail on the side of p
+        let x = if p < 0.5 {
+            -student_t_two_tailed_inverse(2.0 * p, df)
+        } else {
+            student_t_two_tailed_inverse(2.0 * (1.0 - p), df)
         };
-
-        let x = dist.inverse_cdf(p);
 
         if !x.is_finite() {
             return CalcResult::Error {
@@ -331,20 +341,7 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameters for T.INV.2T".to_string(),
-                }
-            }
-        };
-
-        // Two-sided: F(x) = 1 - p/2
-        let target_cdf = 1.0 - p / 2.0;
-        let x = dist.inverse_cdf(target_cdf);
+        let x = student_t_two_tailed_inverse(p, df);
 
         if !x.is_finite() {
             return CalcResult::Error {
@@ -639,23 +636,11 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Student's t distribution".to_string(),
-                );
-            }
-        };
-
-        let t_abs = t_stat.abs();
-        let cdf = dist.cdf(t_abs);
+        let upper_tail = student_t_cdf(t_stat.abs(), df).1;
 
         let mut p = match tails {
-            TTestTails::OneTailed => 1.0 - cdf,
-            TTestTails::TwoTailed => 2.0 * (1.0 - cdf),
+            TTestTails::OneTailed => upper_tail,
+            TTestTails::TwoTailed => 2.0 * upper_tail,
         };
 
         // clamp tiny fp noise

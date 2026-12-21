@@ -1,4 +1,4 @@
-use statrs::distribution::{Beta, Continuous, ContinuousCDF};
+use super::incomplete_beta::{beta_density, incomplete_beta, inverse_incomplete_beta};
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
@@ -92,26 +92,16 @@ impl<'a> Model<'a> {
             );
         }
 
-        // Transform to standard Beta(0,1)
+        // Transform to standard Beta(0,1): t, and 1 - t without rounding
         let width = b - a;
         let t = (x - a) / width;
-
-        let dist = match Beta::new(alpha, beta_param) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Beta distribution".to_string(),
-                )
-            }
-        };
+        let t_complement = (b - x) / width;
 
         let result = if cumulative {
-            dist.cdf(t)
+            incomplete_beta(alpha, beta_param, t, t_complement).0
         } else {
             // general-interval beta pdf: f_X(x) = f_T(t) / (B - A), t=(x-A)/(B-A)
-            dist.pdf(t) / width
+            beta_density(alpha, beta_param, t, t_complement) / width
         };
 
         if result.is_nan() || result.is_infinite() {
@@ -188,28 +178,21 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match Beta::new(alpha, beta_param) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for Beta distribution".to_string(),
-                )
-            }
-        };
+        let (t, t_complement) = inverse_incomplete_beta(alpha, beta_param, p, 1.0 - p);
 
-        let t = dist.inverse_cdf(p);
-        if t.is_nan() || t.is_infinite() {
+        // Map back from [0,1] to [A,B], from the end it is closer to
+        let x = if t <= 0.5 {
+            a + t * (b - a)
+        } else {
+            b - t_complement * (b - a)
+        };
+        if !x.is_finite() {
             return CalcResult::new_error(
                 Error::NUM,
                 cell,
                 "Invalid result for BETA.INV".to_string(),
             );
         }
-
-        // Map back from [0,1] to [A,B]
-        let x = a + t * (b - a);
         CalcResult::Number(x)
     }
 

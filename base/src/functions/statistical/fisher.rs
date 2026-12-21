@@ -1,10 +1,42 @@
-use statrs::distribution::{Continuous, ContinuousCDF, FisherSnedecor};
+use super::incomplete_beta::{beta_density, incomplete_beta, inverse_incomplete_beta};
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::functions::statistical::t_dist::sample_var;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
+
+/// With z = d1 x / (d1 x + d2), an F variable of d1 and d2 degrees of freedom
+/// at x is a beta variable of parameters d1 / 2 and d2 / 2 at z. This is
+/// (z, 1 - z), each computed without rounding where it is small.
+fn f_to_beta(x: f64, d1: f64, d2: f64) -> (f64, f64) {
+    let r = d1 * x / d2;
+    if r <= 1.0 {
+        (r / (1.0 + r), 1.0 / (1.0 + r))
+    } else {
+        let s = 1.0 / r;
+        (1.0 / (1.0 + s), s / (1.0 + s))
+    }
+}
+
+/// (P(F <= x), P(F > x)) for the F distribution.
+fn f_cdf(x: f64, d1: f64, d2: f64) -> (f64, f64) {
+    let (z, w) = f_to_beta(x, d1, d2);
+    incomplete_beta(0.5 * d1, 0.5 * d2, z, w)
+}
+
+/// The density of the F distribution: that of the beta variable times
+/// dz/dx = (d1 / d2) (1 - z)^2.
+fn f_density(x: f64, d1: f64, d2: f64) -> f64 {
+    let (z, w) = f_to_beta(x, d1, d2);
+    beta_density(0.5 * d1, 0.5 * d2, z, w) * (d1 / d2) * w * w
+}
+
+/// The x for which P(F <= x) = p and P(F > x) = q, where p + q = 1.
+fn f_inverse(p: f64, q: f64, d1: f64, d2: f64) -> f64 {
+    let (z, w) = inverse_incomplete_beta(0.5 * d1, 0.5 * d2, p, q);
+    d2 * z / (d1 * w)
+}
 
 impl<'a> Model<'a> {
     // FISHER(x) = 0.5 * ln((1 + x) / (1 - x))
@@ -102,18 +134,11 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match FisherSnedecor::new(df1, df2) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for F distribution".to_string(),
-                )
-            }
+        let result = if cumulative {
+            f_cdf(x, df1, df2).0
+        } else {
+            f_density(x, df1, df2)
         };
-
-        let result = if cumulative { dist.cdf(x) } else { dist.pdf(x) };
 
         if result.is_nan() || result.is_infinite() {
             return CalcResult::new_error(
@@ -161,19 +186,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match FisherSnedecor::new(df1, df2) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for F distribution".to_string(),
-                )
-            }
-        };
-
-        // Right-tail probability: P(F > x) = 1 - CDF(x)
-        let result = 1.0 - dist.cdf(x);
+        // Right-tail probability: P(F > x)
+        let result = f_cdf(x, df1, df2).1;
 
         if result.is_nan() || result.is_infinite() || result < 0.0 {
             return CalcResult::new_error(
@@ -221,18 +235,7 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match FisherSnedecor::new(df1, df2) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for F distribution".to_string(),
-                )
-            }
-        };
-
-        let x = dist.inverse_cdf(p);
+        let x = f_inverse(p, 1.0 - p, df1, df2);
         if x.is_nan() || x.is_infinite() || x < 0.0 {
             return CalcResult::new_error(Error::NUM, cell, "Invalid result for F.INV".to_string());
         }
@@ -274,19 +277,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        let dist = match FisherSnedecor::new(df1, df2) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for F distribution".to_string(),
-                )
-            }
-        };
-
-        // p is right-tail: p = P(F > x) = 1 - CDF(x)
-        let x = dist.inverse_cdf(1.0 - p);
+        // p is right-tail: p = P(F > x)
+        let x = f_inverse(1.0 - p, p, df1, df2);
         if x.is_nan() || x.is_infinite() || x < 0.0 {
             return CalcResult::new_error(
                 Error::NUM,
@@ -393,19 +385,8 @@ impl<'a> Model<'a> {
             std::mem::swap(&mut df1, &mut df2);
         }
 
-        let dist = match FisherSnedecor::new(df1, df2) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for F distribution in F.TEST".to_string(),
-                );
-            }
-        };
-
         // One-tailed right-tail probability
-        let tail = 1.0 - dist.cdf(f);
+        let tail = f_cdf(f, df1, df2).1;
         // F.TEST is two-tailed: p = 2 * tail (with F >= 1)
         let mut p = 2.0 * tail;
 
