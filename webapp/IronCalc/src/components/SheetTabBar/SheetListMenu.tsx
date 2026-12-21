@@ -11,10 +11,6 @@ interface SheetListMenuProps {
   onSheetSelected: (index: number) => void;
   sheetOptionsList: SheetOptions[];
   selectedIndex: number;
-  /**
-   * When false, hidden sheets are not listed: choosing one would unhide it,
-   * and a read-only workbook cannot change.
-   */
   canEdit: boolean;
 }
 
@@ -25,7 +21,6 @@ const SheetListMenu = ({
   canEdit,
 }: SheetListMenuProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  // The sheets in the list, with their index in the workbook
   const listedSheets = sheetOptionsList
     .map((tab, index) => ({ tab, index }))
     .filter(({ tab }) => canEdit || tab.state === "visible");
