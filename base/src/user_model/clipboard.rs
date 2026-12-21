@@ -170,14 +170,20 @@ impl<'a> UserModel<'a> {
             data.insert(row, data_row);
         }
 
-        let csv = String::from_utf8(
+        let mut csv = String::from_utf8(
             wtr.into_inner()
                 .map_err(|e| format!("Processing error: '{e}'"))?,
         )
         .map_err(|e| format!("Error converting from utf8: '{e}'"))?;
 
+        // Remove only the writer's final record terminator. Tabs delimit empty
+        // cells and spaces may be part of the first or last cell.
+        if csv.ends_with('\n') {
+            csv.pop();
+        }
+
         Ok(Clipboard {
-            csv: csv.trim().to_string(),
+            csv,
             data,
             sheet,
             range: (row_start, column_start, row_end, column_end),
