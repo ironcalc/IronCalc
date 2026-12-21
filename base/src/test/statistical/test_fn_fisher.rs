@@ -55,3 +55,34 @@ fn test_fn_fisher_inv_smoke() {
     assert_eq!(model._get_text("A4"), *"#ERROR!");
     assert_eq!(model._get_text("A5"), *"#ERROR!");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_f_dist_and_inv_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        ("F.DIST(2.5,4,9,TRUE)", "0.88328505728343127506", "1E-13"),
+        ("F.DIST(2.5,4,9,FALSE)", "0.095022856323522234943", "1E-13"),
+        ("F.DIST(0.001,1,1,TRUE)", "0.020124978303644130817", "1E-13"),
+        ("F.DIST.RT(50,3,20)", "1.7760683360454812196E-9", "1E-13"),
+        ("F.DIST.RT(1.02,500,800)", "0.40055416346171760479", "1E-12"),
+        ("F.INV(0.95,5,12)", "3.1058752390841244609", "1E-13"),
+        ("F.INV(0.01,7,3)", "0.11832520069069966978", "1E-13"),
+        ("F.INV.RT(1E-15,2,30)", "135", "1E-13"),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

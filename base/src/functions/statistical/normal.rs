@@ -1,4 +1,5 @@
-use statrs::distribution::{Continuous, ContinuousCDF, Normal, StudentsT};
+use super::t_dist::student_t_two_tailed_inverse;
+use statrs::distribution::{Continuous, ContinuousCDF, Normal};
 
 /// Cumulative distribution function of the standard normal distribution.
 ///
@@ -315,19 +316,8 @@ impl<'a> Model<'a> {
 
         let df = size - 1.0;
 
-        let t_dist = match StudentsT::new(0.0, 1.0, df) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::ERROR,
-                    cell,
-                    "Failed to construct Student's t distribution".to_string(),
-                )
-            }
-        };
-
-        // Two-sided CI => use 1 - alpha/2
-        let t_crit = t_dist.inverse_cdf(1.0 - alpha / 2.0);
+        // Two-sided CI: alpha is the probability of both tails together
+        let t_crit = student_t_two_tailed_inverse(alpha, df);
         if !t_crit.is_finite() {
             return CalcResult::Error {
                 error: Error::NUM,

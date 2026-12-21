@@ -65,3 +65,60 @@ fn arguments() {
     assert_eq!(model._get_text("B6"), *"0.5");
     assert_eq!(model._get_text("B7"), *"#ERROR!");
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_beta_dist_and_inv_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        ("BETA.DIST(0.3,2,5,TRUE)", "0.579825", "1E-13"),
+        ("BETA.DIST(0.3,2,5,FALSE)", "2.1609", "1E-13"),
+        (
+            "BETA.DIST(7,0.5,3.5,TRUE,5,10)",
+            "0.9324167061766300139",
+            "1E-13",
+        ),
+        (
+            "BETA.DIST(7,0.5,3.5,FALSE,5,10)",
+            "0.089821071502119487631",
+            "1E-13",
+        ),
+        (
+            "BETA.DIST(1E-10,0.5,0.5,TRUE)",
+            "6.3661977237819167262E-6",
+            "1E-13",
+        ),
+        (
+            "BETA.DIST(0.999,300,2,TRUE)",
+            "0.96291914180292930427",
+            "1E-12",
+        ),
+        ("BETA.INV(0.1,2,5)", "0.092595258913128749169", "1E-13"),
+        (
+            "BETA.INV(0.75,0.5,3.5,5,10)",
+            "5.9175175293373691217",
+            "1E-13",
+        ),
+        (
+            "BETA.INV(1E-12,3,0.5)",
+            "0.00014735854543799450964",
+            "1E-13",
+        ),
+        ("BETA.INV(BETA.DIST(0.3,2,5,TRUE),2,5)", "0.3", "1E-13"),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

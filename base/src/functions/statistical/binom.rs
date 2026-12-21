@@ -1,9 +1,24 @@
-use statrs::distribution::{Binomial, Discrete, DiscreteCDF};
+use super::incomplete_beta::{beta_density, incomplete_beta};
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
+
+/// (P(X <= k), P(X > k)) for the number X of successes in n trials, each of
+/// probability p: 1 - I_p(k + 1, n - k).
+fn binomial_cdf(n: f64, k: f64, p: f64) -> (f64, f64) {
+    if k >= n {
+        return (1.0, 0.0);
+    }
+    incomplete_beta(n - k, k + 1.0, 1.0 - p, p)
+}
+
+/// P(X = k): C(n, k) p^k (1 - p)^(n - k), which is 1 / (n + 1) times the
+/// density at p of the beta distribution of parameters k + 1 and n - k + 1.
+fn binomial_pmf(n: f64, k: f64, p: f64) -> f64 {
+    beta_density(k + 1.0, n - k + 1.0, p, 1.0 - p) / (n + 1.0)
+}
 
 impl<'a> Model<'a> {
     pub(crate) fn fn_binom_dist(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -58,21 +73,11 @@ impl<'a> Model<'a> {
             );
         }
 
-        let n = trials as u64;
-        let k = number_s as u64;
-
-        let dist = match Binomial::new(p, n) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for binomial distribution".to_string(),
-                )
-            }
+        let prob = if cumulative {
+            binomial_cdf(trials, number_s, p).0
+        } else {
+            binomial_pmf(trials, number_s, p)
         };
-
-        let prob = if cumulative { dist.cdf(k) } else { dist.pmf(k) };
 
         if prob.is_nan() || prob.is_infinite() {
             return CalcResult::new_error(
@@ -145,27 +150,17 @@ impl<'a> Model<'a> {
             );
         }
 
-        let n = trials as u64;
-        let lower = number_s as u64;
-        let upper = number_s2 as u64;
-
-        let dist = match Binomial::new(p, n) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for binomial distribution".to_string(),
-                )
-            }
-        };
-
-        let prob = if lower == 0 {
-            dist.cdf(upper)
+        // P(lower <= X <= upper), as a difference of the smaller tails
+        let (below, from_lower) = if number_s == 0.0 {
+            (0.0, 1.0)
         } else {
-            let cdf_upper = dist.cdf(upper);
-            let cdf_below_lower = dist.cdf(lower - 1);
-            cdf_upper - cdf_below_lower
+            binomial_cdf(trials, number_s - 1.0, p)
+        };
+        let (up_to_upper, above) = binomial_cdf(trials, number_s2, p);
+        let prob = if below > 0.5 {
+            from_lower - above
+        } else {
+            up_to_upper - below
         };
 
         if prob.is_nan() || prob.is_infinite() {
@@ -220,23 +215,11 @@ impl<'a> Model<'a> {
 
         let n = trials as u64;
 
-        let dist = match Binomial::new(p, n) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::new_error(
-                    Error::NUM,
-                    cell,
-                    "Invalid parameters for binomial distribution".to_string(),
-                )
-            }
-        };
-
-        // Smallest k with CDF(k) >= alpha. statrs' generic `inverse_cdf` can panic
-        // (an unwrap inside its bisection), e.g. for BINOM.INV(1, 0.001, 0.1).
+        // Smallest k with CDF(k) >= alpha
         let (mut lo, mut hi) = (0u64, n);
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            if statrs::distribution::DiscreteCDF::cdf(&dist, mid) >= alpha {
+            if binomial_cdf(trials, mid as f64, p).0 >= alpha {
                 hi = mid;
             } else {
                 lo = mid + 1;
@@ -251,8 +234,6 @@ impl<'a> Model<'a> {
         args: &[Node],
         cell: CellReferenceIndex,
     ) -> CalcResult {
-        use statrs::distribution::{Discrete, DiscreteCDF, NegativeBinomial};
-
         if args.len() != 4 {
             return CalcResult::new_args_number_error(cell);
         }
@@ -291,22 +272,16 @@ impl<'a> Model<'a> {
             };
         }
 
-        let dist = match NegativeBinomial::new(number_s, probability_s) {
-            Ok(d) => d,
-            Err(_) => {
-                return CalcResult::Error {
-                    error: Error::NUM,
-                    origin: cell,
-                    message: "Invalid parameter for NEGBINOM.DIST".to_string(),
-                }
-            }
-        };
-
-        let f_u = number_f as u64;
+        // With r = number_s successes wanted: the probability of at most f
+        // failures before them is I_p(r, f + 1), and that of exactly f is
+        // C(f + r - 1, f) p^r (1 - p)^f, which is p / (r + f) times the
+        // density of the beta distribution of the same parameters
+        let complement = 1.0 - probability_s;
         let result = if cumulative {
-            dist.cdf(f_u)
+            incomplete_beta(number_s, number_f + 1.0, probability_s, complement).0
         } else {
-            dist.pmf(f_u)
+            beta_density(number_s, number_f + 1.0, probability_s, complement) * probability_s
+                / (number_s + number_f)
         };
 
         if !result.is_finite() {

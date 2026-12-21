@@ -14,6 +14,7 @@ mod gauss;
 mod geomean;
 mod hypegeom;
 mod if_ifs;
+mod incomplete_beta;
 mod incomplete_gamma;
 mod linest;
 mod log_normal;

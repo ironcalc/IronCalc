@@ -208,3 +208,76 @@ fn test_fn_binom_inv_probability_bounds() {
         assert_eq!(model._get_text(cell), *"#NUM!", "{cell}");
     }
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_binom_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        (
+            "BINOM.DIST(40,100,0.5,TRUE)",
+            "0.028443966820490395835",
+            "1E-13",
+        ),
+        (
+            "BINOM.DIST(40,100,0.5,FALSE)",
+            "0.010843866711637987859",
+            "1E-13",
+        ),
+        (
+            "BINOM.DIST(10,1000,0.1,TRUE)",
+            "1.4508988321782966647E-32",
+            "1E-12",
+        ),
+        (
+            "BINOM.DIST(3,20,0.01,FALSE)",
+            "0.0009609552404576766469",
+            "1E-13",
+        ),
+        (
+            "BINOM.DIST(900000,1000000,0.9,TRUE)",
+            "0.50048759607565073043",
+            "1E-11",
+        ),
+        (
+            "BINOM.DIST.RANGE(100,0.5,60,70)",
+            "0.028427886812842562669",
+            "1E-13",
+        ),
+        (
+            "BINOM.DIST.RANGE(1000,0.5,600,1000)",
+            "1.3642320780330092128E-10",
+            "1E-13",
+        ),
+        (
+            "BINOM.DIST.RANGE(1000,0.5,450)",
+            "0.00016939724527711569296",
+            "1E-13",
+        ),
+        (
+            "NEGBINOM.DIST(10,5,0.25,TRUE)",
+            "0.31351405847817659378",
+            "1E-13",
+        ),
+        (
+            "NEGBINOM.DIST(10,5,0.25,FALSE)",
+            "0.05504866037517786026",
+            "1E-13",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

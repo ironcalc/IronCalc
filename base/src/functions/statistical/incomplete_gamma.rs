@@ -249,7 +249,7 @@ const TEMME_WIDTH: f64 = 0.3;
 const MAX_ITERATIONS: usize = 100_000;
 
 /// ln(1 + x) - x, without the cancellation for small x.
-fn log1pmx(x: f64) -> f64 {
+pub(super) fn log1pmx(x: f64) -> f64 {
     let in_series_range = x > -0.75 && x < 2.0;
     if !in_series_range {
         return x.ln_1p() - x;
@@ -275,7 +275,7 @@ fn log1pmx(x: f64) -> f64 {
 
 /// a^a e^-a sqrt(2 pi / a) / Γ(a): Stirling's approximation over Γ(a), which
 /// tends to 1 for large a.
-fn stirling_ratio(a: f64) -> f64 {
+pub(super) fn stirling_ratio(a: f64) -> f64 {
     if a < 10.0 {
         return a.powf(a) * (-a).exp() * (2.0 * PI / a).sqrt() / tgamma(a);
     }
@@ -405,15 +405,20 @@ const LN_GAMMA_1P: [f64; 21] = [
 /// 1 - γ, with γ Euler's constant
 const ONE_MINUS_EULER: f64 = 0.422_784_335_098_467_14;
 
-/// Γ(1 + a) - 1 for 0 < a < 1, without the cancellation for small a.
-fn gamma1pm1(a: f64) -> f64 {
+/// ln Γ(1 + a) for 0 < a < 1, without the cancellation for small a.
+pub(super) fn ln_gamma_1p(a: f64) -> f64 {
     if a >= 0.25 {
         // 1 + a loses nothing of a that matters
-        return lgamma(1.0 + a).exp_m1();
+        return lgamma(1.0 + a);
     }
     // The series, alternating: sum (-1)^k c_k a^(k - 1) for k from 2
     let series = LN_GAMMA_1P.iter().rev().fold(0.0, |sum, c| c - a * sum);
-    (a * (ONE_MINUS_EULER + a * series) - a.ln_1p()).exp_m1()
+    a * (ONE_MINUS_EULER + a * series) - a.ln_1p()
+}
+
+/// Γ(1 + a) - 1 for 0 < a < 1, without the cancellation for small a.
+fn gamma1pm1(a: f64) -> f64 {
+    ln_gamma_1p(a).exp_m1()
 }
 
 /// Q(a, x) for a < 1 and small x, from
@@ -430,7 +435,7 @@ fn upper_small(a: f64, x: f64) -> f64 {
         term *= -x / n;
         let t = term / (a + n);
         sum += t;
-        if t.abs() < f64::EPSILON * sum.abs() {
+        if t.abs() <= f64::EPSILON * sum.abs() {
             break;
         }
     }
@@ -455,7 +460,7 @@ fn temme(a: f64, sigma: f64) -> (f64, f64) {
             break;
         }
         sum += term;
-        if term.abs() < f64::EPSILON * sum.abs() {
+        if term.abs() <= f64::EPSILON * sum.abs() {
             break;
         }
         previous = term.abs();
