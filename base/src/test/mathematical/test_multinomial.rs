@@ -65,3 +65,29 @@ fn test_multinomial_overflow_num_error() {
     model.evaluate();
     assert_eq!(model._get_text("A1"), "#NUM!");
 }
+
+#[test]
+fn test_multinomial_exact() {
+    let mut model = new_empty_model();
+    // 30! / (10! 10! 10!)
+    model._set("A1", "=MULTINOMIAL(10,10,10)=5550996791340");
+    model._set("A2", "=MULTINOMIAL(2.9,3.9,4.9)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "TRUE");
+    assert_eq!(model._get_text("A2"), "1260");
+}
+
+// These used to loop once per unit of each argument
+#[test]
+fn test_multinomial_huge_arguments() {
+    let mut model = new_empty_model();
+    model._set("A1", "=MULTINOMIAL(1E+15)");
+    model._set("A2", "=MULTINOMIAL(1E+15,1)");
+    model._set("A3", "=MULTINOMIAL(1E+15,1E+15)");
+    model._set("A4", "=MULTINOMIAL(1E+300,1E+300)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1");
+    assert_eq!(model._get_text("A2"), "1E+15");
+    assert_eq!(model._get_text("A3"), "#NUM!");
+    assert_eq!(model._get_text("A4"), "#NUM!");
+}

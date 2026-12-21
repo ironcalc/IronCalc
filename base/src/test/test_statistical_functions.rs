@@ -163,6 +163,37 @@ fn test_permut_invalid() {
     assert_eq!(model._get_text("A1"), "#NUM!");
 }
 
+#[test]
+fn test_permut_values() {
+    let mut model = new_empty_model();
+    model._set("A1", "=PERMUT(0, 0)");
+    model._set("A2", "=PERMUT(10, 10)");
+    model._set("A3", "=PERMUT(100, 3)");
+    model._set("A4", "=PERMUT(170, 170)");
+    model._set("A5", "=PERMUT(171, 171)");
+    model._set("A6", "=PERMUT(6.9, 2.9)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1");
+    assert_eq!(model._get_text("A2"), "3628800");
+    assert_eq!(model._get_text("A3"), "970200");
+    assert_eq!(model._get_text("A4"), "7.25742E+306");
+    assert_eq!(model._get_text("A5"), "#NUM!");
+    assert_eq!(model._get_text("A6"), "30");
+}
+
+// These used to loop once per unit of the second argument
+#[test]
+fn test_permut_huge_arguments() {
+    let mut model = new_empty_model();
+    model._set("A1", "=PERMUT(1E+15, 1E+15)");
+    model._set("A2", "=PERMUT(1E+30, 1)");
+    model._set("A3", "=PERMUT(1E+300, 1E+299)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "#NUM!");
+    assert_eq!(model._get_text("A2"), "1E+30");
+    assert_eq!(model._get_text("A3"), "#NUM!");
+}
+
 // ── PERMUTATIONA ─────────────────────────────────────────────────────────────
 
 #[test]

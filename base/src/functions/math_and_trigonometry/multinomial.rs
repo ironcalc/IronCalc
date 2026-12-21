@@ -8,9 +8,7 @@ use crate::{
     model::Model,
 };
 
-fn log_factorial(n: u64) -> f64 {
-    (1..=n).map(|i| (i as f64).ln()).sum()
-}
+use super::factorial::binomial;
 
 impl<'a> Model<'a> {
     // ── MULTINOMIAL ───────────────────────────────────────────────────────────
@@ -24,7 +22,7 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let mut values: Vec<u64> = Vec::new();
+        let mut values: Vec<f64> = Vec::new();
 
         for arg in args {
             match self.evaluate_node_in_context(arg, cell) {
@@ -36,7 +34,7 @@ impl<'a> Model<'a> {
                             "MULTINOMIAL requires non-negative values".to_string(),
                         );
                     }
-                    values.push(v.trunc() as u64);
+                    values.push(v.trunc());
                 }
                 CalcResult::Range { left, right } => {
                     if left.sheet != right.sheet {
@@ -63,9 +61,9 @@ impl<'a> Model<'a> {
                                             "MULTINOMIAL requires non-negative values".to_string(),
                                         );
                                     }
-                                    values.push(v.trunc() as u64);
+                                    values.push(v.trunc());
                                 }
-                                CalcResult::EmptyCell | CalcResult::EmptyArg => values.push(0),
+                                CalcResult::EmptyCell | CalcResult::EmptyArg => values.push(0.0),
                                 err @ CalcResult::Error { .. } => return err,
                                 _ => {
                                     return CalcResult::new_error(
@@ -90,9 +88,9 @@ impl<'a> Model<'a> {
                                             "MULTINOMIAL requires non-negative values".to_string(),
                                         );
                                     }
-                                    values.push(v.trunc() as u64);
+                                    values.push(v.trunc());
                                 }
-                                ArrayNode::Empty => values.push(0),
+                                ArrayNode::Empty => values.push(0.0),
                                 ArrayNode::Error(e) => {
                                     return CalcResult::Error {
                                         error: e,
@@ -111,7 +109,7 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
-                CalcResult::EmptyCell | CalcResult::EmptyArg => values.push(0),
+                CalcResult::EmptyCell | CalcResult::EmptyArg => values.push(0.0),
                 err @ CalcResult::Error { .. } => return err,
                 _ => {
                     return CalcResult::new_error(
@@ -123,11 +121,18 @@ impl<'a> Model<'a> {
             }
         }
 
-        // Compute (sum)! / (n1! * n2! * ... * nk!) using f64 to handle large values.
-        // Use the log-factorial approach for numerical stability.
-        let sum: u64 = values.iter().sum();
-        let log_result = log_factorial(sum) - values.iter().map(|&v| log_factorial(v)).sum::<f64>();
-        let result = log_result.exp();
+        // (n1 + n2 + ... + nk)! / (n1! n2! ... nk!) as a product of binomial
+        // coefficients: C(n1, n1) C(n1 + n2, n2) ... C(n1 + ... + nk, nk).
+        // Every partial product is an integer no larger than the result.
+        let mut sum = 0.0;
+        let mut result = 1.0;
+        for &value in &values {
+            sum += value;
+            result *= binomial(sum, value);
+            if !result.is_finite() {
+                break;
+            }
+        }
         if !result.is_finite() {
             return CalcResult::new_error(
                 Error::NUM,
@@ -135,6 +140,6 @@ impl<'a> Model<'a> {
                 "MULTINOMIAL: result overflow".to_string(),
             );
         }
-        CalcResult::Number(result.round())
+        CalcResult::Number(result)
     }
 }
