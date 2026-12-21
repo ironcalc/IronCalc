@@ -19,7 +19,7 @@ Charts are an essential feature for any serious spreadsheet program, and they ar
 
 ## **Tables** <Badge type="info" text="Planned" />
 
-Excel tables (structured tables with their own styling, filter buttons and totals row) are only partially supported. IronCalc reads the tables of a workbook and calculates formulas that use them, such as `=SUM(Sales[Amount])`, but it cannot create or show them, and it does not keep them when you save as `.xlsx`. The formulas are saved as plain ranges. Sorting and filtering are not available either, so use the [`SORT`](/functions/lookup_and_reference/sort) and [`FILTER`](/functions/lookup_and_reference/filter) functions instead. Full support for tables is planned for version 1.0.
+Excel tables (structured tables with their own styling, filter buttons and totals row) are only partially supported. IronCalc reads the tables of a workbook and calculates formulas that use them, such as `=SUM(Sales[Amount])`, but it cannot create or show them, and it does not keep them when you save as `.xlsx`. The formulas are saved as plain ranges. To sort and filter a table, use a [sheet filter](/features/filters) or the [`SORT`](/functions/lookup_and_reference/sort) and [`FILTER`](/functions/lookup_and_reference/filter) functions. Full support for tables is planned for version 1.0.
 
 ## **Pivot Tables** <Badge type="info" text="Planned" />
 
