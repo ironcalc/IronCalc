@@ -1,32 +1,10 @@
+use libm::{lgamma, tgamma};
 use statrs::distribution::{Continuous, ContinuousCDF, Gamma};
-use statrs::function::gamma::{gamma, ln_gamma};
 
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
 };
-
-/// Γ(x) does not fit in an f64 from 171.6243769563027 on.
-const MAX_GAMMA_ARGUMENT: f64 = 171.7;
-
-/// Γ(x), also for 160 < x < 171.62 where Γ(x) still fits in an f64 but the
-/// Lanczos approximation overflows in its intermediate power.
-/// Uses Γ(x) = (x − 1)(x − 2)…(x − k) Γ(x − k) to step down below 160.
-fn gamma_of(x: f64) -> f64 {
-    if x <= 160.0 {
-        return gamma(x);
-    }
-    if x > MAX_GAMMA_ARGUMENT {
-        return f64::INFINITY;
-    }
-    let mut y = x;
-    let mut product = 1.0;
-    while y > 160.0 {
-        y -= 1.0;
-        product *= y;
-    }
-    product * gamma(y)
-}
 
 impl<'a> Model<'a> {
     pub(crate) fn fn_gamma(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -44,7 +22,8 @@ impl<'a> Model<'a> {
                 message: "Invalid parameter for Gamma function".to_string(),
             };
         }
-        let result = gamma_of(x);
+        // Infinite when Γ(x) does not fit in a double, from x = 171.62 on
+        let result = tgamma(x);
         if result.is_nan() || result.is_infinite() {
             return CalcResult::Error {
                 error: Error::NUM,
@@ -195,7 +174,7 @@ impl<'a> Model<'a> {
                 message: "Invalid parameter for Gamma function".to_string(),
             };
         }
-        let result = ln_gamma(x);
+        let result = lgamma(x);
         if result.is_nan() || result.is_infinite() {
             return CalcResult::Error {
                 error: Error::NUM,
