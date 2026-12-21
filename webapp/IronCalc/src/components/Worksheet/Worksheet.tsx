@@ -50,8 +50,6 @@ const Worksheet = forwardRef(
       workbookState: WorkbookState;
       refresh: () => void;
       canEdit: boolean;
-      // Whether the column and row headers have resize handles (false in a
-      // read-only workbook)
       canResize: boolean;
       // Shared with the toolbar, the keyboard and the host application
       actions: WorkbookActions;

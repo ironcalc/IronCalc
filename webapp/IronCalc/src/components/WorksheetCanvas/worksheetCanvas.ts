@@ -74,9 +74,6 @@ export interface CanvasSettings {
   onAutofillError?: (message: string) => void;
   linkTooltipCell: LinkHoverCell | null;
   refresh: () => void;
-  // When false, the column and row headers have no resize handles: a
-  // read-only workbook keeps its column widths and row heights. True by
-  // default.
   canResize?: boolean;
 }
 
