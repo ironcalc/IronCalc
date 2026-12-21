@@ -34,17 +34,18 @@ pub(crate) fn load_table<R: Read + std::io::Seek>(
 
     // Name and display name are normally the same and are unique in a workbook
     // They also need to be different from any defined name
-    let name = table
-        .attribute("name")
-        .ok_or_else(|| XlsxError::Xml("Corrupt XML structure: missing table name".to_string()))?
-        .to_string();
-
+    // displayName is required, name is optional (LibreOffice omits it)
     let display_name = table
-        .attribute("name")
+        .attribute("displayName")
         .ok_or_else(|| {
             XlsxError::Xml("Corrupt XML structure: missing table display name".to_string())
         })?
         .to_string();
+
+    let name = table
+        .attribute("name")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| display_name.clone());
 
     // Range of the table, including the totals if any and headers.
     let reference = table
