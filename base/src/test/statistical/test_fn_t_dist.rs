@@ -160,7 +160,7 @@ fn test_fn_t_inv_2t_smoke() {
     model._set("A5", "=T.INV.2T(0.1, 10, 1)");
 
     // Domain errors:
-    // p <= 0 or p > 1
+    // p <= 0
     model._set("A6", "=T.INV.2T(0, 10)");
     // df < 1
     model._set("A8", "=T.INV.2T(0.1, 0)");
@@ -171,9 +171,8 @@ fn test_fn_t_inv_2t_smoke() {
     assert_eq!(model._get_text("A2"), *"2.228138852");
     assert_eq!(model._get_text("A3"), *"0");
 
-    // NB: Excel returns -0.699812061 for T.INV.2T(1.5, 10)
-    // which seems inconsistent with its documented behavior
-    assert_eq!(model._get_text("A7"), *"#NUM!");
+    // A probability between 1 and 2 gives minus the value at 2 - p
+    assert_eq!(model._get_text("A7"), *"-0.699812061");
 
     assert_eq!(model._get_text("A4"), *"#ERROR!");
     assert_eq!(model._get_text("A5"), *"#ERROR!");
@@ -269,4 +268,50 @@ fn test_fn_t_dist_near_zero_keeps_digits() {
     assert_eq!(model._get_text("A3"), *"0.375");
     assert_eq!(model._get_text("A4"), *"0.75");
     assert_eq!(model._get_text("A5"), *"0.375");
+}
+
+#[test]
+fn test_fn_t_inv_2t_probability_above_one() {
+    let mut model = new_empty_model();
+    model._set("A2", "=T.INV.2T(1.5, 10)+T.INV.2T(0.5, 10)");
+    model._set("A3", "=T.INV.2T(1.5, 2.9)+T.INV.2T(0.5, 2)");
+    model._set("A4", "=T.INV.2T(2, 10)");
+    model._set("A5", "=T.INV.2T(2.5, 10)");
+    model._set(
+        "A6",
+        "=ABS(T.INV.2T(1.0000001, 10)/-1.2849890182155129E-7-1)<1E-7",
+    );
+    model._set("A7", "=T.INV.2T(1.999, 10)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A2"), *"0");
+    assert_eq!(model._get_text("A3"), *"0");
+    assert_eq!(model._get_text("A4"), *"#NUM!");
+    assert_eq!(model._get_text("A5"), *"#NUM!");
+    assert_eq!(model._get_text("A6"), *"TRUE");
+    assert_eq!(model._get_text("A7"), *"-4.586893859");
+}
+
+#[test]
+fn test_fn_t_dist_density_below_one_degree_of_freedom() {
+    let mut model = new_empty_model();
+    model._set("A1", "=T.DIST(,,)");
+    model._set("A2", "=T.DIST(0, 0, FALSE)");
+    // The cumulative function is out of range instead
+    model._set("A3", "=T.DIST(1, 0, TRUE)");
+    model._set("A4", "=T.DIST(1, , TRUE)");
+    model._set("A5", "=T.DIST(1, -1, FALSE)");
+    model._set("A6", "=T.DIST(1, 0, FALSE)");
+    model._set("A7", "=T.DIST(0, 0.5, FALSE)");
+    model._set("A8", "=T.DIST(1, -1, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#DIV/0!");
+    assert_eq!(model._get_text("A2"), *"#DIV/0!");
+    assert_eq!(model._get_text("A3"), *"#NUM!");
+    assert_eq!(model._get_text("A4"), *"#NUM!");
+    assert_eq!(model._get_text("A5"), *"#DIV/0!");
+    assert_eq!(model._get_text("A6"), *"#DIV/0!");
+    assert_eq!(model._get_text("A7"), *"#DIV/0!");
+    assert_eq!(model._get_text("A8"), *"#NUM!");
 }
