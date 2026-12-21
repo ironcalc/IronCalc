@@ -281,3 +281,39 @@ fn test_fn_binom_precision() {
         );
     }
 }
+
+#[test]
+fn test_fn_binom_small_negative_counts() {
+    let mut model = new_empty_model();
+    // A negative count is out of range however small: it does not truncate to 0
+    model._set("A1", "=BINOM.DIST(-1E-10, 10, 0.5, TRUE)");
+    model._set("A2", "=NEGBINOM.DIST(-1E-10, 10, 0.5, TRUE)");
+    // while a small positive one does
+    model._set("A3", "=BINOM.DIST(1E-12, 2, 0.3, TRUE)");
+    model._set(
+        "A4",
+        "=ABS(NEGBINOM.DIST(1E-10, 10, 0.5, TRUE)*2^10-1)<1E-14",
+    );
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"#NUM!");
+    assert_eq!(model._get_text("A2"), *"#NUM!");
+    assert_eq!(model._get_text("A3"), *"0.49");
+    assert_eq!(model._get_text("A4"), *"TRUE");
+}
+
+#[test]
+fn test_fn_binom_dist_trials_limit() {
+    let mut model = new_empty_model();
+    // The largest number of trials is 2^31 - 2
+    model._set("A1", "=BINOM.DIST(2, 2147483646, 0.3, TRUE)");
+    model._set("A2", "=BINOM.DIST(2, 2147483647, 0.3, TRUE)");
+    model._set("A3", "=BINOM.DIST(2, 2147483648, 0.3, TRUE)");
+    model._set("A4", "=BINOM.DIST(2, 1E10, 0.3, TRUE)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"0");
+    assert_eq!(model._get_text("A2"), *"#NUM!");
+    assert_eq!(model._get_text("A3"), *"#NUM!");
+    assert_eq!(model._get_text("A4"), *"#NUM!");
+}

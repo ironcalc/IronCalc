@@ -20,15 +20,20 @@ pub(super) fn binomial_pmf(n: f64, k: f64, p: f64) -> f64 {
     beta_density(k + 1.0, n - k + 1.0, p, 1.0 - p) / (n + 1.0)
 }
 
+/// BINOM.DIST takes fewer trials than this: 2^31 - 1, the largest signed
+/// 32-bit integer.
+const MAX_TRIALS: f64 = 2147483647.0;
+
 impl<'a> Model<'a> {
     pub(crate) fn fn_binom_dist(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 4 {
             return CalcResult::new_args_number_error(cell);
         }
 
-        // number_s
+        // number_s. Rounded down, not towards zero: anything negative,
+        // however small, is out of range
         let number_s = match self.get_number(&args[0], cell) {
-            Ok(f) => f.trunc(),
+            Ok(f) => f.floor(),
             Err(e) => return e,
         };
 
@@ -64,8 +69,8 @@ impl<'a> Model<'a> {
             );
         }
 
-        // Limit to u64
-        if trials > u64::MAX as f64 {
+        // The number of trials has to be below 2^31 - 1
+        if trials >= MAX_TRIALS {
             return CalcResult::new_error(
                 Error::NUM,
                 cell,
@@ -238,8 +243,10 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
+        // Rounded down, not towards zero: anything negative, however small,
+        // is out of range
         let number_f = match self.get_number(&args[0], cell) {
-            Ok(f) => f.trunc(),
+            Ok(f) => f.floor(),
             Err(e) => return e,
         };
         let number_s = match self.get_number(&args[1], cell) {
