@@ -211,3 +211,60 @@ fn test_fn_norm_dist_cumulative_full_precision() {
         );
     }
 }
+
+// Reference values computed with mpmath: (formula, value, relative tolerance)
+#[test]
+fn test_fn_norm_density_and_inverse_precision() {
+    let mut model = new_empty_model();
+    let cases = [
+        ("NORM.S.DIST(0.5,FALSE)", "0.35206532676429947777", "1E-14"),
+        (
+            "NORM.S.DIST(-6.3,FALSE)",
+            "9.6014333703123237514E-10",
+            "1E-14",
+        ),
+        (
+            "NORM.S.DIST(30.125,FALSE)",
+            "3.4387133649896543465E-198",
+            "1E-14",
+        ),
+        (
+            "NORM.DIST(3.7,1.2,0.4,FALSE)",
+            "3.2850045453897097144E-9",
+            "1E-14",
+        ),
+        ("NORM.S.INV(0.3)", "-0.52440051270804078404", "1E-14"),
+        ("NORM.S.INV(0.975)", "1.9599639845400542355", "1E-14"),
+        ("NORM.S.INV(0.001)", "-3.0902323061678135415", "1E-14"),
+        ("NORM.S.INV(1E-9)", "-5.9978070150076868716", "1E-14"),
+        ("NORM.S.INV(1E-50)", "-14.933337534788488981", "1E-14"),
+        ("NORM.S.INV(1E-300)", "-37.047096299361199237", "1E-14"),
+        ("NORM.S.INV(0.5001)", "0.00025066283008803509892", "1E-11"),
+        ("NORM.INV(0.3,10,2)", "8.9511989745839184319", "1E-14"),
+        (
+            "CONFIDENCE.NORM(0.05,2.5,50)",
+            "0.69295191217483897264",
+            "1E-14",
+        ),
+        (
+            "CONFIDENCE.NORM(1E-17,1,4)",
+            "4.2869720383604413781",
+            "1E-14",
+        ),
+    ];
+    for (row, (formula, expected, tolerance)) in cases.iter().enumerate() {
+        model._set(
+            &format!("A{}", row + 1),
+            &format!("=ABS({formula}/{expected}-1)<{tolerance}"),
+        );
+    }
+    model.evaluate();
+
+    for (row, (formula, expected, _)) in cases.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", row + 1)),
+            *"TRUE",
+            "{formula} is not {expected}"
+        );
+    }
+}

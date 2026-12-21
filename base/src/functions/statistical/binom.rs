@@ -16,7 +16,7 @@ fn binomial_cdf(n: f64, k: f64, p: f64) -> (f64, f64) {
 
 /// P(X = k): C(n, k) p^k (1 - p)^(n - k), which is 1 / (n + 1) times the
 /// density at p of the beta distribution of parameters k + 1 and n - k + 1.
-fn binomial_pmf(n: f64, k: f64, p: f64) -> f64 {
+pub(super) fn binomial_pmf(n: f64, k: f64, p: f64) -> f64 {
     beta_density(k + 1.0, n - k + 1.0, p, 1.0 - p) / (n + 1.0)
 }
 
