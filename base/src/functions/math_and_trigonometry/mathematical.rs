@@ -3,6 +3,7 @@ use crate::cast::NumberOrArray;
 use crate::constants::EXCEL_PRECISION;
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
+use crate::functions::math_and_trigonometry::factorial::{binomial, double_factorial, factorial};
 use crate::number_format::{to_excel_precision, to_precision};
 use crate::single_number_fn;
 use crate::{
@@ -1125,13 +1126,11 @@ impl<'a> Model<'a> {
         if x < 0.0 {
             return Err(Error::NUM);
         }
-        let mut acc = 1.0;
-        let mut k = 2.0;
-        while k <= x {
-            acc *= k;
-            k += 1.0;
+        let result = factorial(x);
+        if result.is_infinite() {
+            return Err(Error::NUM);
         }
-        Ok(acc)
+        Ok(result)
     });
     single_number_fn!(fn_factdouble, |x: f64| {
         let x = x.floor();
@@ -1141,13 +1140,11 @@ impl<'a> Model<'a> {
         if x < 0.0 {
             return Ok(1.0);
         }
-        let mut acc = 1.0;
-        let mut k = if x % 2.0 == 0.0 { 2.0 } else { 1.0 };
-        while k <= x {
-            acc *= k;
-            k += 2.0;
+        let result = double_factorial(x);
+        if result.is_infinite() {
+            return Err(Error::NUM);
         }
-        Ok(acc)
+        Ok(result)
     });
     single_number_fn!(fn_sign, |f| {
         if f == 0.0 {
@@ -1295,13 +1292,7 @@ impl<'a> Model<'a> {
                 message: "k cannot be greater than n".to_string(),
             };
         }
-        let k = k as usize;
-        let mut result = 1.0;
-        for i in 0..k {
-            let t = i as f64;
-            result *= (n - t) / (t + 1.0);
-        }
-        CalcResult::Number(result)
+        CalcResult::Number(binomial(n, k))
     }
 
     // PERCENTOF(part, total) — returns SUM(part) / SUM(total) as a decimal fraction.
@@ -1342,13 +1333,11 @@ impl<'a> Model<'a> {
                 message: "Arguments must be non-negative integers".to_string(),
             };
         }
-        let k = k as usize;
-        let mut result = 1.0;
-        for i in 0..k {
-            let t = i as f64;
-            result *= (n + t) / (t + 1.0);
+        if k == 0.0 {
+            return CalcResult::Number(1.0);
         }
-        CalcResult::Number(result)
+        // Picking k out of n with repetitions is picking k out of n + k - 1
+        CalcResult::Number(binomial(n + k - 1.0, k))
     }
 }
 
