@@ -19,8 +19,8 @@
 //! * NIST Digital Library of Mathematical Functions, section 8.17.
 
 use super::incomplete_gamma::{ln_gamma_1p, log1pmx, stirling_ratio};
-use libm::lgamma;
-use std::f64::consts::PI;
+use libm::{erfc, lgamma};
+use std::f64::consts::{FRAC_2_SQRT_PI, PI, SQRT_2};
 
 /// More than the continued fraction needs: a guard against looping forever.
 const MAX_ITERATIONS: usize = 1_000_000;
@@ -129,6 +129,111 @@ fn continued_fraction(a: f64, b: f64, x: f64, y: f64) -> f64 {
     f
 }
 
+/// The asymptotic expansion is used from this value of the smaller of a and
+/// b, where it starts to be the quicker of the two around the mean,
+const ASYMPTOTIC_MIN: f64 = 1000.0;
+/// and while (a y - b x)^2 is below this many times the smaller of a and b:
+/// a few standard deviations from the mean. Further out the continued
+/// fraction takes few steps, whatever a and b.
+const ASYMPTOTIC_REACH: f64 = 10.0;
+
+/// I_x(a, b) for large a and b and x not above the mean and close to it,
+/// where the continued fraction takes more and more steps: the asymptotic
+/// expansion of DiDonato and Morris (BASYM in Algorithm 708). It takes
+/// lambda = a y - b x >= 0, the distance to the mean.
+///
+/// With f = -ln((x / x0)^a (y / y0)^b), where x0 and y0 are x and y at the
+/// mean, it is
+///   erfc(sqrt(f)) / 2 + e^-f (d_1 w J_1 + d_2 w^2 J_2 + ...) 2 / sqrt(pi)
+/// times the ratio of the corrections to Stirling's formula. Here w is
+/// 1 / sqrt(a (1 + a / b)) for a < b, the J_n are integrals of powers times
+/// a Gaussian, that follow a recurrence, and the d_n come from the series
+/// that inverts the change of variable.
+fn asymptotic(a: f64, b: f64, lambda: f64) -> f64 {
+    // Even. In the range above no more than half of them are needed
+    const TERMS: usize = 20;
+    // 2^(-3/2)
+    const E1: f64 = 0.353_553_390_593_273_8;
+
+    let (h, r1, w0) = if a < b {
+        let h = a / b;
+        (h, (b - a) / b, 1.0 / (a * (1.0 + h)).sqrt())
+    } else {
+        let h = b / a;
+        (h, (b - a) / a, 1.0 / (b * (1.0 + h)).sqrt())
+    };
+    let r0 = 1.0 / (1.0 + h);
+
+    let f = -(a * log1pmx(-lambda / a) + b * log1pmx(lambda / b));
+    let t = (-f).exp();
+    if t == 0.0 {
+        return 0.0;
+    }
+    let z0 = f.sqrt();
+    let z2 = f + f;
+
+    // Indices from 1, as in the paper
+    let mut a0 = [0.0; TERMS + 2];
+    let mut b0 = [0.0; TERMS + 2];
+    let mut c = [0.0; TERMS + 2];
+    let mut d = [0.0; TERMS + 2];
+    a0[1] = 2.0 / 3.0 * r1;
+    c[1] = -0.5 * a0[1];
+    d[1] = -c[1];
+    // e^f erfc(sqrt(f)) sqrt(pi) / 4
+    let mut j0 = 0.5 / FRAC_2_SQRT_PI * erfc(z0) / t;
+    let mut j1 = E1;
+    let mut sum = j0 + d[1] * w0 * j1;
+
+    let mut s = 1.0;
+    let h2 = h * h;
+    let mut hn = 1.0;
+    let mut w = w0;
+    let mut znm1 = z0 * SQRT_2;
+    let mut zn = z2;
+    for n in (2..=TERMS).step_by(2) {
+        hn *= h2;
+        a0[n] = 2.0 * r0 * (1.0 + h * hn) / (n as f64 + 2.0);
+        s += hn;
+        a0[n + 1] = 2.0 * r1 * s / (n as f64 + 3.0);
+
+        for i in n..=n + 1 {
+            let r = -0.5 * (i as f64 + 1.0);
+            b0[1] = r * a0[1];
+            for m in 2..=i {
+                let mut bsum = 0.0;
+                for j in 1..m {
+                    bsum += (j as f64 * r - (m - j) as f64) * a0[j] * b0[m - j];
+                }
+                b0[m] = r * a0[m] + bsum / m as f64;
+            }
+            c[i] = b0[i] / (i as f64 + 1.0);
+
+            let mut dsum = 0.0;
+            for j in 1..i {
+                dsum += d[i - j] * c[j];
+            }
+            d[i] = -(dsum + c[i]);
+        }
+
+        j0 = E1 * znm1 + (n as f64 - 1.0) * j0;
+        j1 = E1 * zn + n as f64 * j1;
+        znm1 *= z2;
+        zn *= z2;
+        w *= w0;
+        let t0 = d[n] * w * j0;
+        w *= w0;
+        let t1 = d[n + 1] * w * j1;
+        sum += t0 + t1;
+        if t0.abs() + t1.abs() <= 0.25 * f64::EPSILON * sum {
+            break;
+        }
+    }
+
+    let stirling = stirling_ratio(a) * stirling_ratio(b) / stirling_ratio(a + b);
+    FRAC_2_SQRT_PI * t * stirling * sum
+}
+
 /// With a shape parameter well below 1 the distribution piles up at one end,
 /// and the one computed can come out close to 1, leaving few digits for the
 /// other. From here on that one is computed too.
@@ -198,6 +303,19 @@ pub(crate) fn incomplete_beta(a: f64, b: f64, x: f64, y: f64) -> (f64, f64) {
     }
     if y <= 0.0 {
         return (1.0, 0.0);
+    }
+    // Large a and b, around the mean: the expansion, on the side of x
+    let small = a.min(b);
+    if small >= ASYMPTOTIC_MIN {
+        let n = peak_distance(a, b, x, y);
+        if n * n <= ASYMPTOTIC_REACH * small {
+            if n <= 0.0 {
+                let p = asymptotic(a, b, -n);
+                return (p, 1.0 - p);
+            }
+            let q = asymptotic(b, a, n);
+            return (1.0 - q, q);
+        }
     }
     // The fraction is for x below the mean, more or less, where I is the
     // smaller of the two: above it, take the complement from the other side
@@ -360,6 +478,28 @@ mod tests {
     (2.5, 1000.0, 0.25, 0.75, 1.0, 3.4458936320881225e-122),
     ];
 
+    // Huge a and b around the mean. Computed with mpmath at 70 digits, by
+    // quadrature of the density
+    #[rustfmt::skip]
+    #[allow(clippy::excessive_precision)]
+    const HUGE_VALUES: [(f64, f64, f64, f64, f64, f64); 15] = [
+    (75095120.86698966, 195700859.38178974, 0.27721518058751826, 0.7227848194124817, 0.00017244317796875436, 0.9998275568220313),
+    (64820883.21169093, 8107358476.2678175, 0.00793630465980455, 0.9920636953401955, 0.9999964589206392, 3.5410793608527906e-06),
+    (2994907003.535037, 7123137637.337501, 0.2959901724877012, 0.7040098275122988, 0.07773345022187772, 0.9222665497781223),
+    (327832474.6119763, 62818145067.844734, 0.005183553301469246, 0.9948164466985308, 2.941649126756e-177, 1.0),
+    (193667182516.1315, 8423863778.523917, 0.9583165315044162, 0.0416834684955838, 0.5355486199916215, 0.46445138000837854),
+    (516402135860.603, 1264657588.6921966, 0.997556937876762, 0.0024430621232379712, 0.16536550833476815, 0.8346344916652318),
+    (1881030833298.3723, 33760032.0132349, 0.9999819975881519, 1.800241184812812e-05, 2.3056253113622343e-71, 1.0),
+    (62056417369.53217, 2056921150118.4456, 0.029286299092275536, 0.9707137009077245, 0.9921947752907095, 0.007805224709290461),
+    (2544844524131.971, 2122520177.1459515, 0.9991666402948239, 0.0008333597051760622, 0.335764059614592, 0.664235940385408),
+    (10751272.12988014, 24737944106896.285, 4.345641836378533e-07, 0.9999995654358164, 0.3752449815186926, 0.6247550184813074),
+    (80649233158246.61, 3711712139174.56, 0.9560019729592502, 0.04399802704074984, 0.05484342435439824, 0.9451565756456017),
+    (477197060.627898, 367027170088666.7, 1.300224713784992e-06, 0.9999986997752862, 0.8358812030004328, 0.16411879699956725),
+    (15302619.102527333, 405400782844941.7, 3.770596879171251e-08, 0.9999999622940312, 1.1066354900547585e-05, 0.9999889336450994),
+    (36239445306920.39, 555732778368448.44, 0.06121812420447148, 0.9387818757955285, 0.002750650375015694, 0.9972493496249843),
+    (8291416498110.448, 639559203268629.8, 0.012798339946278436, 0.9872016600537216, 0.07937702538830285, 0.9206229746116972),
+    ];
+
     fn relative_error(value: f64, expected: f64) -> f64 {
         ((value - expected) / expected).abs()
     }
@@ -372,7 +512,7 @@ mod tests {
 
     #[test]
     fn values() {
-        for (a, b, x, y, p, q) in VALUES {
+        for (a, b, x, y, p, q) in VALUES.into_iter().chain(HUGE_VALUES) {
             let (p1, q1) = incomplete_beta(a, b, x, y);
             assert!(
                 relative_error(p1, p) < tolerance(p),
@@ -391,7 +531,7 @@ mod tests {
 
     #[test]
     fn inverse() {
-        for (a, b, x, y, p, q) in VALUES {
+        for (a, b, x, y, p, q) in VALUES.into_iter().chain(HUGE_VALUES) {
             let (x1, y1) = inverse_incomplete_beta(a, b, p, q);
             // An error in p moves the smaller of x and y by that over the density
             let density = beta_density(a, b, x, y);
@@ -442,7 +582,7 @@ mod tests {
             }
         }
         // Symmetric distributions have I = 1/2 in the middle
-        for a in [1e-5, 0.5, 1.0, 7.0, 1e3, 1e6, 1e9] {
+        for a in [1e-5, 0.5, 1.0, 7.0, 999.0, 1e3, 1e6, 1e9, 1e12, 1e15] {
             let (p, q) = incomplete_beta(a, a, 0.5, 0.5);
             assert!(
                 (p - 0.5).abs() < 1e-14 && (q - 0.5).abs() < 1e-14,
