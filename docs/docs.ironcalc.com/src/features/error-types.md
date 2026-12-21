@@ -128,7 +128,7 @@ Check if there is a [Github](https://github.com/ironcalc) ticket or contact us v
 
 ## Error propagation
 
-Some errors are created by some formulas. For instance, the function `SQRT` can create the error `#NUM!`, but can't ceate the error `#DIV/0`.
+Some errors are created by some formulas. For instance, the function `SQRT` can create the error `#NUM!`, but can't create the error `#DIV/0`.
 
 Once an error is created it is normally _propagated_ by all the formulas. So if cell `C3` evaluates to `#ERROR!`, then the formula
 `=SQRT(C3)` will return `#ERROR!`.
