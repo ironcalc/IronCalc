@@ -65,6 +65,7 @@ export default defineConfig({
             { text: "Merge Cells", link: "/features/merge-cells" },
             { text: "Links", link: "/features/links" },
             { text: "Name Manager", link: "/features/name-manager" },
+            { text: "Named Functions", link: "/features/named-functions" },
             { text: "Keyboard Shortcuts", link: "/features/keyboard-shortcuts" },
           ],
         },
