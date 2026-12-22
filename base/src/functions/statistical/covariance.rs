@@ -43,139 +43,82 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// The values of one argument of a covariance, `None` for what is not a
+    /// number. A single number is a sample of one.
+    fn covariance_values(
+        &mut self,
+        argument: CalcResult,
+        cell: CellReferenceIndex,
+    ) -> Result<Vec<Option<f64>>, CalcResult> {
+        match argument {
+            CalcResult::Range { left, right } => self.values_from_range(left, right),
+            CalcResult::Array(array) => self.values_from_array(array).map_err(|error| {
+                CalcResult::new_error(Error::VALUE, cell, format!("Error in array: {error:?}"))
+            }),
+            CalcResult::Number(value) => Ok(vec![Some(value)]),
+            CalcResult::EmptyCell => Ok(vec![None]),
+            error @ CalcResult::Error { .. } => Err(error),
+            _ => Err(CalcResult::new_error(
+                Error::VALUE,
+                cell,
+                "Arguments must be ranges, arrays or numbers".to_string(),
+            )),
+        }
+    }
+
+    /// The pairs of numbers of the two arguments of a covariance, position by
+    /// position. A pair with text, a boolean or an empty cell on either side
+    /// is left out.
+    fn covariance_pairs(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+    ) -> Result<Vec<(f64, f64)>, CalcResult> {
+        if args.len() != 2 {
+            return Err(CalcResult::new_args_number_error(cell));
+        }
+
+        // Two whole columns are read only as far as the used area: the pairs
+        // left out are pairs of empty cells, which carry no weight here.
+        let (first, second) = self.paired_in_used_area(&args[0], &args[1], cell)?;
+        let values1 = self.covariance_values(first, cell)?;
+        let values2 = self.covariance_values(second, cell)?;
+
+        if values1.len() != values2.len() {
+            return Err(CalcResult::new_error(
+                Error::NA,
+                cell,
+                "Arrays must be of the same size".to_string(),
+            ));
+        }
+
+        Ok(values1
+            .into_iter()
+            .zip(values2)
+            .filter_map(|pair| match pair {
+                (Some(x), Some(y)) => Some((x, y)),
+                _ => None,
+            })
+            .collect())
+    }
+
     pub(crate) fn fn_covariance_p(
         &mut self,
         args: &[Node],
         cell: CellReferenceIndex,
     ) -> CalcResult {
-        if args.len() != 2 {
-            return CalcResult::new_args_number_error(cell);
-        }
-
-        // Two whole columns are read only as far as the used area: the pairs
-        // left out are pairs of empty cells, which carry no weight here.
-        let (first, second) = match self.paired_in_used_area(&args[0], &args[1], cell) {
-            Ok(pair) => pair,
+        let pairs = match self.covariance_pairs(args, cell) {
+            Ok(pairs) => pairs,
             Err(error) => return error,
         };
-        let values1_opts = match first {
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(error) => return error,
-            },
-            CalcResult::Array(a) => match self.values_from_array(a) {
-                Ok(v) => v,
-                Err(error) => {
-                    return CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        format!("Error in first array: {:?}", error),
-                    );
-                }
-            },
-            _ => {
-                return CalcResult::new_error(
-                    Error::VALUE,
-                    cell,
-                    "First argument must be a range or array".to_string(),
-                );
-            }
-        };
-
-        let values2_opts = match second {
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(error) => return error,
-            },
-            CalcResult::Array(a) => match self.values_from_array(a) {
-                Ok(v) => v,
-                Err(error) => {
-                    return CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        format!("Error in second array: {:?}", error),
-                    );
-                }
-            },
-            _ => {
-                return CalcResult::new_error(
-                    Error::VALUE,
-                    cell,
-                    "Second argument must be a range or array".to_string(),
-                );
-            }
-        };
-
-        // Same number of cells
-        if values1_opts.len() != values2_opts.len() {
-            return CalcResult::new_error(
-                Error::NA,
-                cell,
-                "COVARIANCE.P requires arrays of the same size".to_string(),
-            );
-        }
-
-        // Count numeric data points in each array (ignoring text/booleans/empty)
-        let count1 = values1_opts.iter().filter(|v| v.is_some()).count();
-        let count2 = values2_opts.iter().filter(|v| v.is_some()).count();
-
-        if count1 == 0 || count2 == 0 {
-            return CalcResult::new_error(
-                Error::DIV,
-                cell,
-                "COVARIANCE.P requires at least one numeric value in each array".to_string(),
-            );
-        }
-
-        if count1 != count2 {
-            return CalcResult::new_error(
-                Error::NA,
-                cell,
-                "COVARIANCE.P arrays must have the same number of numeric data points".to_string(),
-            );
-        }
-
-        // Build paired numeric vectors, position by position
-        let mut xs: Vec<f64> = Vec::with_capacity(count1);
-        let mut ys: Vec<f64> = Vec::with_capacity(count2);
-
-        for (v1_opt, v2_opt) in values1_opts.into_iter().zip(values2_opts) {
-            if let (Some(x), Some(y)) = (v1_opt, v2_opt) {
-                xs.push(x);
-                ys.push(y);
-            }
-        }
-
-        let n = xs.len();
-        if n == 0 {
-            // Should be impossible given the checks above, but guard anyway
+        if pairs.is_empty() {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
                 "COVARIANCE.P has no paired numeric data points".to_string(),
             );
         }
-
-        let n_f = n as f64;
-
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        for i in 0..n {
-            sum_x += xs[i];
-            sum_y += ys[i];
-        }
-        let mean_x = sum_x / n_f;
-        let mean_y = sum_y / n_f;
-
-        let mut sum_prod = 0.0;
-        for i in 0..n {
-            let dx = xs[i] - mean_x;
-            let dy = ys[i] - mean_y;
-            sum_prod += dx * dy;
-        }
-
-        let cov = sum_prod / n_f;
-        CalcResult::Number(cov)
+        CalcResult::Number(sum_of_products(&pairs) / pairs.len() as f64)
     }
 
     pub(crate) fn fn_covariance_s(
@@ -183,133 +126,25 @@ impl<'a> Model<'a> {
         args: &[Node],
         cell: CellReferenceIndex,
     ) -> CalcResult {
-        if args.len() != 2 {
-            return CalcResult::new_args_number_error(cell);
-        }
-
-        // Two whole columns are read only as far as the used area: the pairs
-        // left out are pairs of empty cells, which carry no weight here.
-        let (first, second) = match self.paired_in_used_area(&args[0], &args[1], cell) {
-            Ok(pair) => pair,
+        let pairs = match self.covariance_pairs(args, cell) {
+            Ok(pairs) => pairs,
             Err(error) => return error,
         };
-        let values1_opts = match first {
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(error) => return error,
-            },
-            CalcResult::Array(a) => match self.values_from_array(a) {
-                Ok(v) => v,
-                Err(error) => {
-                    return CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        format!("Error in first array: {:?}", error),
-                    );
-                }
-            },
-            _ => {
-                return CalcResult::new_error(
-                    Error::VALUE,
-                    cell,
-                    "First argument must be a range or array".to_string(),
-                );
-            }
-        };
-
-        let values2_opts = match second {
-            CalcResult::Range { left, right } => match self.values_from_range(left, right) {
-                Ok(v) => v,
-                Err(error) => return error,
-            },
-            CalcResult::Array(a) => match self.values_from_array(a) {
-                Ok(v) => v,
-                Err(error) => {
-                    return CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        format!("Error in second array: {:?}", error),
-                    );
-                }
-            },
-            _ => {
-                return CalcResult::new_error(
-                    Error::VALUE,
-                    cell,
-                    "Second argument must be a range or array".to_string(),
-                );
-            }
-        };
-
-        // Same number of cells
-        if values1_opts.len() != values2_opts.len() {
-            return CalcResult::new_error(
-                Error::NA,
-                cell,
-                "COVARIANCE.S requires arrays of the same size".to_string(),
-            );
-        }
-
-        // Count numeric data points in each array (ignoring text/booleans/empty)
-        let count1 = values1_opts.iter().filter(|v| v.is_some()).count();
-        let count2 = values2_opts.iter().filter(|v| v.is_some()).count();
-
-        if count1 == 0 || count2 == 0 {
-            return CalcResult::new_error(
-                Error::DIV,
-                cell,
-                "COVARIANCE.S requires numeric values in each array".to_string(),
-            );
-        }
-
-        if count1 != count2 {
-            return CalcResult::new_error(
-                Error::NA,
-                cell,
-                "COVARIANCE.S arrays must have the same number of numeric data points".to_string(),
-            );
-        }
-
-        // Build paired numeric vectors
-        let mut xs: Vec<f64> = Vec::with_capacity(count1);
-        let mut ys: Vec<f64> = Vec::with_capacity(count2);
-
-        for (v1_opt, v2_opt) in values1_opts.into_iter().zip(values2_opts) {
-            if let (Some(x), Some(y)) = (v1_opt, v2_opt) {
-                xs.push(x);
-                ys.push(y);
-            }
-        }
-
-        let n = xs.len();
-        if n < 2 {
+        if pairs.len() < 2 {
             return CalcResult::new_error(
                 Error::DIV,
                 cell,
                 "COVARIANCE.S requires at least two paired data points".to_string(),
             );
         }
-
-        let n_f = n as f64;
-
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        for i in 0..n {
-            sum_x += xs[i];
-            sum_y += ys[i];
-        }
-        let mean_x = sum_x / n_f;
-        let mean_y = sum_y / n_f;
-
-        let mut sum_prod = 0.0;
-        for i in 0..n {
-            let dx = xs[i] - mean_x;
-            let dy = ys[i] - mean_y;
-            sum_prod += dx * dy;
-        }
-
-        let cov = sum_prod / (n_f - 1.0);
-
-        CalcResult::Number(cov)
+        CalcResult::Number(sum_of_products(&pairs) / (pairs.len() as f64 - 1.0))
     }
+}
+
+/// The sum of (x - mean x) (y - mean y) over the pairs.
+fn sum_of_products(pairs: &[(f64, f64)]) -> f64 {
+    let n = pairs.len() as f64;
+    let mean_x = pairs.iter().map(|(x, _)| x).sum::<f64>() / n;
+    let mean_y = pairs.iter().map(|(_, y)| y).sum::<f64>() / n;
+    pairs.iter().map(|(x, y)| (x - mean_x) * (y - mean_y)).sum()
 }
