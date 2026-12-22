@@ -66,6 +66,7 @@ export default defineConfig({
             { text: "Links", link: "/features/links" },
             { text: "Filters", link: "/features/filters" },
             { text: "Name Manager", link: "/features/name-manager" },
+            { text: "Named Functions", link: "/features/named-functions" },
             { text: "Keyboard Shortcuts", link: "/features/keyboard-shortcuts" },
           ],
         },
