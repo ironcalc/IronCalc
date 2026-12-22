@@ -1210,7 +1210,7 @@ impl<'a> Model<'a> {
             return CalcResult::Number(0.0);
         }
         if pv == 0.0 {
-            // Note error is NUM not DIV/0 also bellow
+            // Note error is NUM not DIV/0 also below
             return CalcResult::new_error(Error::NUM, cell, "Division by 0".to_string());
         }
         let result = (fv / pv).powf(1.0 / nper) - 1.0;
