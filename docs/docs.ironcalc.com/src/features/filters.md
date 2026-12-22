@@ -6,7 +6,7 @@ lang: en-US
 
 # Filters
 
-A filter hides the rows of a table that you do not want to see, and can sort the rest. Each sheet can have one filter. Its range includes a header row, and every cell of that header gets a filter button.
+A filter (known as AutoFilter in Excel) hides the rows of a table that you do not want to see, and can sort the rest. Each sheet can have one filter. Its range includes a header row, and every cell of that header gets a filter button.
 
 ## How to Create a Filter
 
@@ -41,10 +41,6 @@ Each filter in the list shows its column and a summary. Use **Edit filter** (the
 Under **Sort by**, choose a column, then **Ascending** or **Descending**. The rows of the range, except the header, are sorted. In ascending order numbers come first, then text, then TRUE and FALSE, then errors. Descending order reverses that, but empty cells always go last.
 
 Sorting moves only the cells inside the range: cells in other columns, row heights and row styles stay where they are. A range that contains merged cells or an array formula cannot be sorted. Choose **None** to stop sorting; the rows stay in their current order.
-
-## Reapplying a Filter
-
-Filters are not live. If you change the cells after a filter is applied, the hidden rows and the order do not change on their own. Click **Reapply** in the drawer, or in the **Filters** menu of the toolbar, to filter and sort the range again.
 
 ## Reapplying a Filter
 
