@@ -83,7 +83,7 @@ export const useKeyDown = (
             );
             model.onArrowDown();
           } else {
-            // end edit and select cell bellow (or above if shiftKey)
+            // end edit and select cell below (or above if shiftKey)
             model.setUserInput(
               cell.sheet,
               cell.row,

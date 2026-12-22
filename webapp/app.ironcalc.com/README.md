@@ -11,7 +11,7 @@ This directory contains the code (frontend and backend) to run the code deployed
 
 That's it if you point your browser to localhost:2080 you should see the app.
 
-Note that step three involves alo building thw wasm bindings and the widget
+Note that step three involves also building the wasm bindings and the widget
 
 ## Deployment
 
