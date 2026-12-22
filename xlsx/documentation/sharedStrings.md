@@ -60,7 +60,7 @@ The second contains some internal formatting that in IronCalc is lost.
 
 This will result in IronCalc in `shared_strings: ["Cell A1", "Cell A2"]`.
 
-Note that the formatting we are loosing is different formatting within a cell. We can still format and style the full contents of a cell.
+Note that the formatting we are losing is different formatting within a cell. We can still format and style the full contents of a cell.
 
 In this example there are two strings (`uniqueCount=2`) in the list but those strings are present in 6 cell across the workbook (`count=6`). Those parameters are not kept in IronCalc.
 
