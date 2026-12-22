@@ -19,7 +19,7 @@ fn test_move_formula() {
         row: 10,
     };
 
-    // if we move just one point formula does ot change
+    // if we move just one point formula does not change
     let area = &Area {
         sheet: 0,
         row: 1,

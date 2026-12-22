@@ -433,7 +433,7 @@ impl<'a> UserModel<'a> {
                 }
             }
         }
-        // Cells bellow
+        // Cells below
         if last_row < LAST_ROW
             && [
                 BorderType::All,

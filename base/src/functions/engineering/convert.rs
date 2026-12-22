@@ -330,7 +330,7 @@ impl<'a> Model<'a> {
         ];
         let volumes = ["ang3", "ang^3", "m3", "m^3"];
 
-        // We need all_units to make sure tha pc is interpreted as parsec and not pico centimeters
+        // We need all_units to make sure that pc is interpreted as parsec and not pico centimeters
         // We could have this list hard coded, of course.
         let mut all_units = Vec::new();
         for unit in units.values() {
