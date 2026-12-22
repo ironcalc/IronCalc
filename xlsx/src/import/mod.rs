@@ -1,5 +1,6 @@
 mod auto_filter;
 mod conditional_formatting;
+mod iso_date;
 mod metadata;
 pub(crate) mod shared_strings;
 mod sheet_data;
@@ -128,24 +129,7 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
     // append to `styles.dxfs`, referencing them back by index from the rule.
     let mut styles = load_styles(&mut archive, &theme)?;
     let value_metadata = load_value_metadata(&mut archive, &rels);
-    let worksheets = load_sheets(
-        &mut archive,
-        &rels,
-        &workbook,
-        &mut tables,
-        &mut shared_strings,
-        &value_metadata,
-        &theme,
-        &mut styles.dxfs,
-    )?;
-    // reparse formulas in defined names, since they may refer to sheets and tables that have been loaded
-    let worksheet_names = worksheets
-        .iter()
-        .map(|s| s.name.clone())
-        .collect::<Vec<_>>();
-    for dn in &mut workbook.defined_names {
-        dn.formula = reparse_formula_hack(&dn.formula, &worksheet_names)?;
-    }
+    // The cells of type `d` need the date system
     let metadata = match load_metadata(&mut archive) {
         Ok(metadata) => metadata,
         Err(_) => {
@@ -161,12 +145,31 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
         }
     };
     let date_system_property = load_date_system_property(&mut archive);
-    let full_calc_on_load = workbook.full_calc_on_load;
     let date_system = date_system_for(
         workbook.date1904,
         date_system_property.as_deref(),
         &metadata.application,
     );
+    let worksheets = load_sheets(
+        &mut archive,
+        &rels,
+        &workbook,
+        &mut tables,
+        &mut shared_strings,
+        &value_metadata,
+        date_system,
+        &theme,
+        &mut styles.dxfs,
+    )?;
+    // reparse formulas in defined names, since they may refer to sheets and tables that have been loaded
+    let worksheet_names = worksheets
+        .iter()
+        .map(|s| s.name.clone())
+        .collect::<Vec<_>>();
+    for dn in &mut workbook.defined_names {
+        dn.formula = reparse_formula_hack(&dn.formula, &worksheet_names)?;
+    }
+    let full_calc_on_load = workbook.full_calc_on_load;
     let mut workbook = Workbook {
         shared_strings: shared_strings.into_strings(),
         defined_names: workbook.defined_names,

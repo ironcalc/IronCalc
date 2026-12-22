@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::io::BufRead;
 
 use ironcalc_base::expressions::parser::Parser;
-use ironcalc_base::types::{Cell, Row, SheetData, StoredFormula};
+use ironcalc_base::types::{Cell, DateSystem, Row, SheetData, StoredFormula};
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 use crate::error::XlsxError;
@@ -139,6 +139,7 @@ struct SheetDataReader<'a, 'p> {
     parser: &'a mut Parser<'p>,
     shared_strings: &'a mut SharedStringTable,
     value_metadata: &'a ValueMetadata,
+    date_system: DateSystem,
 
     sheet_data: SheetData,
     rows: Vec<Row>,
@@ -662,6 +663,7 @@ impl SheetDataReader<'_, '_> {
                 .as_deref()
                 .and_then(|vm| self.value_metadata.error_name(vm)),
             cell_type,
+            self.date_system,
             cell.style,
             formula_index,
             self.sheet_name,
@@ -688,6 +690,7 @@ pub(super) fn read_sheet_data<R: BufRead>(
     parser: &mut Parser,
     shared_strings: &mut SharedStringTable,
     value_metadata: &ValueMetadata,
+    date_system: DateSystem,
 ) -> Result<SheetDataXml, XlsxError> {
     let mut reader = quick_xml::Reader::from_reader(reader);
     let mut tree = XmlTreeBuilder::new();
@@ -700,6 +703,7 @@ pub(super) fn read_sheet_data<R: BufRead>(
         parser,
         shared_strings,
         value_metadata,
+        date_system,
         sheet_data: SheetData::new(),
         rows: Vec::new(),
         shared_formulas: Vec::new(),
