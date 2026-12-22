@@ -46,6 +46,12 @@ Sorting moves only the cells inside the range: cells in other columns, row heigh
 
 Filters are not live. If you change the cells after a filter is applied, the hidden rows and the order do not change on their own. Click **Reapply** in the drawer, or in the **Filters** menu of the toolbar, to filter and sort the range again.
 
+## Reapplying a Filter
+
+Filters don't get applied automatically. If you change the cells after a filter is applied, the hidden rows and the order do not change on their own. Click **Reapply** in the drawer, or in the **Filters** menu of the toolbar, to filter and sort the range again.
+
+Unlike Excel, editing a filter in the drawer always filters and sorts the whole range again. Rows inside the range that you hid by hand are shown again, unless the filter hides them.
+
 ## The Filters Menu
 
 Once a sheet has a filter, the toolbar button becomes the **Filters** menu. Its icon changes when at least one column is filtered.
@@ -59,8 +65,6 @@ Once a sheet has a filter, the toolbar button becomes the **Filters** menu. Its 
 
 ## Good to Know
 
-- [SUBTOTAL](/functions/math_and_trigonometry/subtotal) leaves out the rows that a filter hides, whatever its function number.
-- [Conditional formatting](/features/conditional-formatting) ignores filters. Rules that compare a cell with the rest of its range, such as top 10, above average, duplicates, color scales and data bars, still count the hidden rows.
+- [SUBTOTAL](/functions/math_and_trigonometry/subtotal) leaves out the rows that a filter hides, whatever its function number. [AGGREGATE](/functions/math_and_trigonometry/aggregate) leaves them out when its `options` argument is 1, 3, 5 or 7.
+- [Conditional formatting](/features/conditional-formatting) rules that compare a cell with the rest of its range, such as top 10, above average, duplicates, color scales and data bars, still count the rows that a filter hides.
 - If you insert or delete rows or columns, the filter follows its range. Deleting the header row deletes the filter.
-- Filters and sorting are saved in `.xlsx` files and read from them, so they work the same in Excel.
-- A read-only workbook keeps its filter, but you cannot change it.
