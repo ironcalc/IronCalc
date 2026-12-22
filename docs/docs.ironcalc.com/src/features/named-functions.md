@@ -8,7 +8,9 @@ lang: en-US
 
 A **named function** is a formula you write once, give a name and arguments, and then call from any cell like a built-in function. For example, a function `PROFIT(revenue, cost)` with the formula `(revenue - cost) / revenue` lets you write `=PROFIT(200, 150)` instead of repeating the calculation, and gives `0.25`.
 
-Named functions work like the `LAMBDA` functions saved in Excel's Name Manager. See [LAMBDA](/functions/logical/lambda) for the function they are built on.
+<video src="./named-functions.webm" autoplay loop muted playsinline controls aria-label="Creating a PROFIT named function and calling it from a cell"></video>
+
+Named functions work like the `LAMBDA` functions saved in Excel's Name Manager.
 
 ## Creating a Named Function
 
@@ -23,6 +25,8 @@ Named functions work like the `LAMBDA` functions saved in Excel's Name Manager. 
 7. Write the **Formula**, using the argument names where the values go: `(revenue - cost) / revenue`.
 8. Click **Apply changes** to save, or **Cancel**. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>Cmd</kbd>+<kbd>Enter</kbd> on Mac) also saves.
 
+![The named function editor with PROFIT filled in](./named-functions01.png)
+
 The editor checks the function as you type and shows each problem next to its field. **Apply changes** stays disabled until the function is valid.
 
 ::: info
@@ -32,6 +36,8 @@ Named ranges and named functions share one drawer. When you click **Add new** fr
 ## Using a Named Function
 
 Call it in a cell like any other function: `=PROFIT(B2, C2)`. While you type, the Formula Helper suggests it and shows its description and arguments.
+
+![The Formula Helper showing the description and arguments of PROFIT](./named-functions03.png)
 
 A named function can also be passed to functions that take a `LAMBDA`, such as [MAP](/functions/logical/map) or [REDUCE](/functions/logical/reduce): `=MAP(B2:B10, C2:C10, PROFIT)`.
 
@@ -53,17 +59,17 @@ An argument that is left out is empty. Use [ISOMITTED](/functions/information/is
 
 ## Managing Named Functions
 
-The drawer lists every named function with its arguments, scope, formula and description. For each one:
+The drawer lists every named function with its arguments, scope, formula and description.
+
+![The Named Functions drawer listing PROFIT](./named-functions02.png)
+
+For each one:
 
 - Click the **pencil button** to edit it. The editor shows how many cells use the function. If you rename it, every formula that calls it is updated.
 - Click the **copy button** to duplicate it.
 - Click the **trashcan icon** to delete it. Cells that use a deleted function show a [#NAME?](/features/error-types) error.
 
 Use the **search input** to find a function by its name, description or arguments. The **Scope** menu next to it filters by scope, and also chooses whether named ranges, named functions or both are listed.
-
-### Hidden Functions
-
-Hidden functions still work in formulas but are not shown in the list. To see them, choose **Include hidden names** in the **Scope** menu. The editor then shows an **Advanced** section with the **Hide this name** checkbox.
 
 ## Excel Compatibility
 
