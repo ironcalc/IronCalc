@@ -4,7 +4,7 @@ import { focusTargetAfterClose } from "./modalEscape";
 /**
  * Moves focus into the modal when it's open, and restores it to the previously
  * focused when closing it. Without this, closing the modal would leave
- * the user with no focused element which is unconvenient for keyboard-only users.
+ * the user with no focused element which is inconvenient for keyboard-only users.
  */
 export function useModalFocus(open: boolean) {
   const modalRef = useRef<HTMLDivElement>(null);

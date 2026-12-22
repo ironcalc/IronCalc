@@ -1132,7 +1132,7 @@ export default class WorksheetCanvas {
       const textWidth = context.measureText(text).width;
       let textX: number;
       let textY: number;
-      // The idea is that in the present font-size and default row heigh,
+      // The idea is that in the present font-size and default row height,
       // top/bottom and center horizontalAlign coincide
       const verticalPadding = 6.5; // default row height is 25 and font size is 13, so (25 - 13) / 2
       if (horizontalAlign === "right") {
