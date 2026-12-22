@@ -10,7 +10,7 @@ A **named function** is a formula you write once, give a name and arguments, and
 
 <video src="./named-functions.webm" autoplay loop muted playsinline controls aria-label="Creating a PROFIT named function and calling it from a cell"></video>
 
-Named functions work like the `LAMBDA` functions saved in Excel's Name Manager.
+A named function is a [LAMBDA](/functions/logical/lambda) saved under a name, the same as in Excel's Name Manager. IronCalc's editor is, then, only a friendlier way to write one. Creating a [named range](/features/name-manager) called `PROFIT` with the formula `=LAMBDA(revenue, cost, (revenue - cost) / revenue)` gives exactly the same function.
 
 ## Creating a Named Function
 
@@ -41,7 +41,7 @@ Call it in a cell like any other function: `=PROFIT(B2, C2)`. While you type, th
 
 A named function can also be passed to functions that take a `LAMBDA`, such as [MAP](/functions/logical/map) or [REDUCE](/functions/logical/reduce): `=MAP(B2:B10, C2:C10, PROFIT)`.
 
-A named function can call itself. With an argument `n`, the formula `IF(n <= 1, 1, n * FACT2(n - 1))` defines `FACT2`, and `=FACT2(5)` gives `120`.
+A named function can call itself. With an argument `n`, the formula `IF(n <= 1, 1, n * FACT2(n - 1))` defines `FACT2`, and `=FACT2(5)` gives `120`. Keep the recursion shallow, though: a deep one easily overflows the stack.
 
 ## Optional Arguments
 
@@ -73,4 +73,4 @@ Use the **search input** to find a function by its name, description or argument
 
 ## Excel Compatibility
 
-Named functions are saved in `.xlsx` files as names with a `LAMBDA` formula, which is how Excel stores them. When you import a workbook from Excel, its `LAMBDA` names appear as named functions.
+Named functions are saved in `.xlsx` files as names with a `LAMBDA` formula, which is how Excel stores them. When you import a workbook from Excel, its `LAMBDA` names appear as named functions. Note that Excel has no place for argument descriptions, so they are lost when a workbook goes through it and back.
