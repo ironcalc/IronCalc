@@ -55,7 +55,7 @@ If are comfortable working with GitHub and Git, the following steps should be st
    Follow the steps on the terminal or go to the orig IronCalc repository, and click on "New Pull Request."
    Ensure your PR has a clear title and description explaining the purpose of your changes.
 
-Always start from the main branch in a clean state. `git pull` will generally get the lastest changes form the original repo.
+Always start from the main branch in a clean state. `git pull` will generally get the latest changes from the original repo.
 
 You should make sure that your changes are properly tested.
 
