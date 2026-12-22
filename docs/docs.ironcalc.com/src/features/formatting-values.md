@@ -46,4 +46,17 @@ To create a custom format, you need to use a specific formatting string. Here's 
 - **`0.00%`**: Formats numbers as percentages with two decimal places.
 - **`yyyy-mm-dd`**: Displays dates in the year-month-day format.
 
+### Colors
+
+A format can color the value it shows. Put the color name in square brackets at the start of the format: `[Blue]0.00` shows `3` as `3.00` in blue.
+
+A format can have up to four sections separated by semicolons, for positive numbers, negative numbers, zero and text, and each section can have its own color. This is most often used to show negative numbers in red:
+
+- **`#,##0;[Red]-#,##0`**: shows `-1234` as `-1,234` in red, and positive numbers in the normal font color.
+- **`0;[Red](0)`**: shows `-4` as `(4)` in red.
+
+The color names are **Black**, **White**, **Red**, **Green**, **Blue**, **Yellow**, **Magenta** and **Cyan**, in upper or lower case. For other colors, use `[Color1]` to `[Color56]`, the numbers of Excel's color palette: `[Color10]` is green.
+
+The color of a format takes precedence over the font color of the cell. A [conditional format](/features/conditional-formatting) that sets the font color takes precedence over both.
+
 For more advanced options, refer to standard number formatting guides.
