@@ -498,20 +498,33 @@ export interface ConditionalFormattingView {
 }
 
 /** A condition of a custom filter.
- *  If `value` is a number the comparison is numeric, otherwise it is a text
- *  comparison where `*` and `?` are wildcards. */
-export interface FilterCondition {
-  operator: FilterOperator;
-  value: string;
-}
+ *  * With a number or a date: it looks at the value of the cells that are
+ *    numbers. It does not depend on the locale or on the number format.
+ *    A date is its serial number: the conditions with a date filter like the
+ *    ones with a number, they only differ in how the value is shown.
+ *  * With a text: it looks at the formatted text of the cell, ignoring the
+ *    case. `*` and `?` are wildcards and an empty text stands for the blanks. */
+export type FilterCondition =
+  | { type: "NumberEquals"; value: number }
+  | { type: "NumberNotEquals"; value: number }
+  | { type: "NumberGreaterThan"; value: number }
+  | { type: "NumberGreaterThanOrEqual"; value: number }
+  | { type: "NumberLessThan"; value: number }
+  | { type: "NumberLessThanOrEqual"; value: number }
+  | { type: "DateEquals"; value: number }
+  | { type: "DateNotEquals"; value: number }
+  | { type: "DateGreaterThan"; value: number }
+  | { type: "DateGreaterThanOrEqual"; value: number }
+  | { type: "DateLessThan"; value: number }
+  | { type: "DateLessThanOrEqual"; value: number }
+  | { type: "TextEquals"; value: string }
+  | { type: "TextNotEquals"; value: string };
 
-export type FilterOperator =
-  | "Equal"
-  | "NotEqual"
-  | "GreaterThan"
-  | "GreaterThanOrEqual"
-  | "LessThan"
-  | "LessThanOrEqual";
+/** What the user typed as the value of a condition: a number or a date, whose
+ *  value is its serial number. See parseAutoFilterNumber. */
+export type FilterNumber =
+  | { type: "Number"; value: number }
+  | { type: "Date"; value: number };
 
 /** The filter of a column of an autofilter:
  *  * `Values`: the formatted text of the cell is one of `values` (or the cell is blank and `blanks` is true)

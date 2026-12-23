@@ -4,22 +4,42 @@ use crate::{
     autofilters::{
         matcher::Matcher,
         range::FilterRange,
-        types::{AutoFilter, FilterColumn, FilterValue},
+        types::{AutoFilter, Filter, FilterColumn, FilterCondition, FilterNumber, FilterValue},
+    },
+    formatter::{
+        format::{format_number, parse_formatted_number},
+        lexer::is_likely_date_number_format,
     },
     Model,
 };
+
+/// The rows that each value of the values filters matches: see
+/// [Model::auto_filter_ticked_rows]
+pub(crate) struct TickedRows {
+    sheet: u32,
+    /// The column, as in [FilterColumn]
+    column: i32,
+    /// The rows of each of the values of the filter, in the same order
+    rows: Vec<Vec<i32>>,
+}
 
 /// Checks the autofilter and returns it with the range in its canonical form ("B4:L28")
 fn validate(auto_filter: AutoFilter) -> Result<AutoFilter, String> {
     let range = FilterRange::parse(&auto_filter.range)?;
     let width = range.width();
     let mut seen = HashSet::new();
-    for FilterColumn { column, .. } in &auto_filter.columns {
+    for FilterColumn { column, filter } in &auto_filter.columns {
         if *column < 0 || *column >= width {
             return Err(format!("Filter column '{column}' is out of range"));
         }
         if !seen.insert(*column) {
             return Err(format!("Filter column '{column}' has more than one filter"));
+        }
+        if let Filter::Custom { conditions, .. } = filter {
+            let numbers = conditions.iter().filter_map(FilterCondition::number);
+            if let Some(number) = numbers.into_iter().find(|n| !n.is_finite()) {
+                return Err(format!("Invalid number in a filter condition: '{number}'"));
+            }
         }
     }
     if let Some(sort) = &auto_filter.sort {
@@ -223,5 +243,167 @@ impl<'a> Model<'a> {
             }
         }
         Ok(result)
+    }
+
+    /// Reads a text typed by the user as the number or the date of a filter
+    /// condition. It is read like the input of a cell, in the locale of the
+    /// workbook: "1,5" is the number 1.5 in German and "15.01.2024" is a date,
+    /// whose value is its serial number. Percentages and currencies are numbers.
+    /// Returns `None` if it is none of them.
+    ///
+    /// See also:
+    /// * [Model::format_auto_filter_number]
+    /// * [Model::format_auto_filter_date]
+    pub fn parse_auto_filter_number(&self, text: &str) -> Option<FilterNumber> {
+        let mut currencies = vec!["$", "€"];
+        let currency = self.locale.currency.symbol.as_str();
+        if !currencies.contains(&currency) {
+            currencies.push(currency);
+        }
+        let (number, format) =
+            parse_formatted_number(text, &currencies, self.locale, self.date_system()).ok()?;
+        if !number.is_finite() {
+            return None;
+        }
+        let is_date = format.is_some_and(|format| is_likely_date_number_format(&format));
+        Some(if is_date {
+            FilterNumber::Date(number)
+        } else {
+            FilterNumber::Number(number)
+        })
+    }
+
+    /// Writes the number of a filter condition as the user would type it, in the
+    /// locale of the workbook.
+    ///
+    /// [Model::parse_auto_filter_number] reads the result back as the same number.
+    pub fn format_auto_filter_number(&self, number: f64) -> String {
+        let text = format_number(number, "general", self.locale, self.date_system()).text;
+        if self.parse_auto_filter_number(&text) == Some(FilterNumber::Number(number)) {
+            return text;
+        }
+        // All the digits
+        let decimal = &self.locale.numbers.symbols.decimal;
+        number.to_string().replace('.', decimal)
+    }
+
+    /// Writes the date of a filter condition, that is a serial number, as the
+    /// user would type it: with the short date format of the locale of the
+    /// workbook and the four digits of the year.
+    ///
+    /// [Model::parse_auto_filter_number] reads the result back as the same date.
+    /// A serial number that is not a day (it has a time, or it is out of the
+    /// range of the dates) is written as a number.
+    pub fn format_auto_filter_date(&self, date: f64) -> String {
+        let mut format = self.locale.dates.date_formats.short.clone();
+        if !format.contains("yyyy") {
+            format = format.replace("yy", "yyyy");
+        }
+        let text = format_number(date, &format, self.locale, self.date_system()).text;
+        if self.parse_auto_filter_number(&text) == Some(FilterNumber::Date(date)) {
+            return text;
+        }
+        self.format_auto_filter_number(date)
+    }
+
+    /// The rows that each of the values of the values filters matches, in all
+    /// the sheets. With them [Model::auto_filter_retick] keeps the filters
+    /// after something changes the formatted text of the cells, like the locale.
+    pub(crate) fn auto_filter_ticked_rows(&self) -> Result<Vec<TickedRows>, String> {
+        let mut result = Vec::new();
+        for (sheet, worksheet) in self.workbook.worksheets.iter().enumerate() {
+            let sheet = sheet as u32;
+            let auto_filter = match &worksheet.auto_filter {
+                Some(auto_filter) => auto_filter,
+                None => continue,
+            };
+            let range = FilterRange::parse(&auto_filter.range)?;
+            for FilterColumn { column, filter } in &auto_filter.columns {
+                let values = match filter {
+                    Filter::Values { values, .. } => values,
+                    Filter::Custom { .. } => continue,
+                };
+                let positions: HashMap<String, usize> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| (value.to_lowercase(), index))
+                    .collect();
+                let mut rows = vec![Vec::new(); values.len()];
+                for row in range.first_row + 1..=range.last_row {
+                    let text = self
+                        .get_formatted_cell_value(sheet, row, range.first_column + column)?
+                        .to_lowercase();
+                    if let Some(rows) = positions.get(&text).and_then(|i| rows.get_mut(*i)) {
+                        rows.push(row);
+                    }
+                }
+                result.push(TickedRows {
+                    sheet,
+                    column: *column,
+                    rows,
+                });
+            }
+        }
+        Ok(result)
+    }
+
+    /// Changes the values of the values filters to the formatted text that the
+    /// rows they matched have now. A value that matched no row stays as it is.
+    /// It does not hide or show any row.
+    pub(crate) fn auto_filter_retick(&mut self, ticked: Vec<TickedRows>) -> Result<(), String> {
+        for TickedRows {
+            sheet,
+            column,
+            rows,
+        } in ticked
+        {
+            let worksheet = self.workbook.worksheet(sheet)?;
+            let auto_filter = match &worksheet.auto_filter {
+                Some(auto_filter) => auto_filter,
+                None => continue,
+            };
+            let range = FilterRange::parse(&auto_filter.range)?;
+            let old_values = match auto_filter.columns.iter().find(|c| c.column == column) {
+                Some(FilterColumn {
+                    filter: Filter::Values { values, .. },
+                    ..
+                }) => values,
+                _ => continue,
+            };
+            let mut new_values: Vec<String> = Vec::new();
+            let mut seen = HashSet::new();
+            for (old_value, rows) in old_values.iter().zip(&rows) {
+                let old_key = old_value.to_lowercase();
+                if rows.is_empty() && seen.insert(old_key.clone()) {
+                    new_values.push(old_value.clone());
+                }
+                for row in rows {
+                    let text =
+                        self.get_formatted_cell_value(sheet, *row, range.first_column + column)?;
+                    let key = text.to_lowercase();
+                    if key.is_empty() || !seen.insert(key.clone()) {
+                        continue;
+                    }
+                    // The text has not changed: the value keeps its case
+                    new_values.push(if key == old_key {
+                        old_value.clone()
+                    } else {
+                        text
+                    });
+                }
+            }
+            let columns = match &mut self.workbook.worksheet_mut(sheet)?.auto_filter {
+                Some(auto_filter) => &mut auto_filter.columns,
+                None => continue,
+            };
+            if let Some(FilterColumn {
+                filter: Filter::Values { values, .. },
+                ..
+            }) = columns.iter_mut().find(|c| c.column == column)
+            {
+                *values = new_values;
+            }
+        }
+        Ok(())
     }
 }

@@ -161,6 +161,10 @@ fn load_xlsx_from_reader<R: Read + std::io::Seek>(
         &theme,
         &mut styles.dxfs,
     )?;
+    let mut worksheets = worksheets;
+    for worksheet in &mut worksheets {
+        auto_filter::set_date_conditions(worksheet, &styles);
+    }
     // reparse formulas in defined names, since they may refer to sheets and tables that have been loaded
     let worksheet_names = worksheets
         .iter()

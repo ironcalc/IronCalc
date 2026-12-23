@@ -8,6 +8,8 @@ lang: en-US
 
 The **Name Manager** lets you assign custom names to specific cells or ranges, making them easier to reference in formulas.
 
+The same drawer also holds your [named functions](/features/named-functions): formulas with arguments that you call like built-in functions.
+
 <video src="./name-manager.webm" autoplay loop muted playsinline controls aria-label="Creating a named range from a selection"></video>
 
 ## How to Use It

@@ -51,3 +51,20 @@ fn test_expand_same_size() {
     assert_eq!(model._get_text("D1"), "7");
     assert_eq!(model._get_text("E1"), "8");
 }
+
+#[test]
+fn expand_omitted_argument_keeps_that_dimension() {
+    let mut model = new_empty_model();
+    model._set("A1", "=ROWS(EXPAND({5,6;7,8},,4))");
+    model._set("A2", "=COLUMNS(EXPAND({5,6;7,8},,4))");
+    model._set("A3", "=ROWS(EXPAND({5,6;7,8},3,))");
+    model._set("A4", "=COLUMNS(EXPAND({5,6;7,8},3,))");
+    // A reference to an empty cell is not an omitted argument
+    model._set("A5", "=ROWS(EXPAND({5,6;7,8},Z99,4))");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "2");
+    assert_eq!(model._get_text("A2"), "4");
+    assert_eq!(model._get_text("A3"), "3");
+    assert_eq!(model._get_text("A4"), "2");
+    assert_eq!(model._get_text("A5"), "#VALUE!");
+}

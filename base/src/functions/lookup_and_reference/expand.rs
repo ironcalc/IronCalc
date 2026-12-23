@@ -30,12 +30,16 @@ impl<'a> Model<'a> {
         let src_rows = data.len();
         let src_cols = data.first().map(|r| r.len()).unwrap_or(0);
 
-        let target_rows = match self.get_number(&args[1], cell) {
-            Ok(n) => n as usize,
-            Err(e) => return e,
+        let target_rows = if matches!(args[1], Node::EmptyArgKind) {
+            src_rows
+        } else {
+            match self.get_number(&args[1], cell) {
+                Ok(n) => n as usize,
+                Err(e) => return e,
+            }
         };
 
-        let target_cols = if args.len() >= 3 {
+        let target_cols = if args.len() >= 3 && !matches!(args[2], Node::EmptyArgKind) {
             match self.get_number(&args[2], cell) {
                 Ok(n) => n as usize,
                 Err(e) => return e,

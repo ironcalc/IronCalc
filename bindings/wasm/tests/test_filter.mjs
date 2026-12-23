@@ -36,7 +36,7 @@ const GREATER_THAN_20 = {
     filter: {
         type: 'Custom',
         and: false,
-        conditions: [{ operator: 'GreaterThan', value: '20' }],
+        conditions: [{ type: 'NumberGreaterThan', value: 20 }],
     },
 };
 
@@ -163,4 +163,52 @@ test('Filter: invalid input throws', () => {
         }),
     );
     assert.strictEqual(model.getAutoFilter(0), undefined);
+});
+
+test('Filter: condition numbers and dates are typed and shown in the locale', () => {
+    const model = buildModel();
+    model.setUserInput(0, 2, 2, '1.5');
+    model.setUserInput(0, 3, 2, '2024-01-15');
+    assert.deepEqual(model.parseAutoFilterNumber('1.5'), { type: 'Number', value: 1.5 });
+    assert.deepEqual(model.parseAutoFilterNumber('1/15/2024'), { type: 'Date', value: 45306 });
+    assert.strictEqual(model.parseAutoFilterNumber('abc'), undefined);
+    const conditions = [
+        { type: 'NumberEquals', value: 1.5 },
+        { type: 'DateEquals', value: 45306 },
+    ];
+    const autoFilter = {
+        range: 'A1:B6',
+        sort: undefined,
+        columns: [{ column: 1, filter: { type: 'Custom', and: false, conditions } }],
+    };
+    model.setAutoFilter(0, autoFilter);
+    assert.strictEqual(state(model), 'c a (e) (b) (d)');
+    assert.strictEqual(model.formatAutoFilterNumber(1.5), '1.5');
+    assert.strictEqual(model.formatAutoFilterDate(45306), '1/15/2024');
+
+    model.setLocale('de');
+    model.applyAutoFilter(0);
+    assert.strictEqual(state(model), 'c a (e) (b) (d)');
+    assert.deepEqual(model.getAutoFilter(0), autoFilter);
+    assert.strictEqual(model.formatAutoFilterNumber(1.5), '1,5');
+    assert.strictEqual(model.formatAutoFilterDate(45306), '15.01.2024');
+    assert.deepEqual(model.parseAutoFilterNumber('1,5'), { type: 'Number', value: 1.5 });
+    assert.deepEqual(model.parseAutoFilterNumber('15.01.2024'), { type: 'Date', value: 45306 });
+});
+
+test('Filter: a values filter follows the locale', () => {
+    const model = buildModel();
+    model.setUserInput(0, 2, 2, '1.5');
+    const values = (list) => ({
+        range: 'A1:B6',
+        columns: [{ column: 1, filter: { type: 'Values', values: list, blanks: false } }],
+    });
+    model.setAutoFilter(0, values(['1.5', '10']));
+    assert.strictEqual(state(model), 'c a (e) (b) (d)');
+    model.setLocale('de');
+    assert.deepEqual(model.getAutoFilter(0), { ...values(['1,5', '10']), sort: undefined });
+    model.applyAutoFilter(0);
+    assert.strictEqual(state(model), 'c a (e) (b) (d)');
+    model.undo();
+    assert.deepEqual(model.getAutoFilter(0), { ...values(['1.5', '10']), sort: undefined });
 });
