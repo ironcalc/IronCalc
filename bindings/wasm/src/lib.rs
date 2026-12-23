@@ -1602,6 +1602,33 @@ impl Model {
         serde_wasm_bindgen::to_value(&values).map_err(|e| to_js_error(e.to_string()))
     }
 
+    /// Reads a text typed by the user as the number or the date of a filter
+    /// condition, in the locale of the workbook. A percentage or a currency is
+    /// a number and the value of a date is its serial number.
+    /// Returns `undefined` if it is none of them.
+    #[wasm_bindgen(
+        js_name = "parseAutoFilterNumber",
+        unchecked_return_type = "FilterNumber | undefined"
+    )]
+    pub fn parse_auto_filter_number(&self, text: &str) -> Result<JsValue, JsError> {
+        let number = self.model.parse_auto_filter_number(text);
+        serde_wasm_bindgen::to_value(&number).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Writes the number of a filter condition as the user would type it, in the
+    /// locale of the workbook
+    #[wasm_bindgen(js_name = "formatAutoFilterNumber")]
+    pub fn format_auto_filter_number(&self, number: f64) -> String {
+        self.model.format_auto_filter_number(number)
+    }
+
+    /// Writes the date of a filter condition, that is a serial number, as the
+    /// user would type it, in the locale of the workbook
+    #[wasm_bindgen(js_name = "formatAutoFilterDate")]
+    pub fn format_auto_filter_date(&self, date: f64) -> String {
+        self.model.format_auto_filter_date(date)
+    }
+
     /// Sets the autofilter of the sheet, replacing the existing one, and
     /// applies it: sorts the rows if there is a sort condition and then hides
     /// the rows that do not satisfy the filters

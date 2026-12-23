@@ -37,23 +37,30 @@ import { ToggleButton } from "../../ToggleButton/ToggleButton";
 import { Tooltip } from "../../Tooltip/Tooltip";
 import {
   addCondition,
-  CONDITION_KINDS,
-  type ConditionKind,
+  CONDITION_TYPES,
+  type ConditionOperator,
+  type ConditionType,
   conditionNeedsValue,
+  conditionOperators,
   coveredHeaderColumns,
   dropMissingValues,
   filterOfAllValues,
   filterRangeToString,
   fromUiCondition,
   guessFilterRange,
+  isConditionComplete,
+  isConditionInvalid,
   listColumnValues,
   MAX_CONDITIONS,
+  type NumberFormatter,
+  type NumberParser,
   parseFilterRange,
   searchValues,
   tickValues,
   toUiCondition,
   type UiCondition,
   type ValuesFilter,
+  withConditionType,
 } from "./autoFilterUtil";
 import "./auto-filter.css";
 
@@ -77,10 +84,14 @@ interface EditedColumn {
   search?: string;
 }
 
-/** Whether all the conditions that need a value have one */
-const isComplete = (filter: EditedColumn["filter"]): boolean =>
+/** Whether all the conditions that need a value have one, and it is a number
+ *  or a date in the ones that need one */
+const isComplete = (
+  filter: EditedColumn["filter"],
+  parseNumber: NumberParser,
+): boolean =>
   filter.type === "Values" ||
-  filter.conditions.every((c) => !conditionNeedsValue(c.kind) || c.value);
+  filter.conditions.every((c) => isConditionComplete(c, parseNumber));
 
 /** The filter of a column while it is being edited. Nothing changes in the
  *  sheet until it is applied. */
@@ -325,6 +336,14 @@ const AutoFilterPanel = ({
   const columnValues = (offset: number) =>
     model.getAutoFilterColumnValues(sheet, offset);
 
+  // The numbers and the dates of the conditions are typed and shown in the
+  // locale of the workbook
+  const parseNumber: NumberParser = (text) => model.parseAutoFilterNumber(text);
+  const numberFormatter: NumberFormatter = {
+    number: (value) => model.formatAutoFilterNumber(value),
+    date: (value) => model.formatAutoFilterDate(value),
+  };
+
   /** A filter that shows every row: all the values of the column are ticked */
   const allValuesFilter = (offset: number): ValuesFilter =>
     filterOfAllValues(columnValues(offset));
@@ -332,7 +351,7 @@ const AutoFilterPanel = ({
   /** Stores the filter that is being edited, and that applies it */
   const applyDraft = () => {
     // Enter applies the filter too, when the button is disabled
-    if (!editing || !isComplete(editing.column.filter)) {
+    if (!editing || !isComplete(editing.column.filter, parseNumber)) {
       return;
     }
     const { original, column } = editing;
@@ -345,7 +364,12 @@ const AutoFilterPanel = ({
       filter:
         filter.type === "Values"
           ? filter
-          : { ...filter, conditions: filter.conditions.map(fromUiCondition) },
+          : {
+              ...filter,
+              conditions: filter.conditions
+                .map((c) => fromUiCondition(c, parseNumber))
+                .filter((c) => c !== null),
+            },
     };
     const isNew = !autoFilter.columns.some((c) => c.column === original);
     const columns = isNew
@@ -482,9 +506,11 @@ const AutoFilterPanel = ({
     const { conditions } = filter;
     const setConditions = (next: UiCondition[]) =>
       setDraftFilter({ ...filter, conditions: next });
-    const kindOptions = CONDITION_KINDS.map((kind) => ({
-      value: kind as string,
-      label: t(`auto_filter.condition_${kind}`),
+    const setCondition = (index: number, condition: UiCondition) =>
+      setConditions(conditions.map((c, i) => (i === index ? condition : c)));
+    const typeOptions = CONDITION_TYPES.map((type) => ({
+      value: type as string,
+      label: t(`auto_filter.type_${type}`),
     }));
     return (
       <div
@@ -513,38 +539,73 @@ const AutoFilterPanel = ({
               </div>
             ) : null}
             <div className="ic-auto-filter-condition">
-              <Select
-                value={condition.kind}
-                options={kindOptions}
-                onChange={(kind) =>
-                  setConditions(
-                    conditions.map((c, i) =>
-                      i === conditionIndex
-                        ? {
-                            kind: kind as ConditionKind,
-                            value: conditionNeedsValue(kind as ConditionKind)
-                              ? c.value
-                              : "",
-                          }
-                        : c,
-                    ),
-                  )
-                }
-              />
-              {conditionNeedsValue(condition.kind) ? (
+              <div className="ic-auto-filter-condition-row">
+                <Select
+                  value={condition.type}
+                  options={typeOptions}
+                  onChange={(type) =>
+                    setCondition(
+                      conditionIndex,
+                      withConditionType(condition, type as ConditionType),
+                    )
+                  }
+                />
+                {conditionNeedsValue(condition.type) ? (
+                  <Select
+                    value={condition.operator}
+                    options={conditionOperators(condition.type).map(
+                      (operator) => ({
+                        value: operator as string,
+                        label: t(`auto_filter.op_${operator}`),
+                      }),
+                    )}
+                    onChange={(operator) =>
+                      setCondition(conditionIndex, {
+                        ...condition,
+                        operator: operator as ConditionOperator,
+                      })
+                    }
+                  />
+                ) : (
+                  <div className="ic-auto-filter-condition-spacer" />
+                )}
+                {conditions.length > 1 ? (
+                  <Tooltip title={t("auto_filter.remove_condition")}>
+                    <IconButton
+                      size="md"
+                      variant="ghost"
+                      icon={<X />}
+                      aria-label={t("auto_filter.remove_condition")}
+                      onClick={() =>
+                        setConditions(
+                          conditions.filter((_, i) => i !== conditionIndex),
+                        )
+                      }
+                    />
+                  </Tooltip>
+                ) : null}
+              </div>
+              {conditionNeedsValue(condition.type) ? (
                 <Input
                   type="text"
                   value={condition.value}
                   aria-label={t("auto_filter.value")}
                   placeholder={t("auto_filter.value")}
+                  error={isConditionInvalid(condition, parseNumber)}
+                  helperText={
+                    isConditionInvalid(condition, parseNumber)
+                      ? t(
+                          condition.type === "date"
+                            ? "auto_filter.invalid_date"
+                            : "auto_filter.invalid_number",
+                        )
+                      : undefined
+                  }
                   onChange={(e) =>
-                    setConditions(
-                      conditions.map((c, i) =>
-                        i === conditionIndex
-                          ? { ...c, value: e.target.value }
-                          : c,
-                      ),
-                    )
+                    setCondition(conditionIndex, {
+                      ...condition,
+                      value: e.target.value,
+                    })
                   }
                   onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                     if (e.key === "Enter") {
@@ -554,23 +615,6 @@ const AutoFilterPanel = ({
                     e.stopPropagation();
                   }}
                 />
-              ) : (
-                <div className="ic-auto-filter-condition-spacer" />
-              )}
-              {conditions.length > 1 ? (
-                <Tooltip title={t("auto_filter.remove_condition")}>
-                  <IconButton
-                    size="md"
-                    variant="ghost"
-                    icon={<X />}
-                    aria-label={t("auto_filter.remove_condition")}
-                    onClick={() =>
-                      setConditions(
-                        conditions.filter((_, i) => i !== conditionIndex),
-                      )
-                    }
-                  />
-                </Tooltip>
               ) : null}
             </div>
           </Fragment>
@@ -606,9 +650,11 @@ const AutoFilterPanel = ({
       return names.length > 0 ? names.join(", ") : t("auto_filter.no_values");
     }
     return filter.conditions
-      .map(toUiCondition)
-      .map(({ kind, value }) =>
-        `${t(`auto_filter.condition_${kind}`)} ${value}`.trim(),
+      .map((c) => toUiCondition(c, numberFormatter))
+      .map(({ type, operator, value }) =>
+        conditionNeedsValue(type)
+          ? `${t(`auto_filter.op_${operator}`)} ${value}`.trim()
+          : t(`auto_filter.type_${type}`),
       )
       .join(
         ` ${t(filter.and ? "auto_filter.summary_and" : "auto_filter.summary_or")} `,
@@ -649,8 +695,9 @@ const AutoFilterPanel = ({
                         ? column.filter
                         : {
                             ...column.filter,
-                            conditions:
-                              column.filter.conditions.map(toUiCondition),
+                            conditions: column.filter.conditions.map((c) =>
+                              toUiCondition(c, numberFormatter),
+                            ),
                           },
                   },
                 })
@@ -759,7 +806,7 @@ const AutoFilterPanel = ({
           <Button
             size="sm"
             startIcon={<Check />}
-            disabled={!isComplete(filter)}
+            disabled={!isComplete(filter, parseNumber)}
             onClick={applyDraft}
           >
             {t("auto_filter.apply")}

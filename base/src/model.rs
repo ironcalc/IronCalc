@@ -4009,11 +4009,13 @@ impl<'a> Model<'a> {
             Ok(l) => l,
             Err(_) => return Err(format!("Invalid locale: {locale_id}")),
         };
+        // The values filters are kept: they match the formatted text of the cells
+        let ticked = self.auto_filter_ticked_rows()?;
         self.parser.set_locale(locale);
         self.locale = locale;
         self.workbook.settings.locale = locale_id.to_string();
         self.evaluate();
-        Ok(())
+        self.auto_filter_retick(ticked)
     }
 
     /// Sets the timezone of the model
@@ -4034,9 +4036,11 @@ impl<'a> Model<'a> {
             Ok(l) => l,
             Err(_) => return Err(format!("Invalid language: {language_id}")),
         };
+        // The values filters are kept: they match the formatted text of the cells
+        let ticked = self.auto_filter_ticked_rows()?;
         self.parser.set_language(language);
         self.language = language;
-        Ok(())
+        self.auto_filter_retick(ticked)
     }
 
     /// Gets the current language

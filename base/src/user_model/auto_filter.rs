@@ -1,4 +1,4 @@
-use crate::autofilters::types::{AutoFilter, FilterValue};
+use crate::autofilters::types::{AutoFilter, FilterNumber, FilterValue};
 
 use super::{common::UserModel, history::Diff};
 
@@ -18,6 +18,33 @@ impl<'a> UserModel<'a> {
         column: i32,
     ) -> Result<Vec<FilterValue>, String> {
         self.model.get_auto_filter_column_values(sheet, column)
+    }
+
+    /// Reads a text typed by the user as the number or the date of a filter
+    /// condition, in the locale of the workbook.
+    ///
+    /// See also:
+    /// * [crate::Model::parse_auto_filter_number]
+    pub fn parse_auto_filter_number(&self, text: &str) -> Option<FilterNumber> {
+        self.model.parse_auto_filter_number(text)
+    }
+
+    /// Writes the number of a filter condition as the user would type it, in the
+    /// locale of the workbook.
+    ///
+    /// See also:
+    /// * [crate::Model::format_auto_filter_number]
+    pub fn format_auto_filter_number(&self, number: f64) -> String {
+        self.model.format_auto_filter_number(number)
+    }
+
+    /// Writes the date of a filter condition as the user would type it, in the
+    /// locale of the workbook.
+    ///
+    /// See also:
+    /// * [crate::Model::format_auto_filter_date]
+    pub fn format_auto_filter_date(&self, date: f64) -> String {
+        self.model.format_auto_filter_date(date)
     }
 
     /// Sets the autofilter of the sheet, replacing the existing one if any, and

@@ -2,7 +2,7 @@ import type {
   AutoFilter,
   Filter,
   FilterCondition,
-  FilterOperator,
+  FilterNumber,
   FilterValue,
   MergedCell,
   Model,
@@ -212,39 +212,101 @@ export function guessFilterRange(model: Model): string {
   );
 }
 
-// What the user picks in a condition. The model only has the six comparison
-// operators: the text ones are written as wildcards and the blank ones as a
-// comparison with the empty string.
-export const CONDITION_KINDS = [
-  "equal",
-  "not_equal",
+// What the user picks in a condition: first what is compared, a number, a
+// text or a date, and then how. The model has the six comparisons with a
+// number, the same six with a date and the two with a text: "contains" and the
+// like are written as wildcards and the blank ones as a comparison with the
+// empty text.
+export const CONDITION_TYPES = [
+  "number",
+  "text",
+  "date",
+  "blanks",
+  "no_blanks",
+] as const;
+
+export type ConditionType = (typeof CONDITION_TYPES)[number];
+
+const COMPARISON_OPERATORS = [
+  "equals",
+  "does_not_equal",
   "greater_than",
   "greater_than_or_equal",
   "less_than",
   "less_than_or_equal",
+] as const;
+
+const TEXT_OPERATORS = [
   "contains",
   "does_not_contain",
   "begins_with",
   "ends_with",
-  "is_blank",
-  "is_not_blank",
+  "equals",
+  "does_not_equal",
 ] as const;
 
-export type ConditionKind = (typeof CONDITION_KINDS)[number];
+export type ConditionOperator =
+  | (typeof COMPARISON_OPERATORS)[number]
+  | (typeof TEXT_OPERATORS)[number];
 
 export interface UiCondition {
-  kind: ConditionKind;
+  type: ConditionType;
+  // It means nothing in "blanks" and "no_blanks"
+  operator: ConditionOperator;
   value: string;
 }
 
-export function conditionNeedsValue(kind: ConditionKind): boolean {
-  return kind !== "is_blank" && kind !== "is_not_blank";
+/** The operators to pick from: none for "blanks" and "no_blanks" */
+export function conditionOperators(
+  type: ConditionType,
+): readonly ConditionOperator[] {
+  switch (type) {
+    case "number":
+    case "date":
+      return COMPARISON_OPERATORS;
+    case "text":
+      return TEXT_OPERATORS;
+    default:
+      return [];
+  }
+}
+
+export function conditionNeedsValue(type: ConditionType): boolean {
+  return type !== "blanks" && type !== "no_blanks";
+}
+
+/** The condition after picking another type: it keeps the operator if the
+ *  new type has it, and what is typed if the new type has a value */
+export function withConditionType(
+  condition: UiCondition,
+  type: ConditionType,
+): UiCondition {
+  const operators = conditionOperators(type);
+  return {
+    type,
+    operator: operators.includes(condition.operator)
+      ? condition.operator
+      : (operators[0] ?? "equals"),
+    value: conditionNeedsValue(type) ? condition.value : "",
+  };
+}
+
+/** Reads what the user typed as a number or a date in the locale of the
+ *  workbook: `model.parseAutoFilterNumber` */
+export type NumberParser = (text: string) => FilterNumber | undefined;
+
+/** Writes a number, or a date (that is a serial number), as the user would
+ *  type it in the locale of the workbook: `model.formatAutoFilterNumber` and
+ *  `model.formatAutoFilterDate` */
+export interface NumberFormatter {
+  number: (value: number) => string;
+  date: (value: number) => string;
 }
 
 /** Adds an empty condition, unless there are `MAX_CONDITIONS` already */
 export function addCondition(conditions: UiCondition[]): UiCondition[] {
   return conditions.length < MAX_CONDITIONS
-    ? [...conditions, { kind: "contains", value: "" }]
+    ? [...conditions, { type: "text", operator: "contains", value: "" }]
     : conditions;
 }
 
@@ -268,25 +330,43 @@ function tokenize(pattern: string): { wildcard: boolean; char: string }[] {
   return tokens;
 }
 
-const COMPARISONS: Record<FilterOperator, ConditionKind> = {
-  Equal: "equal",
-  NotEqual: "not_equal",
+// The comparisons with a number or a date: `NumberGreaterThan`,
+// `DateGreaterThan`...
+const COMPARISONS = {
+  Equals: "equals",
+  NotEquals: "does_not_equal",
   GreaterThan: "greater_than",
   GreaterThanOrEqual: "greater_than_or_equal",
   LessThan: "less_than",
   LessThanOrEqual: "less_than_or_equal",
-};
+} as const;
+
+type Comparison = keyof typeof COMPARISONS;
 
 /** How a condition of the model is shown to the user */
-export function toUiCondition(condition: FilterCondition): UiCondition {
-  const { operator, value } = condition;
-  const isEquality = operator === "Equal" || operator === "NotEqual";
-  if (!isEquality) {
-    return { kind: COMPARISONS[operator], value };
+export function toUiCondition(
+  condition: FilterCondition,
+  format: NumberFormatter,
+): UiCondition {
+  if (condition.type !== "TextEquals" && condition.type !== "TextNotEquals") {
+    // `NumberEquals`, `DateGreaterThan`...
+    const isDate = condition.type.startsWith("Date");
+    const prefix = isDate ? "Date" : "Number";
+    const comparison = condition.type.slice(prefix.length) as Comparison;
+    return {
+      type: isDate ? "date" : "number",
+      operator: COMPARISONS[comparison],
+      value: isDate
+        ? format.date(condition.value)
+        : format.number(condition.value),
+    };
   }
+  const { value } = condition;
+  const isEqual = condition.type === "TextEquals";
   if (value.trim() === "") {
     return {
-      kind: operator === "Equal" ? "is_blank" : "is_not_blank",
+      type: isEqual ? "blanks" : "no_blanks",
+      operator: "equals",
       value: "",
     };
   }
@@ -305,49 +385,104 @@ export function toUiCondition(condition: FilterCondition): UiCondition {
     const text = inner.map((token) => token.char).join("");
     if (startsWithStar && endsWithStar) {
       return {
-        kind: operator === "Equal" ? "contains" : "does_not_contain",
+        type: "text",
+        operator: isEqual ? "contains" : "does_not_contain",
         value: text,
       };
     }
-    if (operator === "Equal") {
+    if (isEqual) {
       return {
-        kind: startsWithStar ? "ends_with" : "begins_with",
+        type: "text",
+        operator: startsWithStar ? "ends_with" : "begins_with",
         value: text,
       };
     }
   }
-  return { kind: COMPARISONS[operator], value };
+  return {
+    type: "text",
+    operator: isEqual ? "equals" : "does_not_equal",
+    value,
+  };
 }
 
-/** The condition of the model for what the user picked */
-export function fromUiCondition(condition: UiCondition): FilterCondition {
-  const { kind, value } = condition;
-  switch (kind) {
-    case "equal":
-      return { operator: "Equal", value };
-    case "not_equal":
-      return { operator: "NotEqual", value };
-    case "greater_than":
-      return { operator: "GreaterThan", value };
-    case "greater_than_or_equal":
-      return { operator: "GreaterThanOrEqual", value };
-    case "less_than":
-      return { operator: "LessThan", value };
-    case "less_than_or_equal":
-      return { operator: "LessThanOrEqual", value };
-    case "contains":
-      return { operator: "Equal", value: `*${escapeWildcards(value)}*` };
-    case "does_not_contain":
-      return { operator: "NotEqual", value: `*${escapeWildcards(value)}*` };
-    case "begins_with":
-      return { operator: "Equal", value: `${escapeWildcards(value)}*` };
-    case "ends_with":
-      return { operator: "Equal", value: `*${escapeWildcards(value)}` };
-    case "is_blank":
-      return { operator: "Equal", value: "" };
-    case "is_not_blank":
-      return { operator: "NotEqual", value: "" };
+/**
+ * The condition of the model for what the user picked.
+ *  * A condition with a number needs a number and one with a date needs a
+ *    date: without it the result is `null`.
+ *  * The conditions with a text compare texts, also if a number is typed.
+ */
+export function fromUiCondition(
+  condition: UiCondition,
+  parseNumber: NumberParser,
+): FilterCondition | null {
+  const { type, operator, value } = condition;
+  const equals = (text: string): FilterCondition => ({
+    type: "TextEquals",
+    value: text,
+  });
+  const notEquals = (text: string): FilterCondition => ({
+    type: "TextNotEquals",
+    value: text,
+  });
+  switch (type) {
+    case "blanks":
+      return equals("");
+    case "no_blanks":
+      return notEquals("");
+    case "number":
+    case "date": {
+      const number = parseNumber(value);
+      const wanted = type === "date" ? "Date" : "Number";
+      const comparison = (Object.keys(COMPARISONS) as Comparison[]).find(
+        (key) => COMPARISONS[key] === operator,
+      );
+      return number?.type === wanted && comparison
+        ? { type: `${wanted}${comparison}`, value: number.value }
+        : null;
+    }
+    case "text":
+      switch (operator) {
+        case "contains":
+          return equals(`*${escapeWildcards(value)}*`);
+        case "does_not_contain":
+          return notEquals(`*${escapeWildcards(value)}*`);
+        case "begins_with":
+          return equals(`${escapeWildcards(value)}*`);
+        case "ends_with":
+          return equals(`*${escapeWildcards(value)}`);
+        case "equals":
+          return equals(value);
+        case "does_not_equal":
+          return notEquals(value);
+        default:
+          return null;
+      }
   }
+}
+
+/** Whether something that is not a number, or not a date, is typed in a
+ *  condition that needs one */
+export function isConditionInvalid(
+  condition: UiCondition,
+  parseNumber: NumberParser,
+): boolean {
+  return (
+    condition.value !== "" && fromUiCondition(condition, parseNumber) === null
+  );
+}
+
+/** Whether the condition is ready to be applied: it has a value if it needs
+ *  one, and it is a number or a date if it needs one */
+export function isConditionComplete(
+  condition: UiCondition,
+  parseNumber: NumberParser,
+): boolean {
+  if (!conditionNeedsValue(condition.type)) {
+    return true;
+  }
+  return (
+    condition.value !== "" && fromUiCondition(condition, parseNumber) !== null
+  );
 }
 
 export interface ColumnValues {

@@ -5,7 +5,7 @@ use ironcalc::{
     export::save_xlsx_to_writer, import::load_from_xlsx, import::load_from_xlsx_bytes_cached,
 };
 use ironcalc_base::autofilters::types::{
-    AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
+    AutoFilter, Filter, FilterColumn, FilterCondition, SortCondition,
 };
 use std::io::{Cursor, Read};
 
@@ -13,13 +13,6 @@ fn values(values: &[&str]) -> Filter {
     Filter::Values {
         values: values.iter().map(|s| s.to_string()).collect(),
         blanks: false,
-    }
-}
-
-fn condition(operator: FilterOperator, value: &str) -> FilterCondition {
-    FilterCondition {
-        operator,
-        value: value.to_string(),
     }
 }
 
@@ -53,9 +46,10 @@ fn expected() -> Vec<AutoFilter> {
                     column: 10,
                     filter: Filter::Custom {
                         and: true,
+                        // The column has dates
                         conditions: vec![
-                            condition(FilterOperator::GreaterThan, "46327"),
-                            condition(FilterOperator::LessThan, "46356"),
+                            FilterCondition::DateGreaterThan(46327.0),
+                            FilterCondition::DateLessThan(46356.0),
                         ],
                     },
                 },
@@ -79,7 +73,7 @@ fn expected() -> Vec<AutoFilter> {
                     column: 3,
                     filter: Filter::Custom {
                         and: false,
-                        conditions: vec![condition(FilterOperator::Equal, "*e*")],
+                        conditions: vec![FilterCondition::TextEquals("*e*".to_string())],
                     },
                 },
                 // above average
@@ -87,7 +81,7 @@ fn expected() -> Vec<AutoFilter> {
                     column: 5,
                     filter: Filter::Custom {
                         and: false,
-                        conditions: vec![condition(FilterOperator::GreaterThan, "60743.75")],
+                        conditions: vec![FilterCondition::NumberGreaterThan(60743.75)],
                     },
                 },
             ],
@@ -181,9 +175,9 @@ fn test_auto_filter_export_empty_and_too_many_conditions() {
                 filter: Filter::Custom {
                     and: false,
                     conditions: vec![
-                        condition(FilterOperator::Equal, "a"),
-                        condition(FilterOperator::Equal, "b"),
-                        condition(FilterOperator::NotEqual, "<&\">"),
+                        FilterCondition::TextEquals("a".to_string()),
+                        FilterCondition::TextEquals("b".to_string()),
+                        FilterCondition::TextNotEquals("<&\">".to_string()),
                     ],
                 },
             },
@@ -215,4 +209,93 @@ fn test_auto_filter_export_empty_and_too_many_conditions() {
             }],
         })
     );
+}
+
+#[test]
+fn test_auto_filter_conditions_do_not_depend_on_the_locale() {
+    let mut model = load_from_xlsx("tests/filters.xlsx", "de", "UTC", "en").unwrap();
+    let auto_filter = AutoFilter {
+        range: "A1:K25".to_string(),
+        sort: None,
+        columns: vec![FilterColumn {
+            column: 5,
+            filter: Filter::Custom {
+                and: true,
+                conditions: vec![
+                    FilterCondition::NumberGreaterThan(1.5),
+                    FilterCondition::NumberLessThanOrEqual(-0.25),
+                ],
+            },
+        }],
+    };
+    model.workbook.worksheets[0].auto_filter = Some(auto_filter.clone());
+    let bytes = save_xlsx_to_writer(&model, Cursor::new(Vec::new()))
+        .unwrap()
+        .into_inner();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+    let mut sheet_xml = String::new();
+    archive
+        .by_name("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .read_to_string(&mut sheet_xml)
+        .unwrap();
+    assert!(sheet_xml.contains(
+        "<customFilters and=\"1\">\
+           <customFilter operator=\"greaterThan\" val=\"1.5\"/>\
+           <customFilter operator=\"lessThanOrEqual\" val=\"-0.25\"/>\
+         </customFilters>"
+    ));
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "filters", "de", "UTC").unwrap();
+    assert_eq!(workbook.worksheets[0].auto_filter, Some(auto_filter));
+}
+
+/// In a file "equal" compares texts: a number, or a date, that is equal to
+/// another is written as not less and not greater than it
+#[test]
+fn test_auto_filter_number_and_date_equals() {
+    let mut model = load_from_xlsx("tests/filters.xlsx", "de", "UTC", "en").unwrap();
+    // The last column is a column of dates
+    let auto_filter = AutoFilter {
+        range: "B4:L28".to_string(),
+        sort: None,
+        columns: vec![
+            FilterColumn {
+                column: 5,
+                filter: Filter::Custom {
+                    and: false,
+                    conditions: vec![FilterCondition::NumberEquals(1.5)],
+                },
+            },
+            FilterColumn {
+                column: 10,
+                filter: Filter::Custom {
+                    and: false,
+                    conditions: vec![FilterCondition::DateEquals(46327.0)],
+                },
+            },
+        ],
+    };
+    model.workbook.worksheets[1].auto_filter = Some(auto_filter.clone());
+    let bytes = save_xlsx_to_writer(&model, Cursor::new(Vec::new()))
+        .unwrap()
+        .into_inner();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+    let mut sheet_xml = String::new();
+    archive
+        .by_name("xl/worksheets/sheet2.xml")
+        .unwrap()
+        .read_to_string(&mut sheet_xml)
+        .unwrap();
+    assert!(sheet_xml.contains(
+        "<customFilters and=\"1\">\
+           <customFilter operator=\"greaterThanOrEqual\" val=\"1.5\"/>\
+           <customFilter operator=\"lessThanOrEqual\" val=\"1.5\"/>\
+         </customFilters>"
+    ));
+    assert!(sheet_xml.contains(
+        "<customFilter operator=\"greaterThanOrEqual\" val=\"46327\"/>\
+         <customFilter operator=\"lessThanOrEqual\" val=\"46327\"/>"
+    ));
+    let workbook = load_from_xlsx_bytes_cached(&bytes, "filters", "de", "UTC").unwrap();
+    assert_eq!(workbook.worksheets[1].auto_filter, Some(auto_filter));
 }

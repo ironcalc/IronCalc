@@ -1,8 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use crate::autofilters::types::{
-    AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
-};
+use crate::autofilters::types::{AutoFilter, Filter, FilterColumn, FilterCondition, SortCondition};
 use crate::expressions::types::Area;
 use crate::test::util::new_empty_model;
 use crate::UserModel;
@@ -48,10 +46,7 @@ fn auto_filter(sort: bool, greater_than: Option<&str>) -> AutoFilter {
                 column: 1,
                 filter: Filter::Custom {
                     and: false,
-                    conditions: vec![FilterCondition {
-                        operator: FilterOperator::GreaterThan,
-                        value: value.to_string(),
-                    }],
+                    conditions: vec![FilterCondition::NumberGreaterThan(value.parse().unwrap())],
                 },
             })
             .into_iter()

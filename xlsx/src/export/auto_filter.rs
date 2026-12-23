@@ -1,18 +1,29 @@
 use ironcalc_base::{
-    autofilters::types::{AutoFilter, Filter, FilterOperator},
+    autofilters::types::{AutoFilter, Filter, FilterCondition},
     expressions::utils::{number_to_column, parse_reference_a1},
 };
 
 use super::escape::escape_xml;
 
-fn operator_name(operator: &FilterOperator) -> &'static str {
-    match operator {
-        FilterOperator::Equal => "equal",
-        FilterOperator::NotEqual => "notEqual",
-        FilterOperator::GreaterThan => "greaterThan",
-        FilterOperator::GreaterThanOrEqual => "greaterThanOrEqual",
-        FilterOperator::LessThan => "lessThan",
-        FilterOperator::LessThanOrEqual => "lessThanOrEqual",
+/// The operator and the value of a condition.
+/// Numbers are written the same way in all locales and dates are serial
+/// numbers: a file does not tell a condition with a date from one with a number.
+/// In a file "equal" and "notEqual" compare texts: a number or a date that is
+/// not equal is read back as a text, and so is one that is equal if it is not
+/// the only condition of its column (see `get_filter_xml`).
+fn operator_and_value(condition: &FilterCondition) -> (&'static str, String) {
+    use FilterCondition::*;
+    match condition {
+        NumberEquals(n) | DateEquals(n) => ("equal", n.to_string()),
+        NumberNotEquals(n) | DateNotEquals(n) => ("notEqual", n.to_string()),
+        NumberGreaterThan(n) | DateGreaterThan(n) => ("greaterThan", n.to_string()),
+        NumberGreaterThanOrEqual(n) | DateGreaterThanOrEqual(n) => {
+            ("greaterThanOrEqual", n.to_string())
+        }
+        NumberLessThan(n) | DateLessThan(n) => ("lessThan", n.to_string()),
+        NumberLessThanOrEqual(n) | DateLessThanOrEqual(n) => ("lessThanOrEqual", n.to_string()),
+        TextEquals(text) => ("equal", text.clone()),
+        TextNotEquals(text) => ("notEqual", text.clone()),
     }
 }
 
@@ -32,16 +43,29 @@ fn get_filter_xml(filter: &Filter) -> Option<String> {
             if conditions.is_empty() || conditions.len() > 2 {
                 return None;
             }
+            // In a file "equal" compares texts. A number, or a date, is equal
+            // to another if it is not less and not greater than it.
+            if let [FilterCondition::NumberEquals(n) | FilterCondition::DateEquals(n)] =
+                conditions.as_slice()
+            {
+                return Some(format!(
+                    "<customFilters and=\"1\">\
+                       <customFilter operator=\"greaterThanOrEqual\" val=\"{n}\"/>\
+                       <customFilter operator=\"lessThanOrEqual\" val=\"{n}\"/>\
+                     </customFilters>"
+                ));
+            }
             let and = if *and { " and=\"1\"" } else { "" };
             let filters: String = conditions
                 .iter()
                 .map(|c| {
+                    let (operator, value) = operator_and_value(c);
                     // "equal" is the default
-                    let operator = match c.operator {
-                        FilterOperator::Equal => String::new(),
-                        _ => format!(" operator=\"{}\"", operator_name(&c.operator)),
+                    let operator = match operator {
+                        "equal" => String::new(),
+                        _ => format!(" operator=\"{operator}\""),
                     };
-                    format!("<customFilter{operator} val=\"{}\"/>", escape_xml(&c.value))
+                    format!("<customFilter{operator} val=\"{}\"/>", escape_xml(&value))
                 })
                 .collect();
             Some(format!("<customFilters{and}>{filters}</customFilters>"))

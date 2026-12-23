@@ -285,22 +285,24 @@
 
 .ic-auto-filter-condition {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ic-auto-filter-condition-row {
+  display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.ic-auto-filter-condition .ic-select {
-  flex: 1 1 50%;
-  min-width: 0;
-}
-
-.ic-auto-filter-condition .ic-input,
+.ic-auto-filter-condition-row .ic-select,
 .ic-auto-filter-condition-spacer {
   flex: 1 1 50%;
   min-width: 0;
 }
 
 .ic-auto-filter-conditions-joined .ic-auto-filter-condition {
+  position: relative;
   padding-left: 20px;
 }
 
@@ -311,17 +313,34 @@
   height: 24px;
 }
 
-/* A bracket from the middle of the condition above to the middle of the one below */
+/* A bracket from the first row of the condition above to the first row of the
+   one below, in three pieces: the conditions are not always as tall */
+.ic-auto-filter-conditions-joined .ic-auto-filter-condition::before,
 .ic-auto-filter-conditions-join::before {
   content: "";
   position: absolute;
   left: 10px;
-  top: -24px;
   width: 10px;
-  height: 72px;
   box-sizing: border-box;
-  border: 1px solid var(--palette-grey-300);
-  border-right: none;
+  border-left: 1px solid var(--palette-grey-300);
+}
+
+.ic-auto-filter-conditions-join::before {
+  top: 0;
+  height: 100%;
+}
+
+.ic-auto-filter-conditions-joined
+  .ic-auto-filter-condition:first-child::before {
+  top: 16px;
+  bottom: -8px;
+  border-top: 1px solid var(--palette-grey-300);
+}
+
+.ic-auto-filter-conditions-joined .ic-auto-filter-condition:last-child::before {
+  top: -8px;
+  height: 24px;
+  border-bottom: 1px solid var(--palette-grey-300);
 }
 
 .ic-auto-filter-error {
