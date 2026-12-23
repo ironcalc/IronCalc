@@ -656,6 +656,19 @@ impl SheetDataReader<'_, '_> {
             }
         }
         let anchor_cell = self.array_cell.get(&(r_index, column_index)).cloned();
+        // A cell with nothing in it is empty, whatever its type says. openpyxl
+        // writes a cell that only has a style like:
+        // <c r="B1" s="1" t="n"></c>
+        // The cells of an array formula get their value from the anchor cell.
+        let cell_type = if formula_index == -1
+            && anchor_cell.is_none()
+            && cell.value.is_none()
+            && cell.rich_text.is_none()
+        {
+            "empty"
+        } else {
+            cell_type
+        };
         let cell_read = get_cell_from_excel(
             cell.value.as_deref(),
             cell.value_metadata
