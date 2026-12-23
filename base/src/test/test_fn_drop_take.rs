@@ -140,3 +140,18 @@ fn drop_first_cols() {
     assert_eq!(model._get_text("E1"), "3");
     assert_eq!(model._get_text("F1"), "");
 }
+
+#[test]
+fn take_omitted_argument_keeps_that_dimension() {
+    let mut model = new_empty_model();
+    model._set("A1", "=SUM(TAKE({5,6,7;8,9,10},,2))");
+    model._set("A2", "=SUM(TAKE({5,6,7;8,9,10},,-1))");
+    model._set("A3", "=SUM(TAKE({5,6,7;8,9,10},1,))");
+    // A reference to an empty cell is not an omitted argument
+    model._set("A4", "=SUM(TAKE({5,6,7;8,9,10},Z99,2))");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "28");
+    assert_eq!(model._get_text("A2"), "17");
+    assert_eq!(model._get_text("A3"), "18");
+    assert_eq!(model._get_text("A4"), "#CALC!");
+}
