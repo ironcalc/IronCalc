@@ -15,6 +15,7 @@ mod named_cell_styles;
 mod sequence_detector;
 mod ui;
 mod undo_redo;
+pub(crate) mod visible_cells;
 
 pub use common::UserModel;
 
