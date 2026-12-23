@@ -179,7 +179,7 @@ impl<'a> UserModel<'a> {
 
     // The hidden rows of a sheet. Looking for a row in the worksheet is linear, so
     // this is what we use to test many of them.
-    fn hidden_rows(&self, sheet: u32) -> Result<HashSet<i32>, String> {
+    pub(super) fn hidden_rows(&self, sheet: u32) -> Result<HashSet<i32>, String> {
         let worksheet = self.model.workbook.worksheet(sheet)?;
         Ok(worksheet
             .rows

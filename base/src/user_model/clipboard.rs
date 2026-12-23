@@ -17,7 +17,9 @@ use crate::{
     UserModel,
 };
 
+use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::user_model::history::Diff;
+use crate::user_model::visible_cells::{expand_runs, group_runs};
 
 const PARTIAL_MERGE_PASTE_ERROR: &str =
     "Cannot paste: a merged cell partially overlaps the paste area";
@@ -27,7 +29,7 @@ pub type ClipboardData = HashMap<i32, HashMap<i32, ClipboardCell>>;
 
 pub type ClipboardTuple = (i32, i32, i32, i32);
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ClipboardCell {
     text: String,
     is_spill: bool,
@@ -50,9 +52,74 @@ pub struct Clipboard {
     pub(crate) range: (i32, i32, i32, i32),
 }
 
+// A block of copied cells that is pasted as a block: consecutive rows and
+// columns of the source that land in consecutive rows and columns of the target.
+// If there are no hidden cells, in the source or in the target, all the copied
+// cells are a single block. Hidden rows and columns split them in several, because
+// hidden cells are not copied and the paste skips the hidden cells of the target.
+// A cut is always a single block: it moves the whole range, hidden cells included.
+#[derive(Clone, Copy)]
+struct PasteBlock {
+    // first cell in the source
+    row: i32,
+    column: i32,
+    width: i32,
+    height: i32,
+    // first cell in the target
+    target_row: i32,
+    target_column: i32,
+}
+
+impl PasteBlock {
+    fn contains(&self, row: i32, column: i32) -> bool {
+        row >= self.row
+            && row < self.row + self.height
+            && column >= self.column
+            && column < self.column + self.width
+    }
+
+    fn source_area(&self, sheet: u32) -> Area {
+        Area {
+            sheet,
+            row: self.row,
+            column: self.column,
+            width: self.width,
+            height: self.height,
+        }
+    }
+
+    fn target_area(&self, sheet: u32) -> Area {
+        Area {
+            sheet,
+            row: self.target_row,
+            column: self.target_column,
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+// The `source` indexes (rows or columns) land in the `target` indexes, both sorted.
+// Returns the runs that are consecutive in both: (first in source, first in target, length)
+fn paste_runs(source: &[i32], target: &[i32]) -> Vec<(i32, i32, i32)> {
+    let mut runs: Vec<(i32, i32, i32)> = Vec::new();
+    for (&s, &t) in source.iter().zip(target) {
+        match runs.last_mut() {
+            Some((first_s, first_t, length))
+                if *first_s + *length == s && *first_t + *length == t =>
+            {
+                *length += 1
+            }
+            _ => runs.push((s, t, 1)),
+        }
+    }
+    runs
+}
+
 impl<'a> UserModel<'a> {
-    // Applies the merge containment rule to a paste into `target_area`
-    // (whose top-left cell is the paste anchor). The paste footprint is the
+    // Applies the merge containment rule to a paste into `target_areas`
+    // (the top-left cell of the first is the paste anchor). They are several
+    // if the paste skips hidden cells. The paste footprint is the
     // target rectangle plus `pasted_merges`, the translated merges of the
     // copied area it will recreate — they can stick out of the target
     // because the copied range is clamped to the sheet dimension while a
@@ -68,34 +135,41 @@ impl<'a> UserModel<'a> {
     // * any other overlap rejects the paste, before anything changed.
     fn remove_merges_replaced_by_paste(
         &mut self,
-        target_area: &Area,
+        target_areas: &[Area],
         pasted_merges: &[MergedCell],
         diff_list: &mut Vec<Diff>,
     ) -> Result<(), String> {
-        let sheet = target_area.sheet;
+        let anchor = match target_areas.first() {
+            Some(area) => area,
+            None => return Ok(()),
+        };
+        let sheet = anchor.sheet;
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
-        let single_cell_target = target_area.width == 1 && target_area.height == 1;
+        let single_cell_target = target_areas.len() == 1 && anchor.width == 1 && anchor.height == 1;
         let cell_in_footprint = |row: i32, column: i32| -> bool {
-            (row >= target_area.row
-                && row < target_area.row + target_area.height
-                && column >= target_area.column
-                && column < target_area.column + target_area.width)
-                || pasted_merges.iter().any(|p| {
-                    row >= p.row
-                        && row < p.row + p.height
-                        && column >= p.column
-                        && column < p.column + p.width
-                })
+            target_areas.iter().any(|target_area| {
+                row >= target_area.row
+                    && row < target_area.row + target_area.height
+                    && column >= target_area.column
+                    && column < target_area.column + target_area.width
+            }) || pasted_merges.iter().any(|p| {
+                row >= p.row
+                    && row < p.row + p.height
+                    && column >= p.column
+                    && column < p.column + p.width
+            })
         };
         let mut merged_cells_after_removal = Vec::new();
         let mut removed_any = false;
         for m in &old_merged_cells {
-            let intersects_footprint = m.intersects(
-                target_area.row,
-                target_area.column,
-                target_area.width,
-                target_area.height,
-            ) || pasted_merges
+            let intersects_footprint = target_areas.iter().any(|target_area| {
+                m.intersects(
+                    target_area.row,
+                    target_area.column,
+                    target_area.width,
+                    target_area.height,
+                )
+            }) || pasted_merges
                 .iter()
                 .any(|p| m.intersects(p.row, p.column, p.width, p.height));
             if !intersects_footprint {
@@ -114,9 +188,7 @@ impl<'a> UserModel<'a> {
             if contained {
                 // replaced by the paste
                 removed_any = true;
-            } else if single_cell_target
-                && (m.row, m.column) == (target_area.row, target_area.column)
-            {
+            } else if single_cell_target && (m.row, m.column) == (anchor.row, anchor.column) {
                 // pasting a single cell into a merged cell writes its anchor
                 merged_cells_after_removal.push(*m);
             } else {
@@ -135,7 +207,52 @@ impl<'a> UserModel<'a> {
         Ok(())
     }
 
-    /// Returns a copy of the selected area
+    // What the clipboard keeps of a cell
+    fn clipboard_cell(&self, sheet: u32, row: i32, column: i32) -> Result<ClipboardCell, String> {
+        let is_spill = matches!(
+            self.model.get_cell_structure(sheet, row, column)?,
+            CellStructure::SpillArray { .. } | CellStructure::SpillDynamic { .. }
+        );
+        Ok(ClipboardCell {
+            text: self.get_cell_content(sheet, row, column)?,
+            is_spill,
+            style: self.model.get_style_for_cell(sheet, row, column)?,
+            link: self.model.get_cell_link(sheet, row, column)?,
+            named_style: self.model.get_cell_named_style(sheet, row, column)?,
+        })
+    }
+
+    // The cells that a cut of `source_range` moves: all of them, also the hidden
+    // cells, that are not in the clipboard. Those are read from the sheet.
+    fn cells_to_cut(
+        &self,
+        sheet: u32,
+        source_range: ClipboardTuple,
+        clipboard: &ClipboardData,
+    ) -> Result<ClipboardData, String> {
+        let (first_row, first_column, last_row, last_column) = source_range;
+        // There is nothing in the sheet past its dimension
+        let dimension = self.model.workbook.worksheet(sheet)?.dimension();
+        let last_row = last_row.min(dimension.max_row);
+        let last_column = last_column.min(dimension.max_column);
+        let mut data = HashMap::new();
+        for row in first_row..=last_row {
+            let copied_row = clipboard.get(&row);
+            let mut data_row = HashMap::new();
+            for column in first_column..=last_column {
+                let cell = match copied_row.and_then(|data_row| data_row.get(&column)) {
+                    Some(cell) => cell.clone(),
+                    None => self.clipboard_cell(sheet, row, column)?,
+                };
+                data_row.insert(column, cell);
+            }
+            data.insert(row, data_row);
+        }
+        Ok(data)
+    }
+
+    /// Returns a copy of the selected area.
+    /// Hidden cells are not copied.
     pub fn copy_to_clipboard(&self) -> Result<Clipboard, String> {
         let selected_area = self.get_selected_view();
         let sheet = selected_area.sheet;
@@ -146,29 +263,20 @@ impl<'a> UserModel<'a> {
         let dimension = self.model.workbook.worksheet(sheet)?.dimension();
         let row_end = row_end.min(dimension.max_row).max(row_start);
         let column_end = column_end.min(dimension.max_column).max(column_start);
-        for row in row_start..=row_end {
+        // Hidden cells are not copied. The range is the whole selection though:
+        // a cut moves all of it.
+        let rows = expand_runs(&self.visible_rows(sheet, row_start, row_end)?);
+        let columns = expand_runs(&self.visible_columns(sheet, column_start, column_end)?);
+        let range = (row_start, column_start, row_end, column_end);
+        for row in rows {
+            if columns.is_empty() {
+                break;
+            }
             let mut data_row = HashMap::new();
             let mut text_row = Vec::new();
-            for column in column_start..=column_end {
+            for &column in &columns {
                 let text = self.get_formatted_cell_value(sheet, row, column)?;
-                let content = self.get_cell_content(sheet, row, column)?;
-                let style = self.model.get_style_for_cell(sheet, row, column)?;
-                let is_spill = matches!(
-                    self.model.get_cell_structure(sheet, row, column)?,
-                    CellStructure::SpillArray { .. } | CellStructure::SpillDynamic { .. }
-                );
-                let link = self.model.get_cell_link(sheet, row, column)?;
-                let named_style = self.model.get_cell_named_style(sheet, row, column)?;
-                data_row.insert(
-                    column,
-                    ClipboardCell {
-                        text: content,
-                        is_spill,
-                        style,
-                        link,
-                        named_style,
-                    },
-                );
+                data_row.insert(column, self.clipboard_cell(sheet, row, column)?);
                 text_row.push(text);
             }
             wtr.write_record(text_row)
@@ -186,11 +294,14 @@ impl<'a> UserModel<'a> {
             csv: csv.trim().to_string(),
             data,
             sheet,
-            range: (row_start, column_start, row_end, column_end),
+            range,
         })
     }
 
-    /// Paste text that we copied
+    /// Paste text that we copied.
+    ///
+    /// A copy skips the hidden cells of the target. A cut (`is_cut`) moves the
+    /// whole `source_range`, hidden cells included, to a range of the same shape.
     pub fn paste_from_clipboard(
         &mut self,
         source_sheet: u32,
@@ -208,62 +319,166 @@ impl<'a> UserModel<'a> {
         let (selected_row, selected_column) = (view.row, view.column);
         let mut max_row = selected_row;
         let mut max_column = selected_column;
-        let area = &Area {
-            sheet,
-            row: source_first_row,
-            column: source_first_column,
-            width: source_last_column - source_first_column + 1,
-            height: source_last_row - source_first_row + 1,
+
+        // A cut moves the whole range, hidden cells too, and those are not in
+        // the clipboard
+        let cut_data;
+        let clipboard = if is_cut {
+            cut_data = self.cells_to_cut(source_sheet, source_range, clipboard)?;
+            &cut_data
+        } else {
+            clipboard
         };
-        let target_area = &Area {
-            sheet,
-            row: selected_row,
-            column: selected_column,
-            width: source_last_column - source_first_column + 1,
-            height: source_last_row - source_first_row + 1,
+        let (source_rows, source_columns, target_rows, target_columns) = if is_cut {
+            let height = source_last_row - source_first_row + 1;
+            let width = source_last_column - source_first_column + 1;
+            if height < 1 || width < 1 {
+                // nothing was cut
+                return Ok(());
+            }
+            if selected_row + height - 1 > LAST_ROW {
+                return Err("Cannot paste: There are not enough rows".to_string());
+            }
+            if selected_column + width - 1 > LAST_COLUMN {
+                return Err("Cannot paste: There are not enough columns".to_string());
+            }
+            // The range lands as it is, also on the hidden cells of the target
+            (
+                (source_first_row..=source_last_row).collect::<Vec<i32>>(),
+                (source_first_column..=source_last_column).collect::<Vec<i32>>(),
+                (selected_row..selected_row + height).collect::<Vec<i32>>(),
+                (selected_column..selected_column + width).collect::<Vec<i32>>(),
+            )
+        } else {
+            // The cells to paste are the ones in the clipboard, that might not be all
+            // the cells of the source range: hidden cells are not copied.
+            let mut source_rows: Vec<i32> = clipboard.keys().copied().collect();
+            source_rows.sort_unstable();
+            let mut source_columns: Vec<i32> = clipboard
+                .values()
+                .flat_map(|data_row| data_row.keys().copied())
+                .collect();
+            source_columns.sort_unstable();
+            source_columns.dedup();
+            let (last_copied_row, last_copied_column) =
+                match (source_rows.last(), source_columns.last()) {
+                    (Some(&row), Some(&column)) => (row, column),
+                    // nothing was copied
+                    _ => return Ok(()),
+                };
+            // The clipboard does not have the cells past the last cell with data in the
+            // sheet. Those at the end of the source range are empty cells that are pasted
+            // too: they clear their target and carry merged cells and conditional formats.
+            source_rows.extend(expand_runs(&self.visible_rows(
+                source_sheet,
+                last_copied_row + 1,
+                source_last_row,
+            )?));
+            source_columns.extend(expand_runs(&self.visible_columns(
+                source_sheet,
+                last_copied_column + 1,
+                source_last_column,
+            )?));
+            // The paste skips the hidden cells of the target: the n-th copied row
+            // lands in the n-th visible row from the anchor, and the same for columns.
+            let target_rows = self
+                .visible_rows_from(sheet, selected_row, source_rows.len())
+                .map_err(|e| format!("Cannot paste: {e}"))?;
+            let target_columns = self
+                .visible_columns_from(sheet, selected_column, source_columns.len())
+                .map_err(|e| format!("Cannot paste: {e}"))?;
+            (source_rows, source_columns, target_rows, target_columns)
         };
+        let row_map: HashMap<i32, i32> = source_rows
+            .iter()
+            .copied()
+            .zip(target_rows.iter().copied())
+            .collect();
+        let column_map: HashMap<i32, i32> = source_columns
+            .iter()
+            .copied()
+            .zip(target_columns.iter().copied())
+            .collect();
+        let target_of = |row: i32, column: i32| -> Result<(i32, i32), String> {
+            match (row_map.get(&row), column_map.get(&column)) {
+                (Some(&target_row), Some(&target_column)) => Ok((target_row, target_column)),
+                _ => Err("Invalid clipboard".to_string()),
+            }
+        };
+        // Each block moves as a whole. There is only one if there are no hidden cells
+        // and in a cut
+        let mut blocks: Vec<PasteBlock> = Vec::new();
+        for &(row, target_row, height) in &paste_runs(&source_rows, &target_rows) {
+            for &(column, target_column, width) in &paste_runs(&source_columns, &target_columns) {
+                blocks.push(PasteBlock {
+                    row,
+                    column,
+                    width,
+                    height,
+                    target_row,
+                    target_column,
+                });
+            }
+        }
+        let block_of = |row: i32, column: i32| -> Result<PasteBlock, String> {
+            blocks
+                .iter()
+                .find(|block| block.contains(row, column))
+                .copied()
+                .ok_or_else(|| "Invalid clipboard".to_string())
+        };
+        let target_areas: Vec<Area> = blocks.iter().map(|b| b.target_area(sheet)).collect();
+        for target_area in &target_areas {
+            if !self.model.can_clear_range(target_area)? {
+                return Err("Cannot clear the range because it contains array formulas".to_string());
+            }
+        }
 
         // The merges of the copied area, captured before the containment
         // step below can remove target merges: when the paste overlaps its
         // own source, a source merge can also be a replaced target merge and
         // must still be recreated.
-        let source_merges: Vec<MergedCell> = self
-            .model
-            .get_merged_cells(source_sheet)?
-            .iter()
-            .filter(|m| {
-                m.intersects(
-                    source_first_row,
-                    source_first_column,
-                    source_last_column - source_first_column + 1,
-                    source_last_row - source_first_row + 1,
-                )
-            })
-            .copied()
-            .collect();
+        // Each merge travels with a block. If there is only one block the merge
+        // can stick out of it, but it can not be across several: that is a merge
+        // with hidden cells in the source or one that would land on hidden cells.
+        let mut source_merges: Vec<(MergedCell, PasteBlock)> = Vec::new();
+        for m in self.model.get_merged_cells(source_sheet)? {
+            let touched: Vec<&PasteBlock> = blocks
+                .iter()
+                .filter(|b| m.intersects(b.row, b.column, b.width, b.height))
+                .collect();
+            let block = match touched[..] {
+                [] => continue,
+                [block] => block,
+                _ => return Err(PARTIAL_MERGE_PASTE_ERROR.to_string()),
+            };
+            let inside = block.contains(m.row, m.column)
+                && block.contains(m.row + m.height - 1, m.column + m.width - 1);
+            if blocks.len() > 1 && !inside {
+                return Err(PARTIAL_MERGE_PASTE_ERROR.to_string());
+            }
+            source_merges.push((*m, *block));
+        }
 
         // Merged cells in the target are replaced by the paste (or reject it)
         let pasted_merges: Vec<MergedCell> = source_merges
             .iter()
-            .map(|m| MergedCell {
-                row: m.row + selected_row - source_first_row,
-                column: m.column + selected_column - source_first_column,
+            .map(|(m, block)| MergedCell {
+                row: m.row + block.target_row - block.row,
+                column: m.column + block.target_column - block.column,
                 width: m.width,
                 height: m.height,
             })
             .collect();
-        self.remove_merges_replaced_by_paste(target_area, &pasted_merges, &mut diff_list)?;
+        self.remove_merges_replaced_by_paste(&target_areas, &pasted_merges, &mut diff_list)?;
 
         let mut seen_cells = HashSet::new();
         // Compute all changes
         let mut changes = Vec::new();
         for (source_row, data_row) in clipboard {
-            let delta_row = source_row - source_first_row;
-            let target_row = selected_row + delta_row;
-            max_row = max_row.max(target_row);
             for (source_column, value) in data_row {
-                let delta_column = source_column - source_first_column;
-                let target_column = selected_column + delta_column;
+                let (target_row, target_column) = target_of(*source_row, *source_column)?;
+                max_row = max_row.max(target_row);
                 max_column = max_column.max(target_column);
 
                 if value.is_spill {
@@ -300,6 +515,8 @@ impl<'a> UserModel<'a> {
                     row: target_row,
                 };
                 let new_value = if is_cut {
+                    // References to cells in the same block move with it
+                    let area = &block_of(*source_row, *source_column)?.source_area(sheet);
                     self.model
                         .move_cell_value_to_area(&value.text, source, target, area)?
                 } else {
@@ -330,9 +547,11 @@ impl<'a> UserModel<'a> {
             }
         }
         // Clearing the target area also removes its links: capture them for undo
-        diff_list.extend(self.range_link_diffs(target_area)?);
-        // clear the whole area (this resets array formulas)
-        self.model.range_clear_contents(target_area)?;
+        for target_area in &target_areas {
+            diff_list.extend(self.range_link_diffs(target_area)?);
+            // clear the whole area (this resets array formulas)
+            self.model.range_clear_contents(target_area)?;
+        }
         // set the new values and styles
         for (target_row, target_column, old_value, old_style, new_value, style, named_style) in
             changes
@@ -369,9 +588,8 @@ impl<'a> UserModel<'a> {
         // Paste the links of the copied cells. This runs after the values are
         // set so that it also overrides any link auto-created by an URL value.
         for (source_row, data_row) in clipboard {
-            let target_row = selected_row + (source_row - source_first_row);
             for (source_column, value) in data_row {
-                let target_column = selected_column + (source_column - source_first_column);
+                let (target_row, target_column) = target_of(*source_row, *source_column)?;
                 let old_link = self.model.get_cell_link(sheet, target_row, target_column)?;
                 if old_link == value.link {
                     continue;
@@ -403,18 +621,14 @@ impl<'a> UserModel<'a> {
             // whole.
             let old_source_merged_cells = self.model.get_merged_cells(source_sheet)?.to_vec();
             let old_target_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
-            self.model.unmerge_cells(&Area {
-                sheet: source_sheet,
-                row: source_first_row,
-                column: source_first_column,
-                width: source_last_column - source_first_column + 1,
-                height: source_last_row - source_first_row + 1,
-            })?;
-            for m in source_merges {
+            for block in &blocks {
+                self.model.unmerge_cells(&block.source_area(source_sheet))?;
+            }
+            for (m, block) in source_merges {
                 let merge_area = Area {
                     sheet,
-                    row: m.row + selected_row - source_first_row,
-                    column: m.column + selected_column - source_first_column,
+                    row: m.row + block.target_row - block.row,
+                    column: m.column + block.target_column - block.column,
                     width: m.width,
                     height: m.height,
                 };
@@ -451,228 +665,232 @@ impl<'a> UserModel<'a> {
                     });
                 }
             }
-            for row in source_first_row..=source_last_row {
-                for column in source_first_column..=source_last_column {
-                    if (source_sheet == sheet) && seen_cells.contains(&(row, column)) {
-                        continue;
-                    }
-                    let old_value = self
-                        .model
-                        .workbook
-                        .worksheet(source_sheet)?
-                        .cell(row, column)
-                        .map(Cow::into_owned);
+            // The cells that were cut, the hidden ones too
+            let cut_cells: Vec<(i32, i32)> = blocks
+                .iter()
+                .flat_map(|b| {
+                    (b.row..b.row + b.height).flat_map(move |row| {
+                        (b.column..b.column + b.width).map(move |column| (row, column))
+                    })
+                })
+                .collect();
+            for (row, column) in cut_cells {
+                if (source_sheet == sheet) && seen_cells.contains(&(row, column)) {
+                    continue;
+                }
+                let old_value = self
+                    .model
+                    .workbook
+                    .worksheet(source_sheet)?
+                    .cell(row, column)
+                    .map(Cow::into_owned);
 
-                    diff_list.push(Diff::RangeClearContents {
+                diff_list.push(Diff::RangeClearContents {
+                    sheet: source_sheet,
+                    row,
+                    column,
+                    width: 1,
+                    height: 1,
+                    old_value: vec![vec![old_value.clone()]],
+                });
+
+                // a cut also moves the link away from the source cell
+                let old_link = self.model.get_cell_link(source_sheet, row, column)?;
+                if let Some(old_link) = old_link {
+                    self.model.delete_cell_link(source_sheet, row, column)?;
+                    diff_list.push(Diff::SetCellLink {
+                        sheet: source_sheet,
+                        row,
+                        column,
+                        old_value: Box::new(Some(old_link)),
+                        new_value: Box::new(None),
+                    });
+                }
+
+                // If the source is a dynamic formula anchor, range_clear_contents
+                // would erase its entire spill — including cells that were just
+                // written to by this paste.  Clear the anchor and its spill cells
+                // individually instead, skipping any paste-target cells.
+                let spill_dims = match &old_value {
+                    Some(Cell::ArrayFormula {
+                        kind: ArrayKind::Dynamic,
+                        r,
+                        ..
+                    }) => Some(*r),
+                    _ => None,
+                };
+                if let Some((spill_w, spill_h)) = spill_dims {
+                    let ws = self.model.workbook.worksheet_mut(source_sheet)?;
+                    for sr in row..row + spill_h {
+                        for sc in column..column + spill_w {
+                            if (source_sheet == sheet) && seen_cells.contains(&(sr, sc)) {
+                                continue;
+                            }
+                            let _ = ws.cell_clear_contents(sr, sc);
+                        }
+                    }
+                } else {
+                    let area = Area {
                         sheet: source_sheet,
                         row,
                         column,
                         width: 1,
                         height: 1,
-                        old_value: vec![vec![old_value.clone()]],
-                    });
-
-                    // a cut also moves the link away from the source cell
-                    let old_link = self.model.get_cell_link(source_sheet, row, column)?;
-                    if let Some(old_link) = old_link {
-                        self.model.delete_cell_link(source_sheet, row, column)?;
-                        diff_list.push(Diff::SetCellLink {
-                            sheet: source_sheet,
-                            row,
-                            column,
-                            old_value: Box::new(Some(old_link)),
-                            new_value: Box::new(None),
-                        });
-                    }
-
-                    // If the source is a dynamic formula anchor, range_clear_contents
-                    // would erase its entire spill — including cells that were just
-                    // written to by this paste.  Clear the anchor and its spill cells
-                    // individually instead, skipping any paste-target cells.
-                    let spill_dims = match &old_value {
-                        Some(Cell::ArrayFormula {
-                            kind: ArrayKind::Dynamic,
-                            r,
-                            ..
-                        }) => Some(*r),
-                        _ => None,
                     };
-                    if let Some((spill_w, spill_h)) = spill_dims {
-                        let ws = self.model.workbook.worksheet_mut(source_sheet)?;
-                        for sr in row..row + spill_h {
-                            for sc in column..column + spill_w {
-                                if (source_sheet == sheet) && seen_cells.contains(&(sr, sc)) {
-                                    continue;
-                                }
-                                let _ = ws.cell_clear_contents(sr, sc);
-                            }
-                        }
-                    } else {
-                        let area = Area {
-                            sheet: source_sheet,
-                            row,
-                            column,
-                            width: 1,
-                            height: 1,
-                        };
-                        self.model.range_clear_contents(&area)?;
-                    }
-                    let old_style = self
-                        .model
-                        .get_cell_style_or_none(source_sheet, row, column)?;
-                    let default_style = Style::default();
-                    self.model
-                        .set_cell_style(source_sheet, row, column, &default_style)?;
-                    diff_list.push(Diff::SetCellStyle {
-                        sheet: source_sheet,
-                        row,
-                        column,
-                        old_value: Box::new(old_style),
-                        new_value: Box::new(default_style),
-                    });
-                    // the cell goes back to the default named style
-                    self.set_cell_named_style(source_sheet, row, column, "", &mut diff_list)?;
+                    self.model.range_clear_contents(&area)?;
                 }
-            }
-            // Update external formulas that reference cells in the moved area.
-            // source_sheet is used here (not `sheet`) so cross-sheet paste works.
-            let ext_area = Area {
-                sheet: source_sheet,
-                row: source_first_row,
-                column: source_first_column,
-                width: source_last_column - source_first_column + 1,
-                height: source_last_row - source_first_row + 1,
-            };
-            let ext_updates = self.model.get_external_formula_updates_for_cut(
-                &ext_area,
-                selected_row,
-                selected_column,
-            )?;
-            for (ext_sheet, ext_row, ext_col, new_formula) in ext_updates {
-                let old_cell = self
+                let old_style = self
                     .model
-                    .workbook
-                    .worksheet(ext_sheet)?
-                    .cell(ext_row, ext_col)
-                    .map(Cow::into_owned);
-                // A CSE array formula must stay an array formula over the same
-                // range: it cannot be rewritten as a plain cell input.
-                if let Some(Cell::ArrayFormula {
-                    kind: ArrayKind::Cse,
-                    r: (width, height),
-                    ..
-                }) = old_cell
-                {
-                    let mut old_values = Vec::new();
-                    for r in ext_row..ext_row + height {
-                        let mut row_values = Vec::new();
-                        for c in ext_col..ext_col + width {
-                            let cell = self
-                                .model
-                                .workbook
-                                .worksheet(ext_sheet)?
-                                .cell(r, c)
-                                .map(Cow::into_owned);
-                            // Spill cells are restored by re-evaluation
-                            row_values.push(match cell {
-                                Some(Cell::SpillCell { .. }) => None,
-                                cell => cell,
-                            });
+                    .get_cell_style_or_none(source_sheet, row, column)?;
+                let default_style = Style::default();
+                self.model
+                    .set_cell_style(source_sheet, row, column, &default_style)?;
+                diff_list.push(Diff::SetCellStyle {
+                    sheet: source_sheet,
+                    row,
+                    column,
+                    old_value: Box::new(old_style),
+                    new_value: Box::new(default_style),
+                });
+                // the cell goes back to the default named style
+                self.set_cell_named_style(source_sheet, row, column, "", &mut diff_list)?;
+            }
+            // Each block is an area that moves
+            for block in &blocks {
+                // Update external formulas that reference cells in the moved area.
+                // source_sheet is used here (not `sheet`) so cross-sheet paste works.
+                let ext_area = block.source_area(source_sheet);
+                let ext_updates = self.model.get_external_formula_updates_for_cut(
+                    &ext_area,
+                    block.target_row,
+                    block.target_column,
+                )?;
+                for (ext_sheet, ext_row, ext_col, new_formula) in ext_updates {
+                    let old_cell = self
+                        .model
+                        .workbook
+                        .worksheet(ext_sheet)?
+                        .cell(ext_row, ext_col)
+                        .map(Cow::into_owned);
+                    // A CSE array formula must stay an array formula over the same
+                    // range: it cannot be rewritten as a plain cell input.
+                    if let Some(Cell::ArrayFormula {
+                        kind: ArrayKind::Cse,
+                        r: (width, height),
+                        ..
+                    }) = old_cell
+                    {
+                        let mut old_values = Vec::new();
+                        for r in ext_row..ext_row + height {
+                            let mut row_values = Vec::new();
+                            for c in ext_col..ext_col + width {
+                                let cell = self
+                                    .model
+                                    .workbook
+                                    .worksheet(ext_sheet)?
+                                    .cell(r, c)
+                                    .map(Cow::into_owned);
+                                // Spill cells are restored by re-evaluation
+                                row_values.push(match cell {
+                                    Some(Cell::SpillCell { .. }) => None,
+                                    cell => cell,
+                                });
+                            }
+                            old_values.push(row_values);
                         }
-                        old_values.push(row_values);
+                        self.model.set_user_array_formula(
+                            ext_sheet,
+                            ext_row,
+                            ext_col,
+                            width,
+                            height,
+                            &new_formula,
+                        )?;
+                        diff_list.push(Diff::SetArrayValue {
+                            sheet: ext_sheet,
+                            row: ext_row,
+                            column: ext_col,
+                            width,
+                            height,
+                            new_value: new_formula,
+                            old_values,
+                        });
+                        continue;
                     }
-                    self.model.set_user_array_formula(
-                        ext_sheet,
-                        ext_row,
-                        ext_col,
-                        width,
-                        height,
-                        &new_formula,
-                    )?;
-                    diff_list.push(Diff::SetArrayValue {
+                    self.model
+                        .set_user_input(ext_sheet, ext_row, ext_col, new_formula.clone())?;
+                    diff_list.push(Diff::SetCellValue {
                         sheet: ext_sheet,
                         row: ext_row,
                         column: ext_col,
-                        width,
-                        height,
                         new_value: new_formula,
-                        old_values,
+                        old_value: Box::new(old_cell),
                     });
-                    continue;
                 }
-                self.model
-                    .set_user_input(ext_sheet, ext_row, ext_col, new_formula.clone())?;
-                diff_list.push(Diff::SetCellValue {
-                    sheet: ext_sheet,
-                    row: ext_row,
-                    column: ext_col,
-                    new_value: new_formula,
-                    old_value: Box::new(old_cell),
-                });
-            }
-            // Update defined names whose references land inside the moved area.
-            let dn_updates = self.model.get_defined_name_updates_for_cut(
-                &ext_area,
-                selected_row,
-                selected_column,
-            );
-            for (dn_name, dn_scope, old_formula, new_formula) in dn_updates {
-                let defined_name = self.model.get_defined_name(&dn_name, dn_scope)?;
-                let hidden = defined_name.hidden;
-                let comment = defined_name.comment.clone();
-                diff_list.push(Diff::UpdateDefinedName {
-                    name: dn_name.clone(),
-                    scope: dn_scope,
-                    old_formula: old_formula.clone(),
-                    old_hidden: hidden,
-                    old_comment: comment.clone(),
-                    new_name: dn_name.clone(),
-                    new_scope: dn_scope,
-                    new_formula: new_formula.clone(),
-                    new_hidden: hidden,
-                    new_comment: comment.clone(),
-                });
-                self.model.update_defined_name(
-                    &dn_name,
-                    dn_scope,
-                    DefinedNameEntry {
+                // Update defined names whose references land inside the moved area.
+                let dn_updates = self.model.get_defined_name_updates_for_cut(
+                    &ext_area,
+                    block.target_row,
+                    block.target_column,
+                );
+                for (dn_name, dn_scope, old_formula, new_formula) in dn_updates {
+                    let defined_name = self.model.get_defined_name(&dn_name, dn_scope)?;
+                    let hidden = defined_name.hidden;
+                    let comment = defined_name.comment.clone();
+                    diff_list.push(Diff::UpdateDefinedName {
                         name: dn_name.clone(),
                         scope: dn_scope,
-                        formula: new_formula.clone(),
-                        hidden,
-                        comment: comment.clone(),
-                    },
-                )?;
-            }
-            // Update conditional formatting ranges and formula references.
-            let cf_updates = self.model.get_conditional_formatting_updates_for_cut(
-                &ext_area,
-                selected_row,
-                selected_column,
-            )?;
-            for (cf_sheet, cf_idx, new_range, new_rule) in cf_updates {
-                let old_cf = self
-                    .model
-                    .workbook
-                    .worksheet(cf_sheet)?
-                    .conditional_formatting
-                    .get(cf_idx)
-                    .ok_or_else(|| format!("CF index {cf_idx} not found"))?
-                    .clone();
-                {
-                    let ws = self.model.workbook.worksheet_mut(cf_sheet)?;
-                    ws.conditional_formatting[cf_idx].range = new_range.clone();
-                    ws.conditional_formatting[cf_idx].cf_rule = new_rule.clone();
+                        old_formula: old_formula.clone(),
+                        old_hidden: hidden,
+                        old_comment: comment.clone(),
+                        new_name: dn_name.clone(),
+                        new_scope: dn_scope,
+                        new_formula: new_formula.clone(),
+                        new_hidden: hidden,
+                        new_comment: comment.clone(),
+                    });
+                    self.model.update_defined_name(
+                        &dn_name,
+                        dn_scope,
+                        DefinedNameEntry {
+                            name: dn_name.clone(),
+                            scope: dn_scope,
+                            formula: new_formula.clone(),
+                            hidden,
+                            comment: comment.clone(),
+                        },
+                    )?;
                 }
-                diff_list.push(Diff::UpdateConditionalFormatting {
-                    sheet: cf_sheet,
-                    index: cf_idx as u32,
-                    old_range: old_cf.range,
-                    old_rule: Box::new(old_cf.cf_rule),
-                    old_priority: old_cf.priority,
-                    new_range,
-                    new_rule: Box::new(new_rule),
-                });
+                // Update conditional formatting ranges and formula references.
+                let cf_updates = self.model.get_conditional_formatting_updates_for_cut(
+                    &ext_area,
+                    block.target_row,
+                    block.target_column,
+                )?;
+                for (cf_sheet, cf_idx, new_range, new_rule) in cf_updates {
+                    let old_cf = self
+                        .model
+                        .workbook
+                        .worksheet(cf_sheet)?
+                        .conditional_formatting
+                        .get(cf_idx)
+                        .ok_or_else(|| format!("CF index {cf_idx} not found"))?
+                        .clone();
+                    {
+                        let ws = self.model.workbook.worksheet_mut(cf_sheet)?;
+                        ws.conditional_formatting[cf_idx].range = new_range.clone();
+                        ws.conditional_formatting[cf_idx].cf_rule = new_rule.clone();
+                    }
+                    diff_list.push(Diff::UpdateConditionalFormatting {
+                        sheet: cf_sheet,
+                        index: cf_idx as u32,
+                        old_range: old_cf.range,
+                        old_rule: Box::new(old_cf.cf_rule),
+                        old_priority: old_cf.priority,
+                        new_range,
+                        new_rule: Box::new(new_rule),
+                    });
+                }
             }
         } else {
             // Copy-paste recreates the merged cells of the copied area at the
@@ -681,11 +899,11 @@ impl<'a> UserModel<'a> {
             // range is clamped to the sheet dimension), and is recreated whole.
             if !source_merges.is_empty() {
                 let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
-                for m in source_merges {
+                for (m, block) in source_merges {
                     let merge_area = Area {
                         sheet,
-                        row: m.row + selected_row - source_first_row,
-                        column: m.column + selected_column - source_first_column,
+                        row: m.row + block.target_row - block.row,
+                        column: m.column + block.target_column - block.column,
                         width: m.width,
                         height: m.height,
                     };
@@ -715,15 +933,18 @@ impl<'a> UserModel<'a> {
             }
 
             // Copy-paste: duplicate CF rules from the source area to the target.
-            let cf_copies = self.model.get_cf_rules_to_copy(
-                source_sheet,
-                source_first_row,
-                source_first_column,
-                source_last_row,
-                source_last_column,
-                selected_row,
-                selected_column,
-            );
+            let mut cf_copies = Vec::new();
+            for block in &blocks {
+                cf_copies.extend(self.model.get_cf_rules_to_copy(
+                    source_sheet,
+                    block.row,
+                    block.column,
+                    block.row + block.height - 1,
+                    block.column + block.width - 1,
+                    block.target_row,
+                    block.target_column,
+                ));
+            }
             for (new_range, new_rule) in cf_copies {
                 let priority = self
                     .model
@@ -780,41 +1001,61 @@ impl<'a> UserModel<'a> {
             return Ok(());
         }
 
+        // The paste skips hidden cells: the n-th record goes to the n-th visible
+        // row from the anchor, and the same for columns.
+        let target_rows = self
+            .visible_rows_from(sheet, area.row, records.len())
+            .map_err(|e| format!("Cannot paste: {e}"))?;
+        let target_columns = self
+            .visible_columns_from(sheet, area.column, max_width as usize)
+            .map_err(|e| format!("Cannot paste: {e}"))?;
+        // The areas of visible cells we paste in. Only one if there are no hidden cells.
+        let mut paste_areas = Vec::new();
+        for &(first_row, last_row) in &group_runs(&target_rows) {
+            for &(first_column, last_column) in &group_runs(&target_columns) {
+                paste_areas.push(Area {
+                    sheet,
+                    row: first_row,
+                    column: first_column,
+                    width: last_column - first_column + 1,
+                    height: last_row - first_row + 1,
+                });
+            }
+        }
         // Check whether any static array formula would be partially overwritten.
-        let paste_area = Area {
-            sheet,
-            row: area.row,
-            column: area.column,
-            width: max_width,
-            height: records.len() as i32,
-        };
+        for paste_area in &paste_areas {
+            if !self.model.can_clear_range(paste_area)? {
+                return Err("Cannot clear the range because it contains array formulas".to_string());
+            }
+        }
 
         // Merged cells in the target are replaced by the paste (or reject
         // it); plain text carries no merges, so contained ones just go
         let mut diff_list = Vec::new();
-        self.remove_merges_replaced_by_paste(&paste_area, &[], &mut diff_list)?;
+        self.remove_merges_replaced_by_paste(&paste_areas, &[], &mut diff_list)?;
 
         // Capture old values BEFORE clearing so undo can restore them correctly.
         let mut old_values: HashMap<(i32, i32), Option<Cell>> = HashMap::new();
         {
             let ws = self.model.workbook.worksheet(sheet)?;
-            for r in area.row..area.row + records.len() as i32 {
-                for c in area.column..area.column + max_width {
+            for &r in &target_rows {
+                for &c in &target_columns {
                     old_values.insert((r, c), ws.cell(r, c).map(Cow::into_owned));
                 }
             }
         }
 
-        // Clearing the target area also removes its links: capture them for undo
-        diff_list.extend(self.range_link_diffs(&paste_area)?);
-        self.model.range_clear_contents(&paste_area)?;
+        for paste_area in &paste_areas {
+            // Clearing the target area also removes its links: capture them for undo
+            diff_list.extend(self.range_link_diffs(paste_area)?);
+            self.model.range_clear_contents(paste_area)?;
+        }
 
         // Second pass: write values and build diff list.
-        let mut row = area.row;
+        let mut last_row = area.row;
         let mut last_column = area.column;
-        for row_data in &records {
-            let mut column = area.column;
-            for value in row_data {
+        for (row_data, &row) in records.iter().zip(&target_rows) {
+            for (value, &column) in row_data.iter().zip(&target_columns) {
                 let old_value = old_values.remove(&(row, column)).unwrap_or(None);
                 diff_list.push(Diff::SetCellValue {
                     sheet,
@@ -831,14 +1072,13 @@ impl<'a> UserModel<'a> {
                     value.to_string(),
                     &mut diff_list,
                 )?;
-                column += 1;
+                last_column = last_column.max(column);
             }
-            last_column = last_column.max(column - 1);
-            row += 1;
+            last_row = last_row.max(row);
         }
         self.push_diff_list(diff_list);
         // select the pasted area
-        self.set_selected_range(area.row, area.column, row - 1, last_column)?;
+        self.set_selected_range(area.row, area.column, last_row, last_column)?;
         self.evaluate_if_not_paused();
         Ok(())
     }
