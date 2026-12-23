@@ -13,6 +13,7 @@ mod links;
 mod merged_cells;
 mod named_cell_styles;
 mod sequence_detector;
+mod typed_values;
 mod ui;
 mod undo_redo;
 
