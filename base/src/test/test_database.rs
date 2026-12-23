@@ -514,3 +514,48 @@ fn variance_of_values_far_from_zero() {
     assert_eq!(model._get_text("E3"), *"1.290994449");
     assert_eq!(model._get_text("E4"), *"1.118033989");
 }
+
+#[test]
+fn criteria_columns_without_a_database_column() {
+    let mut model = new_empty_model();
+    let data = [
+        ["Fruit", "Region", "Sales"],
+        ["Apple", "East", "100"],
+        ["Apple", "West", "200"],
+        ["Pear", "East", "50"],
+        ["Banana", "West", "300"],
+    ];
+    for (row, values) in data.iter().enumerate() {
+        for (column, value) in ["A", "B", "C"].iter().zip(values) {
+            model._set(&format!("{column}{}", row + 1), value);
+        }
+    }
+
+    // A blank column between two conditions
+    model._set("E1", "Fruit");
+    model._set("E2", "Apple");
+    model._set("G1", "Sales");
+    model._set("G2", ">150");
+    model._set("M1", "=DSUM(A1:C5, \"Sales\", E1:G2)");
+    model._set("M2", "=DCOUNT(A1:C5, \"Sales\", E1:G2)");
+
+    // A label that is not in the database, with no condition below it
+    model._set("I1", "Note");
+    model._set("J1", "Fruit");
+    model._set("J2", "Apple");
+    model._set("M3", "=DSUM(A1:C5, \"Sales\", I1:J2)");
+
+    // The same label with a condition, which no row can meet
+    model._set("I4", "Note");
+    model._set("J4", "Fruit");
+    model._set("I5", "x");
+    model._set("J5", "Apple");
+    model._set("M4", "=DSUM(A1:C5, \"Sales\", I4:J5)");
+
+    model.evaluate();
+
+    assert_eq!(model._get_text("M1"), *"200");
+    assert_eq!(model._get_text("M2"), *"1");
+    assert_eq!(model._get_text("M3"), *"300");
+    assert_eq!(model._get_text("M4"), *"0");
+}
