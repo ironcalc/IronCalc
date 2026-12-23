@@ -259,6 +259,8 @@
     "error_autofill_array": "The fill area cannot cover part of an array formula.",
     "error_autofill_merged": "The fill area cannot cover part of a merged cell.",
     "error_clipboard_paste": "Clipboard access denied. Please allow clipboard permissions in your browser.",
+    "error_copy": "Cannot copy selection",
+    "error_copy_too_large": "This selection is too large. Select a smaller range and try again.",
     "error_deleting_cells": "Failed to delete cells",
     "error_deleting_columns": "Failed to delete columns",
     "error_deleting_rows": "Failed to delete rows",

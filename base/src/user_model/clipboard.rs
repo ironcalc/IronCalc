@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     cf_types::ConditionalFormatting,
+    constants::{LAST_COLUMN, LAST_ROW},
     expressions::types::{Area, CellReferenceIndex},
     model::{CellStructure, DefinedNameEntry},
     types::{ArrayKind, Cell, Link, MergedCell, Style},
@@ -139,9 +140,27 @@ impl<'a> UserModel<'a> {
 
         let mut data = HashMap::new();
         let [row_start, column_start, row_end, column_end] = selected_area.range;
+        // A short selection may end at the edge of the sheet. Only trim a
+        // dimension when the selection spans the entire axis.
         let dimension = self.model.workbook.worksheet(sheet)?.dimension();
-        let row_end = row_end.min(dimension.max_row).max(row_start);
-        let column_end = column_end.min(dimension.max_column).max(column_start);
+        let row_end = if row_start == 1 && row_end == LAST_ROW {
+            dimension.max_row.max(1)
+        } else {
+            row_end
+        };
+        let column_end = if column_start == 1 && column_end == LAST_COLUMN {
+            dimension.max_column.max(1)
+        } else {
+            column_end
+        };
+        // Each cell is materialized even when blank. Check the rectangle in
+        // 64 bits before allocating any rows or modifying the clipboard.
+        const MAX_COPY_CELLS: i64 = 100_000;
+        let height = i64::from(row_end) - i64::from(row_start) + 1;
+        let width = i64::from(column_end) - i64::from(column_start) + 1;
+        if height * width > MAX_COPY_CELLS {
+            return Err("Selection too large to copy. Select a smaller range.".to_string());
+        }
         for row in row_start..=row_end {
             let mut data_row = HashMap::new();
             let mut text_row = Vec::new();

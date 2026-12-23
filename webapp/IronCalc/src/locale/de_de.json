@@ -259,6 +259,8 @@
     "error_autofill_array": "Der Ausfüllbereich kann eine Matrixformel nicht teilweise abdecken.",
     "error_autofill_merged": "Der Ausfüllbereich kann eine verbundene Zelle nicht teilweise abdecken.",
     "error_clipboard_paste": "Zugriff auf die Zwischenablage verweigert. Bitte erlauben Sie Zwischenablage-Berechtigungen in Ihrem Browser.",
+    "error_copy": "Auswahl kann nicht kopiert werden",
+    "error_copy_too_large": "Die Auswahl ist zu groß. Wähle einen kleineren Bereich und versuche es erneut.",
     "error_deleting_cells": "Zellen konnten nicht gelöscht werden",
     "error_deleting_columns": "Spalten konnten nicht gelöscht werden",
     "error_deleting_rows": "Zeilen konnten nicht gelöscht werden",
