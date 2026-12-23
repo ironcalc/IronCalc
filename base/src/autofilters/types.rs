@@ -51,24 +51,69 @@ pub enum Filter {
     },
 }
 
+/// A condition of a custom filter.
+///
+/// The ones with a number or a date only look at the value of cells that are
+/// numbers: a text, a boolean or an error is never greater or less than a
+/// number, nor equal to it. They do not depend on the locale or on the number
+/// format of the cells.
+///
+/// A date is its serial number. The conditions with a date filter exactly like
+/// the ones with a number: they only differ in how the value is shown to the user.
+///
+/// The ones with a text look at the formatted text of the cell, ignoring the
+/// case. In the text `*` and `?` are wildcards and `~` escapes them. An empty
+/// (or all spaces) text stands for the blank cells.
 // ECMA-376-1:2016 section 18.3.2.2
 #[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone)]
-pub struct FilterCondition {
-    pub operator: FilterOperator,
-    /// If it parses as a number the comparison is numeric.
-    /// Otherwise it is a text comparison where `*` and `?` are wildcards.
-    pub value: String,
+#[serde(tag = "type", content = "value")]
+pub enum FilterCondition {
+    NumberEquals(f64),
+    NumberNotEquals(f64),
+    NumberGreaterThan(f64),
+    NumberGreaterThanOrEqual(f64),
+    NumberLessThan(f64),
+    NumberLessThanOrEqual(f64),
+    DateEquals(f64),
+    DateNotEquals(f64),
+    DateGreaterThan(f64),
+    DateGreaterThanOrEqual(f64),
+    DateLessThan(f64),
+    DateLessThanOrEqual(f64),
+    TextEquals(String),
+    TextNotEquals(String),
 }
 
-// ECMA-376-1:2016 section 18.18.31
-#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone)]
-pub enum FilterOperator {
-    Equal,
-    NotEqual,
-    GreaterThan,
-    GreaterThanOrEqual,
-    LessThan,
-    LessThanOrEqual,
+impl FilterCondition {
+    /// The number, or the serial number of the date, of the condition.
+    /// `None` if it is a condition with a text.
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            FilterCondition::NumberEquals(n)
+            | FilterCondition::NumberNotEquals(n)
+            | FilterCondition::NumberGreaterThan(n)
+            | FilterCondition::NumberGreaterThanOrEqual(n)
+            | FilterCondition::NumberLessThan(n)
+            | FilterCondition::NumberLessThanOrEqual(n)
+            | FilterCondition::DateEquals(n)
+            | FilterCondition::DateNotEquals(n)
+            | FilterCondition::DateGreaterThan(n)
+            | FilterCondition::DateGreaterThanOrEqual(n)
+            | FilterCondition::DateLessThan(n)
+            | FilterCondition::DateLessThanOrEqual(n) => Some(*n),
+            FilterCondition::TextEquals(_) | FilterCondition::TextNotEquals(_) => None,
+        }
+    }
+}
+
+/// What the user typed as the value of a condition with a number: see
+/// [crate::Model::parse_auto_filter_number]
+#[derive(Serialize, Debug, PartialEq, Clone)]
+#[serde(tag = "type", content = "value")]
+pub enum FilterNumber {
+    Number(f64),
+    /// The serial number of a date
+    Date(f64),
 }
 
 /// One of the different values in a column of an autofilter, as a values

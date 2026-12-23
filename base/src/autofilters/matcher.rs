@@ -5,78 +5,103 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use crate::{
-    autofilters::types::{Filter, FilterCondition, FilterOperator},
+    autofilters::types::{Filter, FilterCondition},
     cell::CellValue,
     functions::util::from_wildcard_to_regex,
 };
 
-/// A condition of a custom filter, ready to be tested against many cells
-pub(super) struct Condition<'a> {
-    operator: &'a FilterOperator,
-    /// The value of the condition in lower case
+/// A text of a condition, ready to be tested against many cells
+pub(super) struct TextPattern {
+    /// In lower case
     text: String,
-    /// The value of the condition if it is a number
-    number: Option<f64>,
-    /// The value of the condition as a wildcard pattern
+    /// The text as a wildcard pattern
     pattern: Option<regex::Regex>,
 }
 
-impl<'a> Condition<'a> {
-    fn new(condition: &'a FilterCondition) -> Self {
-        let text = condition.value.to_lowercase();
-        let number = condition
-            .value
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite());
+impl TextPattern {
+    fn new(text: &str) -> Self {
+        let text = text.to_lowercase();
         let pattern = from_wildcard_to_regex(&text, true).ok();
-        Condition {
-            operator: &condition.operator,
-            text,
+        TextPattern { text, pattern }
+    }
+
+    /// `text` is the formatted text of the cell in lower case
+    fn matches(&self, text: &str) -> bool {
+        // An empty condition tests for blanks. Excel writes "non blanks" as `notEqual " "`
+        if self.text.trim().is_empty() {
+            return text.is_empty();
+        }
+        match &self.pattern {
+            Some(pattern) => pattern.is_match(text),
+            None => text == self.text,
+        }
+    }
+}
+
+/// A condition of a custom filter, ready to be tested against many cells
+pub(super) enum Condition {
+    /// The number of the cell compares to the number as one of the orderings
+    Number {
+        number: f64,
+        less: bool,
+        equal: bool,
+        greater: bool,
+    },
+    NumberNotEquals(f64),
+    TextEquals(TextPattern),
+    TextNotEquals(TextPattern),
+}
+
+impl Condition {
+    fn new(condition: &FilterCondition) -> Self {
+        let number = |number: f64, less, equal, greater| Condition::Number {
             number,
-            pattern,
+            less,
+            equal,
+            greater,
+        };
+        use FilterCondition::*;
+        match condition {
+            NumberEquals(n) | DateEquals(n) => number(*n, false, true, false),
+            NumberNotEquals(n) | DateNotEquals(n) => Condition::NumberNotEquals(*n),
+            NumberGreaterThan(n) | DateGreaterThan(n) => number(*n, false, false, true),
+            NumberGreaterThanOrEqual(n) | DateGreaterThanOrEqual(n) => {
+                number(*n, false, true, true)
+            }
+            NumberLessThan(n) | DateLessThan(n) => number(*n, true, false, false),
+            NumberLessThanOrEqual(n) | DateLessThanOrEqual(n) => number(*n, true, true, false),
+            TextEquals(text) => Condition::TextEquals(TextPattern::new(text)),
+            TextNotEquals(text) => Condition::TextNotEquals(TextPattern::new(text)),
         }
     }
 
     /// `value` is the value of the cell and `text` its formatted text in lower case
     pub(super) fn matches(&self, value: &CellValue, text: &str) -> bool {
-        let is_blank = text.is_empty();
-        // An empty condition tests for blanks. Excel writes "non blanks" as `notEqual " "`
-        if self.text.trim().is_empty() {
-            return match self.operator {
-                FilterOperator::Equal => is_blank,
-                FilterOperator::NotEqual => !is_blank,
-                _ => false,
-            };
-        }
-        let text_equal = match &self.pattern {
-            Some(pattern) => pattern.is_match(text),
-            None => text == self.text,
-        };
-        let ordering = match (self.number, value) {
-            (Some(number), CellValue::Number(v)) => v.partial_cmp(&number),
-            (None, CellValue::String(_)) => Some(text.cmp(&self.text)),
+        let cell_number = match value {
+            CellValue::Number(v) => Some(*v),
             _ => None,
         };
-        let is_equal = text_equal || ordering == Some(Ordering::Equal);
-        match self.operator {
-            FilterOperator::Equal => is_equal,
-            FilterOperator::NotEqual => !is_equal,
-            FilterOperator::GreaterThan => ordering == Some(Ordering::Greater),
-            FilterOperator::GreaterThanOrEqual => {
-                matches!(ordering, Some(Ordering::Greater | Ordering::Equal))
-            }
-            FilterOperator::LessThan => ordering == Some(Ordering::Less),
-            FilterOperator::LessThanOrEqual => {
-                matches!(ordering, Some(Ordering::Less | Ordering::Equal))
-            }
+        match self {
+            Condition::Number {
+                number,
+                less,
+                equal,
+                greater,
+            } => match cell_number.and_then(|v| v.partial_cmp(number)) {
+                Some(Ordering::Less) => *less,
+                Some(Ordering::Equal) => *equal,
+                Some(Ordering::Greater) => *greater,
+                None => false,
+            },
+            Condition::NumberNotEquals(number) => cell_number != Some(*number),
+            Condition::TextEquals(pattern) => pattern.matches(text),
+            Condition::TextNotEquals(pattern) => !pattern.matches(text),
         }
     }
 }
 
 /// The filter of a column, ready to be tested against many cells
-pub(super) enum Matcher<'a> {
+pub(super) enum Matcher {
     Values {
         /// In lower case
         values: HashSet<String>,
@@ -84,12 +109,12 @@ pub(super) enum Matcher<'a> {
     },
     Custom {
         and: bool,
-        conditions: Vec<Condition<'a>>,
+        conditions: Vec<Condition>,
     },
 }
 
-impl<'a> Matcher<'a> {
-    pub(super) fn new(filter: &'a Filter) -> Self {
+impl Matcher {
+    pub(super) fn new(filter: &Filter) -> Self {
         match filter {
             Filter::Values { values, blanks } => Matcher::Values {
                 values: values.iter().map(|v| v.to_lowercase()).collect(),

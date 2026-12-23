@@ -20,17 +20,21 @@ The **Filter** drawer opens on the right. The range of the filter is outlined in
 In the **Filters** section of the drawer, click **+** (**Add filter**), choose the column, and pick how to filter it:
 
 - **By values**: tick the values whose rows you want to see. Use the search box to find a value, and **Select all** or **Clear** to tick or untick all the values that match the search. Empty cells are listed as **(Blanks)**. Values are compared by the text shown in the cell, ignoring upper and lower case.
-- **By condition**: choose a condition and type a value. You can add a second condition and join the two with **And** (a row must meet both) or **Or** (a row must meet either).
+- **By condition**: choose what to compare, a number, a text or a date, how to compare it, and type a value. You can add a second condition and join the two with **And** (a row must meet both) or **Or** (a row must meet either).
 
 Click **Apply**. A row stays visible only if it passes the filters of all the columns. You can also open the drawer by clicking the filter button in a header cell, which highlights the filter of that column.
 
 ![A values filter being edited in the Filter drawer](./filters02.png)
 
-The conditions are **Equals**, **Does not equal**, **Greater than**, **Greater than or equal to**, **Less than**, **Less than or equal to**, **Contains**, **Does not contain**, **Begins with**, **Ends with**, **Is blank** and **Is not blank**. If the value you type is a number, the comparison is numeric; otherwise it compares text, ignoring case. In **Equals** and **Does not equal**, `*` stands for any run of characters and `?` for a single character.
+A condition has two parts: what you compare and how.
 
-::: warning
-To compare dates, type the date as its [serial number](/features/serial-numbers), for example `45658` for 1 January 2025. A date typed as text, such as `1/1/2025`, does not match any date cell.
-:::
+- **Number...** and **Date...** can be **Equals**, **Does not equal**, **Greater than**, **Greater than or equal to**, **Less than** or **Less than or equal to**. You need to type a number in the first and a date in the second. They compare numbers, so cells with text never pass them, except for **Does not equal**: every cell that is not that number or date passes it.
+- **Text...** can be **Contains**, **Does not contain**, **Begins with**, **Ends with**, **Equals** or **Does not equal**. They compare the text shown in the cell, ignoring case, also if you type a number: `10` is not equal to a cell that shows `$10.00`. In **Equals** and **Does not equal**, `*` stands for any run of characters and `?` for a single character.
+- **Blanks** and **No Blanks** take no value.
+
+Type numbers and dates the way you type them in a cell, in the locale of the workbook: `1.5` and `1/15/2025` in English, `1,5` and `15.01.2025` in German. Percentages and currencies work too. The filter stores the number or the date, not what you typed, so it keeps working if you change the locale of the workbook, and it is shown in the new locale: a date you typed is always shown as a date. The values ticked in a **By values** filter are also updated to the text the cells show in the new locale.
+
+A date is compared as its [serial number](/features/serial-numbers), so a date that **Equals** another does not match a cell that also has a time of day.
 
 Each filter in the list shows its column and a summary. Use **Edit filter** (the pencil) to change it and **Remove filter** (the trash can) to remove it.
 

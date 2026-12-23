@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
+#![allow(clippy::panic)]
 
 use crate::autofilters::types::{
-    AutoFilter, Filter, FilterColumn, FilterCondition, FilterOperator, SortCondition,
+    AutoFilter, Filter, FilterColumn, FilterCondition, FilterNumber, SortCondition,
 };
 use crate::expressions::types::Area;
 use crate::test::util::new_empty_model;
@@ -49,18 +50,12 @@ fn filter(sort: Option<SortCondition>, columns: Vec<FilterColumn>) -> AutoFilter
     }
 }
 
-fn custom(column: i32, and: bool, conditions: &[(FilterOperator, &str)]) -> FilterColumn {
+fn custom(column: i32, and: bool, conditions: &[FilterCondition]) -> FilterColumn {
     FilterColumn {
         column,
         filter: Filter::Custom {
             and,
-            conditions: conditions
-                .iter()
-                .map(|(operator, value)| FilterCondition {
-                    operator: operator.clone(),
-                    value: value.to_string(),
-                })
-                .collect(),
+            conditions: conditions.to_vec(),
         },
     }
 }
@@ -176,28 +171,31 @@ fn filter_by_values() {
 
 #[test]
 fn filter_by_conditions() {
-    use FilterOperator::*;
+    use FilterCondition::*;
     // numbers
     assert_eq!(
-        apply(vec![custom(1, false, &[(GreaterThan, "10")])]),
+        apply(vec![custom(1, false, &[NumberGreaterThan(10.0)])]),
         vec![2, 5, 6]
     );
     assert_eq!(
-        apply(vec![custom(1, false, &[(GreaterThanOrEqual, "20")])]),
+        apply(vec![custom(1, false, &[NumberGreaterThanOrEqual(20.0)])]),
         vec![2, 5, 6]
     );
     assert_eq!(
-        apply(vec![custom(1, false, &[(LessThan, "20")])]),
+        apply(vec![custom(1, false, &[NumberLessThan(20.0)])]),
         vec![3, 7]
     );
     assert_eq!(
-        apply(vec![custom(1, false, &[(LessThanOrEqual, "20")])]),
+        apply(vec![custom(1, false, &[NumberLessThanOrEqual(20.0)])]),
         vec![3, 5, 7]
     );
-    assert_eq!(apply(vec![custom(1, false, &[(Equal, "10")])]), vec![3, 7]);
+    assert_eq!(
+        apply(vec![custom(1, false, &[NumberEquals(10.0)])]),
+        vec![3, 7]
+    );
     // The blank is not equal to 10
     assert_eq!(
-        apply(vec![custom(1, false, &[(NotEqual, "10")])]),
+        apply(vec![custom(1, false, &[NumberNotEquals(10.0)])]),
         vec![2, 4, 5, 6]
     );
     // and / or
@@ -205,38 +203,55 @@ fn filter_by_conditions() {
         apply(vec![custom(
             1,
             true,
-            &[(GreaterThan, "10"), (LessThan, "40")]
+            &[NumberGreaterThan(10.0), NumberLessThan(40.0)]
         )]),
         vec![2, 5]
     );
     assert_eq!(
-        apply(vec![custom(1, false, &[(LessThan, "20"), (Equal, "40")])]),
+        apply(vec![custom(
+            1,
+            false,
+            &[NumberLessThan(20.0), NumberEquals(40.0)]
+        )]),
         vec![3, 6, 7]
     );
     // text and wildcards
-    assert_eq!(apply(vec![custom(0, false, &[(Equal, "APPLE")])]), vec![3]);
     assert_eq!(
-        apply(vec![custom(0, false, &[(Equal, "*e*")])]),
+        apply(vec![custom(0, false, &[TextEquals("APPLE".to_string())])]),
+        vec![3]
+    );
+    assert_eq!(
+        apply(vec![custom(0, false, &[TextEquals("*e*".to_string())])]),
         vec![3, 4, 5, 7]
     );
-    assert_eq!(apply(vec![custom(0, false, &[(Equal, "?a*")])]), vec![2, 5]);
     assert_eq!(
-        apply(vec![custom(0, false, &[(NotEqual, "*e*")])]),
+        apply(vec![custom(0, false, &[TextEquals("?a*".to_string())])]),
+        vec![2, 5]
+    );
+    assert_eq!(
+        apply(vec![custom(0, false, &[TextNotEquals("*e*".to_string())])]),
         vec![2, 6]
     );
+    // A text is neither larger nor smaller than a number, nor equal to it
     assert_eq!(
-        apply(vec![custom(0, false, &[(GreaterThan, "banana")])]),
-        vec![4, 5, 7]
-    );
-    // A number is not larger than a text
-    assert_eq!(
-        apply(vec![custom(1, false, &[(GreaterThan, "a")])]),
+        apply(vec![custom(0, false, &[NumberGreaterThan(0.0)])]),
         Vec::<i32>::new()
     );
-    // blanks and non blanks
-    assert_eq!(apply(vec![custom(0, false, &[(Equal, "")])]), vec![6]);
     assert_eq!(
-        apply(vec![custom(0, false, &[(NotEqual, " ")])]),
+        apply(vec![custom(0, false, &[NumberLessThanOrEqual(0.0)])]),
+        Vec::<i32>::new()
+    );
+    assert_eq!(
+        apply(vec![custom(0, false, &[NumberNotEquals(0.0)])]),
+        vec![2, 3, 4, 5, 6, 7]
+    );
+    // blanks and non blanks
+    assert_eq!(
+        apply(vec![custom(0, false, &[TextEquals("".to_string())])]),
+        vec![6]
+    );
+    assert_eq!(
+        apply(vec![custom(0, false, &[TextNotEquals(" ".to_string())])]),
         vec![2, 3, 4, 5, 7]
     );
     // no conditions
@@ -245,11 +260,11 @@ fn filter_by_conditions() {
 
 #[test]
 fn columns_are_anded() {
-    use FilterOperator::*;
+    use FilterCondition::*;
     assert_eq!(
         apply(vec![
-            custom(0, false, &[(Equal, "*e*")]),
-            custom(1, false, &[(Equal, "10")]),
+            custom(0, false, &[TextEquals("*e*".to_string())]),
+            custom(1, false, &[NumberEquals(10.0)]),
         ]),
         vec![3, 7]
     );
@@ -563,7 +578,11 @@ fn sort_and_filter_together() {
             column: 1,
             descending: true,
         }),
-        vec![custom(1, false, &[(FilterOperator::GreaterThan, "10")])],
+        vec![custom(
+            1,
+            false,
+            &[FilterCondition::NumberGreaterThan(10.0)],
+        )],
     );
     model.set_auto_filter(0, auto_filter).unwrap();
     model.apply_auto_filter(0).unwrap();
@@ -929,7 +948,7 @@ fn apply_to_column(inputs: &[&str], column: FilterColumn) -> Vec<i32> {
 
 #[test]
 fn filter_formatted_numbers() {
-    use FilterOperator::*;
+    use FilterCondition::*;
     let apply = |column: FilterColumn| {
         let mut model = sample_model();
         for row in 2..=7 {
@@ -959,26 +978,29 @@ fn filter_formatted_numbers() {
     assert_eq!(apply(values(1, &["10"], false)), Vec::<i32>::new());
     // A condition compares the number
     assert_eq!(
-        apply(custom(1, false, &[(GreaterThan, "10")])),
+        apply(custom(1, false, &[NumberGreaterThan(10.0)])),
         vec![2, 5, 6]
     );
-    assert_eq!(apply(custom(1, false, &[(Equal, "10")])), vec![3, 7]);
-    // or, for equality, the formatted text
-    assert_eq!(apply(custom(1, false, &[(Equal, "$10.00")])), vec![3, 7]);
+    assert_eq!(apply(custom(1, false, &[NumberEquals(10.0)])), vec![3, 7]);
+    // or the formatted text
     assert_eq!(
-        apply(custom(1, false, &[(NotEqual, "$10.00")])),
+        apply(custom(1, false, &[TextEquals("$10.00".to_string())])),
+        vec![3, 7]
+    );
+    assert_eq!(
+        apply(custom(1, false, &[TextNotEquals("$10.00".to_string())])),
         vec![2, 4, 5, 6]
     );
     assert_eq!(
-        apply(custom(1, false, &[(Equal, "$?0.00")])),
+        apply(custom(1, false, &[TextEquals("$?0.00".to_string())])),
         vec![2, 3, 5, 6, 7]
     );
 }
 
 #[test]
 fn filter_numbers_rounded_by_their_format() {
-    use FilterOperator::*;
-    let apply = |operator: FilterOperator, value: &str| {
+    use FilterCondition::*;
+    let apply = |condition: FilterCondition| {
         let mut model = new_empty_model();
         model._set("A1", "Amount");
         // Both are shown as 10
@@ -993,7 +1015,7 @@ fn filter_numbers_rounded_by_their_format() {
         let auto_filter = AutoFilter {
             range: "A1:A3".to_string(),
             sort: None,
-            columns: vec![custom(0, false, &[(operator, value)])],
+            columns: vec![custom(0, false, &[condition])],
         };
         model.set_auto_filter(0, auto_filter).unwrap();
         model.apply_auto_filter(0).unwrap();
@@ -1001,16 +1023,19 @@ fn filter_numbers_rounded_by_their_format() {
             .filter(|row| !model.is_row_hidden(0, *row).unwrap())
             .collect::<Vec<i32>>()
     };
-    // Equality matches the number or the text that is shown
-    assert_eq!(apply(Equal, "10"), vec![2, 3]);
-    assert_eq!(apply(Equal, "9.6"), vec![3]);
-    // The other comparisons only look at the number
-    assert_eq!(apply(GreaterThan, "9.7"), vec![2]);
+    // The conditions with a number look at the number
+    assert_eq!(apply(NumberEquals(10.0)), vec![2]);
+    assert_eq!(apply(NumberEquals(9.6)), vec![3]);
+    assert_eq!(apply(NumberNotEquals(10.0)), vec![3]);
+    assert_eq!(apply(NumberGreaterThan(9.7)), vec![2]);
+    // The ones with a text look at the text that is shown
+    assert_eq!(apply(TextEquals("10".to_string())), vec![2, 3]);
+    assert_eq!(apply(TextEquals("9.6".to_string())), Vec::<i32>::new());
 }
 
 #[test]
 fn filter_booleans_and_errors() {
-    use FilterOperator::*;
+    use FilterCondition::*;
     // rows:      2       3        4       5    6
     let inputs = ["TRUE", "FALSE", "=1/0", "x", "1"];
     let apply = |column: FilterColumn| apply_to_column(&inputs, column);
@@ -1018,52 +1043,75 @@ fn filter_booleans_and_errors() {
     // They are matched by their text
     assert_eq!(apply(values(0, &["TRUE"], false)), vec![2]);
     assert_eq!(apply(values(0, &["false", "#div/0!"], false)), vec![3, 4]);
-    assert_eq!(apply(custom(0, false, &[(Equal, "true")])), vec![2]);
-    assert_eq!(apply(custom(0, false, &[(Equal, "#DIV/0!")])), vec![4]);
-    assert_eq!(apply(custom(0, false, &[(Equal, "#*")])), vec![4]);
     assert_eq!(
-        apply(custom(0, false, &[(NotEqual, "#DIV/0!")])),
+        apply(custom(0, false, &[TextEquals("true".to_string())])),
+        vec![2]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextEquals("#DIV/0!".to_string())])),
+        vec![4]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextEquals("#*".to_string())])),
+        vec![4]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextNotEquals("#DIV/0!".to_string())])),
         vec![2, 3, 5, 6]
     );
     assert_eq!(
-        apply(custom(0, false, &[(NotEqual, "")])),
+        apply(custom(0, false, &[TextNotEquals("".to_string())])),
         vec![2, 3, 4, 5, 6]
     );
 
-    // Booleans are neither larger nor smaller than a number or a text
+    // Booleans are neither larger nor smaller than a number, nor equal to it
     // rows:      2       3        4    5
     let inputs = ["TRUE", "FALSE", "x", "1"];
     let apply = |column: FilterColumn| apply_to_column(&inputs, column);
     assert_eq!(
-        apply(custom(0, false, &[(GreaterThanOrEqual, "0")])),
+        apply(custom(0, false, &[NumberGreaterThanOrEqual(0.0)])),
         vec![5]
     );
     assert_eq!(
-        apply(custom(0, false, &[(LessThan, "0")])),
+        apply(custom(0, false, &[NumberLessThan(0.0)])),
         Vec::<i32>::new()
     );
-    assert_eq!(apply(custom(0, false, &[(GreaterThan, "a")])), vec![4]);
-    assert_eq!(apply(custom(0, false, &[(LessThan, "zzz")])), vec![4]);
+    assert_eq!(
+        apply(custom(0, false, &[NumberNotEquals(1.0)])),
+        vec![2, 3, 4]
+    );
 }
 
 #[test]
 fn filter_wildcard_escapes() {
-    use FilterOperator::*;
+    use FilterCondition::*;
     // rows:      2      3      4      5      6
     let inputs = ["a*b", "axb", "a?b", "a~b", "ab"];
     let apply = |column: FilterColumn| apply_to_column(&inputs, column);
 
     assert_eq!(
-        apply(custom(0, false, &[(Equal, "a*b")])),
+        apply(custom(0, false, &[TextEquals("a*b".to_string())])),
         vec![2, 3, 4, 5, 6]
     );
-    assert_eq!(apply(custom(0, false, &[(Equal, "a?b")])), vec![2, 3, 4, 5]);
-    // '~' escapes the wildcards and itself
-    assert_eq!(apply(custom(0, false, &[(Equal, "a~*b")])), vec![2]);
-    assert_eq!(apply(custom(0, false, &[(Equal, "a~?b")])), vec![4]);
-    assert_eq!(apply(custom(0, false, &[(Equal, "a~~b")])), vec![5]);
     assert_eq!(
-        apply(custom(0, false, &[(NotEqual, "a~*b")])),
+        apply(custom(0, false, &[TextEquals("a?b".to_string())])),
+        vec![2, 3, 4, 5]
+    );
+    // '~' escapes the wildcards and itself
+    assert_eq!(
+        apply(custom(0, false, &[TextEquals("a~*b".to_string())])),
+        vec![2]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextEquals("a~?b".to_string())])),
+        vec![4]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextEquals("a~~b".to_string())])),
+        vec![5]
+    );
+    assert_eq!(
+        apply(custom(0, false, &[TextNotEquals("a~*b".to_string())])),
         vec![3, 4, 5, 6]
     );
     // There are no wildcards in a values filter
@@ -1234,4 +1282,263 @@ fn inverse_row_order_undoes_a_permutation() {
     model.evaluate();
     assert_eq!(column_a(&model), names);
     assert_eq!(model._get_text("C2"), "60");
+}
+
+// Locales
+
+/// A1:C4 with a header and three rows:
+///
+/// | Amount | Day        | Done  |
+/// |    1.5 | 2024-01-15 | TRUE  |
+/// |    2.5 | 2024-03-20 | FALSE |
+/// |    0.5 | 2023-12-01 | TRUE  |
+fn locale_model<'a>() -> Model<'a> {
+    let mut model = new_empty_model();
+    let rows = [
+        ("Amount", "Day", "Done"),
+        ("1.5", "2024-01-15", "TRUE"),
+        ("2.5", "2024-03-20", "FALSE"),
+        ("0.5", "2023-12-01", "TRUE"),
+    ];
+    for (index, (amount, day, done)) in rows.iter().enumerate() {
+        let row = index + 1;
+        model._set(&format!("A{row}"), amount);
+        model._set(&format!("B{row}"), day);
+        model._set(&format!("C{row}"), done);
+    }
+    model.evaluate();
+    model
+}
+
+/// The visible rows among rows 2 to `last_row`
+fn visible_rows_to(model: &Model, last_row: i32) -> Vec<i32> {
+    let worksheet = model.workbook.worksheet(0).unwrap();
+    (2..=last_row)
+        .filter(|row| !worksheet.is_row_hidden(*row).unwrap())
+        .collect()
+}
+
+fn locale_filter(columns: Vec<FilterColumn>) -> AutoFilter {
+    AutoFilter {
+        range: "A1:C4".to_string(),
+        sort: None,
+        columns,
+    }
+}
+
+fn column_filter(model: &Model, column: i32) -> Filter {
+    let auto_filter = model.get_auto_filter(0).unwrap().unwrap();
+    let column = auto_filter.columns.iter().find(|c| c.column == column);
+    column.unwrap().filter.clone()
+}
+
+#[test]
+fn conditions_do_not_depend_on_the_locale() {
+    use FilterCondition::*;
+    let mut model = locale_model();
+    let jan_first = match model.parse_auto_filter_number("1/1/2024") {
+        Some(FilterNumber::Date(date)) => date,
+        other => panic!("not a date: {other:?}"),
+    };
+    let columns = vec![
+        custom(0, false, &[NumberGreaterThan(1.2)]),
+        custom(1, false, &[DateGreaterThanOrEqual(jan_first)]),
+    ];
+    model.set_auto_filter(0, locale_filter(columns)).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows_to(&model, 4), vec![2, 3]);
+    assert_eq!(model.format_auto_filter_number(1.2), "1.2");
+    assert_eq!(model.format_auto_filter_date(jan_first), "1/1/2024");
+
+    model.set_locale("de").unwrap();
+    assert_eq!(model._get_text("A2"), "1,5");
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows_to(&model, 4), vec![2, 3]);
+    // They are shown, and typed, in the new locale
+    assert_eq!(model.format_auto_filter_number(1.2), "1,2");
+    assert_eq!(model.format_auto_filter_date(jan_first), "01.01.2024");
+    assert_eq!(
+        model.parse_auto_filter_number("1,2"),
+        Some(FilterNumber::Number(1.2))
+    );
+    assert_eq!(
+        model.parse_auto_filter_number("1.1.2024"),
+        Some(FilterNumber::Date(jan_first))
+    );
+}
+
+#[test]
+fn date_conditions_filter_like_number_conditions() {
+    use FilterCondition::*;
+    // rows:      2             3             4      5
+    let inputs = ["2024-01-15", "2024-03-20", "45306", "x"];
+    let day = 45306.0;
+    let apply =
+        |condition: FilterCondition| apply_to_column(&inputs, custom(0, false, &[condition]));
+    let pairs = [
+        (DateEquals(day), NumberEquals(day), vec![2, 4]),
+        (DateNotEquals(day), NumberNotEquals(day), vec![3, 5]),
+        (DateGreaterThan(day), NumberGreaterThan(day), vec![3]),
+        (
+            DateGreaterThanOrEqual(day),
+            NumberGreaterThanOrEqual(day),
+            vec![2, 3, 4],
+        ),
+        (
+            DateLessThan(day + 1.0),
+            NumberLessThan(day + 1.0),
+            vec![2, 4],
+        ),
+        (
+            DateLessThanOrEqual(day),
+            NumberLessThanOrEqual(day),
+            vec![2, 4],
+        ),
+    ];
+    for (date, number, rows) in pairs {
+        assert_eq!(date.number(), number.number());
+        assert_eq!(apply(date), rows);
+        assert_eq!(apply(number), rows);
+    }
+    assert_eq!(TextEquals("x".to_string()).number(), None);
+}
+
+#[test]
+fn parse_and_format_condition_numbers() {
+    use FilterNumber::*;
+    let mut model = locale_model();
+    let parse = |model: &Model, text: &str| model.parse_auto_filter_number(text);
+    let day = 45306.0;
+    assert_eq!(parse(&model, "2024-01-15"), Some(Date(day)));
+    assert_eq!(parse(&model, "1/15/2024"), Some(Date(day)));
+    assert_eq!(parse(&model, "1/15/24"), Some(Date(day)));
+    assert_eq!(parse(&model, "45306"), Some(Number(day)));
+    assert_eq!(parse(&model, " 1.5 "), Some(Number(1.5)));
+    assert_eq!(parse(&model, "1,234.5"), Some(Number(1234.5)));
+    assert_eq!(parse(&model, "50%"), Some(Number(0.5)));
+    assert_eq!(parse(&model, "$3"), Some(Number(3.0)));
+    assert_eq!(parse(&model, "-2"), Some(Number(-2.0)));
+    assert_eq!(parse(&model, "apple"), None);
+    assert_eq!(parse(&model, "1*"), None);
+    assert_eq!(parse(&model, ""), None);
+
+    // A date is shown as a date, whatever the cells of the column are
+    assert_eq!(model.format_auto_filter_date(day), "1/15/2024");
+    // unless it is not a day
+    assert_eq!(model.format_auto_filter_date(1.5), "1.5");
+    assert_eq!(model.format_auto_filter_date(1e9), "1000000000");
+    // A number is shown as a number
+    assert_eq!(model.format_auto_filter_number(day), "45306");
+    assert_eq!(model.format_auto_filter_number(1.5), "1.5");
+    // with all its digits
+    let long = 1.234567890123;
+    assert_eq!(model.format_auto_filter_number(long), "1.234567890123");
+    assert_eq!(parse(&model, "1.234567890123"), Some(Number(long)));
+
+    model.set_locale("de").unwrap();
+    assert_eq!(parse(&model, "1,5"), Some(Number(1.5)));
+    assert_eq!(parse(&model, "1.234,5"), Some(Number(1234.5)));
+    assert_eq!(parse(&model, "15.01.2024"), Some(Date(day)));
+    assert_eq!(model.format_auto_filter_date(day), "15.01.2024");
+    assert_eq!(model.format_auto_filter_number(long), "1,234567890123");
+
+    // What is shown reads back as the same value in all the locales
+    for locale in ["en", "en-GB", "de", "es", "fr", "it"] {
+        model.set_locale(locale).unwrap();
+        for value in [day, 1.0, 36526.0, 60000.0] {
+            let text = model.format_auto_filter_date(value);
+            assert_eq!(parse(&model, &text), Some(Date(value)), "{locale}: {text}");
+        }
+        for value in [day, 1.5, -0.001, long, 1e21, 1234567.891] {
+            let text = model.format_auto_filter_number(value);
+            assert_eq!(
+                parse(&model, &text),
+                Some(Number(value)),
+                "{locale}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn conditions_need_finite_numbers() {
+    use FilterCondition::*;
+    let mut model = locale_model();
+    for condition in [NumberGreaterThan(f64::NAN), NumberEquals(f64::INFINITY)] {
+        let columns = vec![custom(0, false, &[condition])];
+        assert!(model.set_auto_filter(0, locale_filter(columns)).is_err());
+    }
+}
+
+#[test]
+fn values_filters_follow_the_locale() {
+    let mut model = locale_model();
+    for row in 2..=4 {
+        let mut style = model.get_style_for_cell(0, row, 2).unwrap();
+        style.num_fmt = "d-mmmm-yyyy".to_string();
+        model.set_cell_style(0, row, 2, &style).unwrap();
+    }
+    let day = model._get_text("B3");
+    assert_eq!(day, "20-March-2024");
+    let columns = vec![
+        // "9" is not in the column
+        values(0, &["1.5", "2.5", "9"], false),
+        values(1, &[&day], true),
+        values(2, &["false"], false),
+    ];
+    model.set_auto_filter(0, locale_filter(columns)).unwrap();
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows_to(&model, 4), vec![3]);
+
+    model.set_locale("de").unwrap();
+    let day_de = model._get_text("B3");
+    assert_eq!(day_de, "20-März-2024");
+    assert_eq!(
+        column_filter(&model, 0),
+        Filter::Values {
+            values: vec!["1,5".to_string(), "2,5".to_string(), "9".to_string()],
+            blanks: false
+        }
+    );
+    assert_eq!(
+        column_filter(&model, 1),
+        Filter::Values {
+            values: vec![day_de],
+            blanks: true
+        }
+    );
+    // Applying them again shows the same rows
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows_to(&model, 4), vec![3]);
+
+    // The booleans are written in the language
+    model.set_language("es").unwrap();
+    assert_eq!(model._get_text("C3"), "FALSO");
+    assert_eq!(
+        column_filter(&model, 2),
+        Filter::Values {
+            values: vec!["FALSO".to_string()],
+            blanks: false
+        }
+    );
+    model.apply_auto_filter(0).unwrap();
+    assert_eq!(visible_rows_to(&model, 4), vec![3]);
+
+    // and back
+    model.set_language("en").unwrap();
+    model.set_locale("en").unwrap();
+    assert_eq!(
+        column_filter(&model, 0),
+        Filter::Values {
+            values: vec!["1.5".to_string(), "2.5".to_string(), "9".to_string()],
+            blanks: false
+        }
+    );
+    assert_eq!(
+        column_filter(&model, 2),
+        Filter::Values {
+            values: vec!["FALSE".to_string()],
+            blanks: false
+        }
+    );
 }
