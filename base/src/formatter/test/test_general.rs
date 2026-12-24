@@ -387,3 +387,44 @@ fn test_conditional_sections() {
         format_number(500.0, format, locale).color
     );
 }
+
+#[test]
+fn test_unquoted_literal_letters() {
+    let locale = get_default_locale();
+    assert_eq!(format_number(2.33, "0.0x", locale).text, "2.3x");
+    assert_eq!(
+        format_number(45000.75, "yyyy-mm-ddThh:mm:ss", locale).text,
+        "2023-03-15T18:00:00"
+    );
+
+    for ch in [
+        'A', 'C', 'F', 'I', 'J', 'K', 'L', 'O', 'P', 'Q', 'R', 'T', 'U', 'V', 'W', 'X', 'Z',
+    ] {
+        for letter in [ch, ch.to_ascii_lowercase()] {
+            let fmt = format!("0.0{letter}");
+            let formatted = format_number(2.33, &fmt, locale);
+            assert_eq!(formatted.error, None, "{fmt}");
+            assert_eq!(formatted.text, format!("2.3{letter}"), "{fmt}");
+        }
+    }
+
+    for ch in ['B', 'D', 'E', 'G', 'H', 'M', 'N', 'S', 'Y'] {
+        for letter in [ch, ch.to_ascii_lowercase()] {
+            let fmt = format!("0.0{letter}");
+            let formatted = format_number(2.33, &fmt, locale);
+            assert!(formatted.error.is_some(), "{fmt}");
+            assert_eq!(formatted.text, "#VALUE!", "{fmt}");
+        }
+    }
+
+    // AM/PM still works, and unimplemented Excel codes a/p and aaa stay errors.
+    assert_eq!(format_number(0.75, "h:mm AM/PM", locale).text, "6:00 PM");
+    assert_eq!(format_number(0.75, "h:mm am/pm", locale).text, "6:00 PM");
+    assert_eq!(format_number(2.33, "0.0a/c", locale).text, "2.3a/c");
+    assert_eq!(format_number(2.33, "0.0aa", locale).text, "2.3aa");
+    for fmt in ["h:mm a/p", "h:mm A/P", "0.0a/p", "aaa", "aaaa", "AAA"] {
+        let formatted = format_number(0.75, fmt, locale);
+        assert!(formatted.error.is_some(), "{fmt}");
+        assert_eq!(formatted.text, "#VALUE!", "{fmt}");
+    }
+}
