@@ -2314,6 +2314,7 @@ impl<'a> Model<'a> {
                     column: source.column,
                     area,
                     target_sheet_name: &target_sheet_name,
+                    area_target_sheet_name: &target_sheet_name,
                     row_delta: target.row - source.row,
                     column_delta: target.column - source.column,
                 },

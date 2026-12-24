@@ -505,7 +505,9 @@ impl<'a> UserModel<'a> {
 
                 // remain in the copied area
                 let source = &CellReferenceIndex {
-                    sheet,
+                    // A cut formula still refers to the sheet it comes from, a
+                    // copied one refers to the sheet it is pasted in
+                    sheet: if is_cut { source_sheet } else { sheet },
                     column: *source_column,
                     row: *source_row,
                 };
@@ -516,7 +518,7 @@ impl<'a> UserModel<'a> {
                 };
                 let new_value = if is_cut {
                     // References to cells in the same block move with it
-                    let area = &block_of(*source_row, *source_column)?.source_area(sheet);
+                    let area = &block_of(*source_row, *source_column)?.source_area(source_sheet);
                     self.model
                         .move_cell_value_to_area(&value.text, source, target, area)?
                 } else {
@@ -762,6 +764,7 @@ impl<'a> UserModel<'a> {
                 let ext_area = block.source_area(source_sheet);
                 let ext_updates = self.model.get_external_formula_updates_for_cut(
                     &ext_area,
+                    sheet,
                     block.target_row,
                     block.target_column,
                 )?;
@@ -830,6 +833,7 @@ impl<'a> UserModel<'a> {
                 // Update defined names whose references land inside the moved area.
                 let dn_updates = self.model.get_defined_name_updates_for_cut(
                     &ext_area,
+                    sheet,
                     block.target_row,
                     block.target_column,
                 );
@@ -864,6 +868,7 @@ impl<'a> UserModel<'a> {
                 // Update conditional formatting ranges and formula references.
                 let cf_updates = self.model.get_conditional_formatting_updates_for_cut(
                     &ext_area,
+                    sheet,
                     block.target_row,
                     block.target_column,
                 )?;

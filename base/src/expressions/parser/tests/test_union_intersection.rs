@@ -276,6 +276,7 @@ fn moved_formula() {
         column: 3,
         area,
         target_sheet_name: "Sheet1",
+        area_target_sheet_name: "Sheet1",
         row_delta: 10,
         column_delta: 10,
     };
