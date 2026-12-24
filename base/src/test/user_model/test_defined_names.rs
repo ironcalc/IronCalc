@@ -668,7 +668,8 @@ fn cut_paste_scoped_defined_name_updates() {
         .new_defined_name(DefinedNameEntry::new("Local", "Sheet1!$A$1").scope(0))
         .unwrap();
 
-    // Cut A1, paste to B2
+    // Cut A1, paste to B2 (adding a sheet selects it)
+    model.set_selected_sheet(0).unwrap();
     model.set_selected_cell(1, 1).unwrap();
     model.set_selected_range(1, 1, 1, 1).unwrap();
     let cp = model.copy_to_clipboard().unwrap();

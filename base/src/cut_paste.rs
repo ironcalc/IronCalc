@@ -160,15 +160,17 @@ impl<'a> Model<'a> {
     pub(crate) fn get_external_formula_updates_for_cut(
         &mut self,
         area: &Area,
+        target_sheet: u32,
         target_row: i32,
         target_column: i32,
     ) -> Result<Vec<(u32, i32, i32, String)>, String> {
         let row_delta = target_row - area.row;
         let column_delta = target_column - area.column;
-        if row_delta == 0 && column_delta == 0 {
+        if target_sheet == area.sheet && row_delta == 0 && column_delta == 0 {
             return Ok(vec![]);
         }
 
+        let area_target_sheet_name = self.workbook.worksheet(target_sheet)?.get_name();
         let num_sheets = self.workbook.worksheets.len();
 
         // Phase 1 – collect formula cells outside the cut area (immutable reads only)
@@ -224,6 +226,7 @@ impl<'a> Model<'a> {
                     column: col,
                     area,
                     target_sheet_name: &sheet_name,
+                    area_target_sheet_name: &area_target_sheet_name,
                     row_delta,
                     column_delta,
                 },
@@ -241,19 +244,20 @@ impl<'a> Model<'a> {
 
     /// Returns updated formula strings for all defined names whose cell or range
     /// reference falls entirely inside `area`, after a cut-paste that moves `area`
-    /// to (`target_row`, `target_column`).
+    /// to (`target_row`, `target_column`) of `target_sheet`.
     ///
     /// Returns `(name, scope_sheet_index, old_formula, new_formula)` for each
     /// defined name whose formula changed.
     pub(crate) fn get_defined_name_updates_for_cut(
         &self,
         area: &Area,
+        target_sheet: u32,
         target_row: i32,
         target_column: i32,
     ) -> Vec<(String, Option<u32>, String, String)> {
         let row_delta = target_row - area.row;
         let column_delta = target_column - area.column;
-        if row_delta == 0 && column_delta == 0 {
+        if target_sheet == area.sheet && row_delta == 0 && column_delta == 0 {
             return vec![];
         }
 
@@ -279,7 +283,7 @@ impl<'a> Model<'a> {
                     let new_row = cell_ref.row + row_delta;
                     let new_col = cell_ref.column + column_delta;
                     let sheet_name = utils::quote_name(
-                        &self.workbook.worksheets[cell_ref.sheet as usize].get_name(),
+                        &self.workbook.worksheets[target_sheet as usize].get_name(),
                     );
                     let Some(col_str) = utils::number_to_column(new_col) else {
                         continue;
@@ -297,7 +301,7 @@ impl<'a> Model<'a> {
                     let new_row2 = right.row + row_delta;
                     let new_col2 = right.column + column_delta;
                     let sheet_name = utils::quote_name(
-                        &self.workbook.worksheets[left.sheet as usize].get_name(),
+                        &self.workbook.worksheets[target_sheet as usize].get_name(),
                     );
                     let (Some(col1_str), Some(col2_str)) = (
                         utils::number_to_column(new_col1),
@@ -319,21 +323,26 @@ impl<'a> Model<'a> {
 
     /// Returns updated range strings and CF rules for all conditional formatting entries
     /// on `area.sheet` whose applied range or formula references land inside `area`,
-    /// after a cut-paste that moves `area` to (`target_row`, `target_column`).
+    /// after a cut-paste that moves `area` to (`target_row`, `target_column`) of `target_sheet`.
+    ///
+    /// NB: the entries themselves are not moved to `target_sheet`, only the
+    /// references in their formulas follow the cells.
     ///
     /// Returns `(sheet, cf_idx, new_range, new_rule)` for each entry that changed.
     pub(crate) fn get_conditional_formatting_updates_for_cut(
         &mut self,
         area: &Area,
+        target_sheet: u32,
         target_row: i32,
         target_column: i32,
     ) -> Result<Vec<(u32, usize, String, CfRule)>, String> {
         let row_delta = target_row - area.row;
         let column_delta = target_column - area.column;
-        if row_delta == 0 && column_delta == 0 {
+        if target_sheet == area.sheet && row_delta == 0 && column_delta == 0 {
             return Ok(vec![]);
         }
 
+        let area_target_sheet_name = self.workbook.worksheet(target_sheet)?.get_name();
         let sheet = area.sheet;
         let sheet_name = self
             .workbook
@@ -363,6 +372,7 @@ impl<'a> Model<'a> {
                     anchor_row,
                     anchor_col,
                     area,
+                    &area_target_sheet_name,
                     row_delta,
                     column_delta,
                 )
@@ -387,6 +397,7 @@ impl<'a> Model<'a> {
         anchor_row: i32,
         anchor_col: i32,
         area: &Area,
+        area_target_sheet_name: &str,
         row_delta: i32,
         col_delta: i32,
     ) -> CfRule {
@@ -409,6 +420,7 @@ impl<'a> Model<'a> {
                     column: anchor_col,
                     area,
                     target_sheet_name: sheet_name,
+                    area_target_sheet_name,
                     row_delta,
                     column_delta: col_delta,
                 },

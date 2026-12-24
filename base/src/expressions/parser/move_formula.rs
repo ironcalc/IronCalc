@@ -15,6 +15,16 @@ use crate::{
     number_format::to_excel_precision_str,
 };
 
+/// The sheet name of a reference that points inside the area being moved: the
+/// cells it reads are now in the sheet the area is moved to.
+fn displaced_sheet_name(sheet_name: &Option<String>, move_context: &MoveContext) -> Option<String> {
+    let area_sheet_name = move_context.area_target_sheet_name;
+    if sheet_name.is_none() && move_context.target_sheet_name == area_sheet_name {
+        return None;
+    }
+    Some(area_sheet_name.to_string())
+}
+
 pub(crate) fn ref_is_in_area(sheet: u32, row: i32, column: i32, area: &Area) -> bool {
     if area.sheet != sheet {
         return false;
@@ -29,11 +39,16 @@ pub(crate) fn ref_is_in_area(sheet: u32, row: i32, column: i32, area: &Area) -> 
 }
 
 pub(crate) struct MoveContext<'a> {
+    /// The sheet the formula is in before the move
     pub source_sheet_name: &'a str,
     pub row: i32,
     pub column: i32,
     pub area: &'a Area,
+    /// The sheet the formula is in after the move
     pub target_sheet_name: &'a str,
+    /// The sheet `area` is moved to. It differs from `target_sheet_name` when
+    /// the formula stays in place and only the cells it reads are moved.
+    pub area_target_sheet_name: &'a str,
     pub row_delta: i32,
     pub column_delta: i32,
 }
@@ -151,6 +166,7 @@ fn to_string_moved(
             let new_column;
             let mut ref_sheet_name = sheet_name;
             let source_sheet_name = &Some(move_context.source_sheet_name.to_string());
+            let area_sheet_name = &displaced_sheet_name(sheet_name, move_context);
 
             if ref_is_in_area(
                 *sheet_index,
@@ -161,6 +177,7 @@ fn to_string_moved(
                 // if the reference is in the area we are moving we want to displace the reference
                 new_row = row + move_context.row_delta;
                 new_column = column + move_context.column_delta;
+                ref_sheet_name = area_sheet_name;
             } else {
                 // If the reference is not in the area we are moving the reference remains unchanged
                 new_row = *row;
@@ -238,6 +255,7 @@ fn to_string_moved(
             let new_column2;
             let mut ref_sheet_name = sheet_name;
             let source_sheet_name = &Some(move_context.source_sheet_name.to_string());
+            let area_sheet_name = &displaced_sheet_name(sheet_name, move_context);
             if ref_is_in_area(
                 *sheet_index,
                 reference_row1,
@@ -254,6 +272,7 @@ fn to_string_moved(
                 new_column1 = column1 + move_context.column_delta;
                 new_row2 = row2 + move_context.row_delta;
                 new_column2 = column2 + move_context.column_delta;
+                ref_sheet_name = area_sheet_name;
             } else {
                 // If the reference is not in the area we are moving the context remains unchanged
                 new_row1 = *row1;
