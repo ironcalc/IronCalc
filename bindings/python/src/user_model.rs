@@ -1387,6 +1387,19 @@ impl PyUserModel {
             .map_err(to_py_err)
     }
 
+    /// Pastes data copied with `copy_to_clipboard` in another workbook into the
+    /// selected area. Merged cells are not pasted and a cut pastes as a copy.
+    pub fn paste_from_other_workbook(
+        &mut self,
+        source_range: (i32, i32, i32, i32),
+        clipboard: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let clipboard: ClipboardData = from_python(clipboard)?;
+        self.model
+            .paste_from_other_workbook(source_range, &clipboard)
+            .map_err(to_py_err)
+    }
+
     /// Pastes a csv string starting at the top-left corner of the given area
     pub fn paste_csv_string(
         &mut self,

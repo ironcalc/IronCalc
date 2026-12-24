@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import {
   CLIPBOARD_ID_SESSION_STORAGE_KEY,
   getNewClipboardId,
+  getWorkbookId,
 } from "../clipboard";
 import FormulaBar from "../FormulaBar/FormulaBar";
 import { guessFilterRange } from "../RightDrawer/AutoFilter/autoFilterUtil";
@@ -1011,12 +1012,17 @@ const Workbook = (
             data.set(Number.parseInt(row, 10), rowMap);
           }
           try {
-            model.pasteFromClipboard(
-              source.sheet,
-              source.area,
-              data,
-              source.type === "cut",
-            );
+            if (source.workbookId === getWorkbookId(model)) {
+              model.pasteFromClipboard(
+                source.sheet,
+                source.area,
+                data,
+                source.type === "cut",
+              );
+            } else {
+              // The source sheet index belongs to another workbook
+              model.pasteFromOtherWorkbook(source.area, data);
+            }
             setRedrawId((id) => id + 1);
           } catch (e) {
             showPasteError(e);
@@ -1079,6 +1085,7 @@ const Workbook = (
           sheetData,
           sheet,
           clipboardId,
+          workbookId: getWorkbookId(model),
         });
         lastClipboardJson.current = clipboardJsonStr;
         event.clipboardData.setData("text/plain", data.csv.trim());
@@ -1123,6 +1130,7 @@ const Workbook = (
           sheetData,
           sheet,
           clipboardId,
+          workbookId: getWorkbookId(model),
         });
         lastClipboardJson.current = clipboardJsonStr;
         event.clipboardData.setData("text/plain", data.csv);
