@@ -45,6 +45,7 @@ fn test_move_formula() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -61,6 +62,7 @@ fn test_move_formula() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -77,6 +79,7 @@ fn test_move_formula() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -93,6 +96,7 @@ fn test_move_formula() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -131,6 +135,7 @@ fn test_move_formula_context_offset() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -170,6 +175,7 @@ fn test_move_formula_lambda_def() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -187,6 +193,7 @@ fn test_move_formula_lambda_def() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -227,6 +234,7 @@ fn test_move_formula_lambda_call() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -243,6 +251,7 @@ fn test_move_formula_lambda_call() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -282,6 +291,7 @@ fn test_move_formula_area_limits() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -298,6 +308,7 @@ fn test_move_formula_area_limits() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -335,6 +346,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -350,6 +362,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -366,6 +379,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -381,6 +395,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -397,6 +412,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -413,6 +429,7 @@ fn test_move_formula_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -451,6 +468,7 @@ fn test_move_formula_wrong_reference() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -465,6 +483,7 @@ fn test_move_formula_wrong_reference() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -480,6 +499,7 @@ fn test_move_formula_wrong_reference() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -517,6 +537,7 @@ fn test_move_formula_misc() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -532,6 +553,7 @@ fn test_move_formula_misc() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -547,6 +569,7 @@ fn test_move_formula_misc() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -587,6 +610,7 @@ fn test_move_formula_another_sheet() {
             column,
             area,
             target_sheet_name: "Sheet2",
+            area_target_sheet_name: "Sheet2",
             row_delta: 10,
             column_delta: 10,
         },
@@ -594,6 +618,44 @@ fn test_move_formula_another_sheet() {
     assert_eq!(
         t,
         "Sheet1!AB31*SUM(Sheet1!JJ3:JJ4)+SUM(Sheet2!C2:F6)*SUM(M12:P16)"
+    );
+}
+
+#[test]
+fn test_move_area_to_another_sheet_formula_stays() {
+    // A formula in Sheet1!A1 reads C2:F6, which is moved to Sheet2
+    let context = &CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 1,
+    };
+    let worksheets = vec!["Sheet1".to_string(), "Sheet2".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let area = &Area {
+        sheet: 0,
+        row: 2,
+        column: 3,
+        width: 4,
+        height: 5,
+    };
+
+    let node = parser.parse("C2+Sheet1!$C$2+SUM(C2:F6)+SUM(C2:F7)+B1", context);
+    let t = move_formula(
+        &node,
+        &MoveContext {
+            source_sheet_name: "Sheet1",
+            row: 1,
+            column: 1,
+            area,
+            target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet2",
+            row_delta: 10,
+            column_delta: 10,
+        },
+    );
+    assert_eq!(
+        t,
+        "Sheet2!M12+Sheet2!$M$12+SUM(Sheet2!M12:P16)+SUM(C2:F7)+B1"
     );
 }
 
@@ -627,6 +689,7 @@ fn move_formula_implicit_intersetion() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -664,6 +727,7 @@ fn move_formula_implicit_intersetion_with_ranges() {
             column,
             area,
             target_sheet_name: "Sheet1",
+            area_target_sheet_name: "Sheet1",
             row_delta: 10,
             column_delta: 10,
         },
@@ -694,6 +758,7 @@ fn test_move_grouped_percentage() {
                 height: 2,
             },
             target_sheet_name: &cell.sheet,
+            area_target_sheet_name: &cell.sheet,
             row_delta: 3,
             column_delta: 1,
         },
@@ -721,6 +786,7 @@ fn test_move_grouped_arithmetic_and_comparisons() {
             height: 3,
         },
         target_sheet_name: &cell.sheet,
+        area_target_sheet_name: &cell.sheet,
         row_delta: 3,
         column_delta: 1,
     };
