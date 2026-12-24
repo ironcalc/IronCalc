@@ -901,10 +901,14 @@ impl<'a> UserModel<'a> {
         Ok(diffs)
     }
 
+    /// `rows_with_cells`: the rows that have a cell in `column`; `styled_rows`: the sheet's row records. An empty cell's
+    /// style is its row's or its column's, so the cells of the other data rows have nothing of their own to clear.
     fn clear_column_formatting(
         &mut self,
         sheet: u32,
         column: i32,
+        rows_with_cells: &[i32],
+        styled_rows: &[crate::types::Row],
         diff_list: &mut Vec<Diff>,
     ) -> Result<(), String> {
         let old_value = self.model.get_column_style(sheet, column)?;
@@ -915,11 +919,8 @@ impl<'a> UserModel<'a> {
             old_value: Box::new(old_value),
         });
 
-        let data_rows: Vec<i32> = self.model.workbook.worksheet(sheet)?.sheet_data.rows();
-        let styled_rows = &self.model.workbook.worksheet(sheet)?.rows.clone();
-
         // Delete the formatting in all non empty cells
-        for row in data_rows {
+        for &row in rows_with_cells {
             if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row, column)? {
                 // We can always assume that style with style_index 0 exists and it is the default
                 self.model
@@ -1043,8 +1044,28 @@ impl<'a> UserModel<'a> {
         let sheet = range.sheet;
         let mut diff_list = Vec::new();
         if range.row == 1 && range.height == LAST_ROW {
+            // Each column's rows with cells and the row records, read once: per column, every data row of the sheet
+            // was looked at, which for a whole sheet was 16,384 × rows.
+            let last_column = range.column + range.width - 1;
+            let mut rows_in_column: std::collections::HashMap<i32, Vec<i32>> =
+                std::collections::HashMap::new();
+            for row in self.model.workbook.worksheet(sheet)?.sheet_data.rows() {
+                for column in self
+                    .model
+                    .workbook
+                    .worksheet(sheet)?
+                    .sheet_data
+                    .columns_in_row(row)
+                {
+                    if column >= range.column && column <= last_column {
+                        rows_in_column.entry(column).or_default().push(row);
+                    }
+                }
+            }
+            let styled_rows = self.model.workbook.worksheet(sheet)?.rows.clone();
             for column in range.column..range.column + range.width {
-                self.clear_column_formatting(sheet, column, &mut diff_list)?;
+                let rows = rows_in_column.remove(&column).unwrap_or_default();
+                self.clear_column_formatting(sheet, column, &rows, &styled_rows, &mut diff_list)?;
             }
             self.push_diff_list(diff_list);
             return Ok(());
@@ -1688,6 +1709,24 @@ impl<'a> UserModel<'a> {
             // We need all the rows in the column to update the style
             // NB: This is too much, this is all the rows that have values
             let data_rows: Vec<i32> = self.model.workbook.worksheet(sheet)?.sheet_data.rows();
+            // The rows each column of the range has cells in, in one pass over the cells: looking for every data row
+            // in every column cost columns × rows, and for a whole sheet 16,384 × rows.
+            let last_column = range.column + range.width - 1;
+            let mut rows_in_column: std::collections::HashMap<i32, Vec<i32>> =
+                std::collections::HashMap::new();
+            for &row in &data_rows {
+                for column in self
+                    .model
+                    .workbook
+                    .worksheet(sheet)?
+                    .sheet_data
+                    .columns_in_row(row)
+                {
+                    if column >= range.column && column <= last_column {
+                        rows_in_column.entry(column).or_default().push(row);
+                    }
+                }
+            }
             for column in range.column..range.column + range.width {
                 // we set the style of the full column
                 let old_style = self.model.get_column_style(sheet, column)?;
@@ -1719,24 +1758,20 @@ impl<'a> UserModel<'a> {
 
                 // Update style in all cells that have different styles
                 // FIXME: We need a better way to transverse of cells in a column
-                for &row in &data_rows {
-                    if self
-                        .model
-                        .workbook
-                        .worksheet(sheet)?
-                        .cell(row, column)
-                        .is_some()
-                    {
-                        // If the cell has non empty content it will always have some style
-                        self.update_single_cell_style(
-                            sheet,
-                            row,
-                            column,
-                            style_path,
-                            value,
-                            &mut diff_list,
-                        )?;
-                    }
+                for &row in rows_in_column
+                    .get(&column)
+                    .map(|r| r.as_slice())
+                    .unwrap_or(&[])
+                {
+                    // If the cell has non empty content it will always have some style
+                    self.update_single_cell_style(
+                        sheet,
+                        row,
+                        column,
+                        style_path,
+                        value,
+                        &mut diff_list,
+                    )?;
                 }
             }
         } else if range.column == 1 && range.width == LAST_COLUMN {

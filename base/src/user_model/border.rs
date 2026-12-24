@@ -227,6 +227,22 @@ impl<'a> UserModel<'a> {
         // NB: This is too much, this is all the rows that have values
         let data_rows: Vec<i32> = self.model.workbook.worksheet(sheet)?.sheet_data.rows();
         let styled_rows = &self.model.workbook.worksheet(sheet)?.rows.clone();
+        // The rows each column has cells in, in one pass over the cells (as `update_range_style` does).
+        let mut rows_in_column: std::collections::HashMap<i32, Vec<i32>> =
+            std::collections::HashMap::new();
+        for &row in &data_rows {
+            for column in self
+                .model
+                .workbook
+                .worksheet(sheet)?
+                .sheet_data
+                .columns_in_row(row)
+            {
+                if column >= first_column && column <= last_column {
+                    rows_in_column.entry(column).or_default().push(row);
+                }
+            }
+        }
         for column in first_column..=last_column {
             let old_value = self.model.get_column_style(sheet, column)?;
             let mut new_value = match &old_value {
@@ -293,21 +309,17 @@ impl<'a> UserModel<'a> {
                 }
             }
             // We need to go through each non empty cell in the column
-            for &row in &data_rows {
-                if self
-                    .model
-                    .workbook
-                    .worksheet(sheet)?
-                    .cell(row, column)
-                    .is_some()
-                {
-                    self.update_single_cell_border(
-                        border_area,
-                        (sheet, row, column),
-                        (1, first_column, LAST_ROW, last_column),
-                        &mut diff_list,
-                    )?;
-                }
+            for &row in rows_in_column
+                .get(&column)
+                .map(|r| r.as_slice())
+                .unwrap_or(&[])
+            {
+                self.update_single_cell_border(
+                    border_area,
+                    (sheet, row, column),
+                    (1, first_column, LAST_ROW, last_column),
+                    &mut diff_list,
+                )?;
             }
 
             // We also need to overwrite those that have a row style

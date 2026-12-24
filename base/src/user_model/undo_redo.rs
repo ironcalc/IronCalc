@@ -273,6 +273,7 @@ impl<'a> UserModel<'a> {
                         }
                         worksheet.sheet_data.set_row(r, row_data.data.clone());
                     }
+                    worksheet.sort_rows();
                     self.model.restore_displaced_formulas(old_formulas)?;
                 }
                 Diff::InsertColumns {
@@ -479,6 +480,7 @@ impl<'a> UserModel<'a> {
                         worksheet.update_cell(row, column, cell.into_owned())?;
                     }
                     worksheet.rows = old_data.rows.clone();
+                    worksheet.sort_rows();
                     worksheet.cols = old_data.cols.clone();
                     worksheet.show_grid_lines = old_data.show_grid_lines;
                     worksheet.frozen_columns = old_data.frozen_columns;

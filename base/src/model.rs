@@ -2121,7 +2121,12 @@ impl<'a> Model<'a> {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn from_workbook(workbook: Workbook, language_id: &str) -> Result<Model<'_>, String> {
+    pub fn from_workbook(mut workbook: Workbook, language_id: &str) -> Result<Model<'_>, String> {
+        // Rows are looked up by binary search: a file written before that, or by another program, may list them in any order.
+        for worksheet in workbook.worksheets.iter_mut() {
+            worksheet.sort_rows();
+            worksheet.sort_cols();
+        }
         let parsed_formulas = Vec::new();
         let worksheets = &workbook.worksheets;
 
@@ -3726,24 +3731,16 @@ impl<'a> Model<'a> {
         match cell {
             Some(cell) => Ok(cell.get_style()),
             None => {
-                let rows = &self.workbook.worksheet(sheet)?.rows;
-                for r in rows {
-                    if r.r == row {
-                        if r.custom_format {
-                            return Ok(r.s);
-                        }
-                        break;
+                if let Some(r) = self.workbook.worksheet(sheet)?.row_record(row) {
+                    if r.custom_format {
+                        return Ok(r.s);
                     }
                 }
-                let cols = &self.workbook.worksheet(sheet)?.cols;
-                for c in cols.iter() {
-                    let min = c.min;
-                    let max = c.max;
-                    if column >= min && column <= max {
-                        return Ok(c.style.unwrap_or(0));
-                    }
-                }
-                Ok(0)
+                Ok(self
+                    .workbook
+                    .worksheet(sheet)?
+                    .col_record(column)
+                    .map_or(0, |c| c.style.unwrap_or(0)))
             }
         }
     }
@@ -3938,17 +3935,10 @@ impl<'a> Model<'a> {
     /// Returns the style object of a column, if any
     pub fn get_column_style(&self, sheet: u32, column: i32) -> Result<Option<Style>, String> {
         if let Some(worksheet) = self.workbook.worksheets.get(sheet as usize) {
-            let cols = &worksheet.cols;
-            for col in cols {
-                if column >= col.min && column <= col.max {
-                    if let Some(style_index) = col.style {
-                        let style = self.workbook.styles.get_style(style_index)?;
-                        return Ok(Some(style));
-                    }
-                    return Ok(None);
-                }
+            match worksheet.col_record(column).and_then(|c| c.style) {
+                Some(style_index) => Ok(Some(self.workbook.styles.get_style(style_index)?)),
+                None => Ok(None),
             }
-            Ok(None)
         } else {
             Err("Invalid sheet".to_string())
         }
@@ -3957,14 +3947,10 @@ impl<'a> Model<'a> {
     /// Returns the style object of a row, if any
     pub fn get_row_style(&self, sheet: u32, row: i32) -> Result<Option<Style>, String> {
         if let Some(worksheet) = self.workbook.worksheets.get(sheet as usize) {
-            let rows = &worksheet.rows;
-            for r in rows {
-                if row == r.r {
-                    let style = self.workbook.styles.get_style(r.s)?;
-                    return Ok(Some(style));
-                }
+            match worksheet.row_record(row) {
+                Some(r) => Ok(Some(self.workbook.styles.get_style(r.s)?)),
+                None => Ok(None),
             }
-            Ok(None)
         } else {
             Err("Invalid sheet".to_string())
         }
