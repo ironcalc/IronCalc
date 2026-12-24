@@ -73,18 +73,23 @@ pub fn get_default_num_fmt_id(num_fmt: &str) -> Option<i32> {
 }
 
 pub fn get_num_fmt(num_fmt_id: i32, num_fmts: &[NumFmt]) -> String {
+    num_fmt_code(num_fmt_id, num_fmts).to_string()
+}
+
+/// The format code of `num_fmt_id`, borrowed: [get_num_fmt] without making a string.
+pub fn num_fmt_code(num_fmt_id: i32, num_fmts: &[NumFmt]) -> &str {
     // Check if it defined
     for num_fmt in num_fmts {
         if num_fmt.num_fmt_id == num_fmt_id {
-            return num_fmt.format_code.clone();
+            return &num_fmt.format_code;
         }
     }
     // Return one of the default ones
     if num_fmt_id < DEFAULT_NUM_FMTS.len() as i32 {
-        return DEFAULT_NUM_FMTS[num_fmt_id as usize].to_string();
+        return DEFAULT_NUM_FMTS[num_fmt_id as usize];
     }
     // Return general
-    DEFAULT_NUM_FMTS[0].to_string()
+    DEFAULT_NUM_FMTS[0]
 }
 
 pub fn get_new_num_fmt_index(num_fmts: &[NumFmt]) -> i32 {
