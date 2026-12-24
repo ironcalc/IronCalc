@@ -456,6 +456,7 @@ impl<'a> UserModel<'a> {
         if !is_valid_row(row) {
             return Err("Invalid row".to_string());
         }
+        let value = &self.keep_text_input(sheet, row, column, value)?;
         let old_value = self
             .model
             .workbook
@@ -500,6 +501,25 @@ impl<'a> UserModel<'a> {
 
         self.push_diff_list(diff_list);
         Ok(())
+    }
+
+    /// Cells with the Text format (`@`) keep what the user enters as text: input that
+    /// would be converted ("07034", "TRUE", "=1+1") is returned with a quote prefix.
+    ///
+    /// This is only for input that comes from the user. [`Model::set_user_input`] is also
+    /// used to rewrite existing cells, and a formula in a Text cell has to stay a formula.
+    pub(super) fn keep_text_input(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        value: &str,
+    ) -> Result<String, String> {
+        let style = self.model.get_style_for_cell(sheet, row, column)?;
+        if style.num_fmt == "@" && self.model.is_input_converted(value) {
+            return Ok(format!("'{value}"));
+        }
+        Ok(value.to_string())
     }
 
     /// Calls [`Model::set_user_input`] and appends to `diff_list` the diffs for the
