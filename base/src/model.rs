@@ -2874,17 +2874,8 @@ impl<'a> Model<'a> {
                     self.set_cell_style(sheet, row, column, &style)?;
                 }
             } else {
-                // The list of currencies is '$', '€' and the local currency
-                let mut currencies = vec!["$", "€"];
-                let currency = &self.locale.currency.symbol;
-                if !currencies.iter().any(|e| e == currency) {
-                    currencies.push(currency);
-                }
-
                 //  We try to parse as number
-                if let Ok((v, number_format)) =
-                    parse_formatted_number(&value, &currencies, self.locale, self.date_system())
-                {
+                if let Ok((v, number_format)) = self.parse_input_as_number(&value) {
                     if let Some(num_fmt) = number_format {
                         // Should not apply the format in the following cases:
                         // - we assign a date to already date-formatted cell
@@ -2926,6 +2917,25 @@ impl<'a> Model<'a> {
             }
         }
         Ok(())
+    }
+
+    fn parse_input_as_number(&self, value: &str) -> Result<(f64, Option<String>), String> {
+        // The list of currencies is '$', '€' and the local currency
+        let mut currencies = vec!["$", "€"];
+        let currency = &self.locale.currency.symbol;
+        if !currencies.iter().any(|e| e == currency) {
+            currencies.push(currency);
+        }
+        parse_formatted_number(value, &currencies, self.locale, self.date_system())
+    }
+
+    /// Returns true if [`Model::set_user_input`] would not store `value` as text:
+    /// it is a formula, a number, a date, a boolean or an error
+    pub(crate) fn is_input_converted(&self, value: &str) -> bool {
+        self.formula_without_prefix(value).is_some()
+            || self.parse_input_as_number(value).is_ok()
+            || value.to_lowercase().parse::<bool>().is_ok()
+            || get_error_by_name(&value.to_uppercase(), self.language).is_some()
     }
 
     /// Sets an array formula in an area (CSE formula)
