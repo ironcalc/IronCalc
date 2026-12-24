@@ -387,3 +387,29 @@ fn test_conditional_sections() {
         format_number(500.0, format, locale).color
     );
 }
+
+#[test]
+fn letters_that_are_not_codes_are_literals() {
+    let locale = get_default_locale();
+    assert_eq!(format_number(2.33, "0.0x", locale).text, "2.3x");
+    for letter in "ACFIJKLOPQRTUVWXZacfijklopqrtuvwxz".chars() {
+        let text = format_number(2.33, &format!("0.0{letter}"), locale).text;
+        assert_eq!(text, format!("2.3{letter}"));
+    }
+    assert_eq!(
+        format_number(45000.75, "yyyy-mm-ddThh:mm:ss", locale).text,
+        "2023-03-15T18:00:00"
+    );
+}
+
+#[test]
+fn unsupported_codes_are_still_errors() {
+    let locale = get_default_locale();
+    for format in ["0.0b", "h:mm a/p", "aaa", "AM"] {
+        assert_eq!(
+            format_number(2.33, format, locale).text,
+            "#VALUE!",
+            "{format}"
+        );
+    }
+}
