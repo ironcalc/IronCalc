@@ -1063,6 +1063,9 @@ impl<'a> Model<'a> {
                     }
                 }
             }
+            CalcResult::EmptyCell => {
+                // ignore empty cells
+            }
             e @ CalcResult::Error { .. } => return Err(e),
             _ => {
                 return Err(CalcResult::new_error(
