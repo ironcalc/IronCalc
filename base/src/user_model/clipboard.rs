@@ -36,6 +36,10 @@ pub struct ClipboardCell {
     // payloads without the field deserializable)
     #[serde(default)]
     link: Option<Link>,
+    // the row of the cell is hidden by the autofilter: like in Excel, a copy
+    // leaves it out of the paste and a cut still moves it
+    #[serde(default)]
+    filtered: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -143,6 +147,8 @@ impl<'a> UserModel<'a> {
         let row_end = row_end.min(dimension.max_row).max(row_start);
         let column_end = column_end.min(dimension.max_column).max(column_start);
         for row in row_start..=row_end {
+            let filtered = self.model.is_row_hidden(sheet, row)?
+                && self.model.is_in_filtered_rows(sheet, row)?;
             let mut data_row = HashMap::new();
             let mut text_row = Vec::new();
             for column in column_start..=column_end {
@@ -161,12 +167,15 @@ impl<'a> UserModel<'a> {
                         is_spill,
                         style,
                         link,
+                        filtered,
                     },
                 );
                 text_row.push(text);
             }
-            wtr.write_record(text_row)
-                .map_err(|e| format!("Error while processing csv: {e}"))?;
+            if !filtered {
+                wtr.write_record(text_row)
+                    .map_err(|e| format!("Error while processing csv: {e}"))?;
+            }
             data.insert(row, data_row);
         }
 
@@ -202,6 +211,22 @@ impl<'a> UserModel<'a> {
         let (selected_row, selected_column) = (view.row, view.column);
         let mut max_row = selected_row;
         let mut max_column = selected_column;
+        // A copy pastes only the rows the autofilter shows, one under the other
+        let mut skipped_rows: Vec<i32> = if is_cut {
+            Vec::new()
+        } else {
+            clipboard
+                .iter()
+                .filter(|(_, data_row)| data_row.values().any(|cell| cell.filtered))
+                .map(|(row, _)| *row)
+                .collect()
+        };
+        skipped_rows.sort_unstable();
+        // The row a source row is pasted in
+        let target_row_of = |source_row: i32| {
+            let skipped_above = skipped_rows.partition_point(|&row| row < source_row) as i32;
+            selected_row + source_row - source_first_row - skipped_above
+        };
         let area = &Area {
             sheet,
             row: source_first_row,
@@ -214,7 +239,7 @@ impl<'a> UserModel<'a> {
             row: selected_row,
             column: selected_column,
             width: source_last_column - source_first_column + 1,
-            height: source_last_row - source_first_row + 1,
+            height: source_last_row - source_first_row + 1 - skipped_rows.len() as i32,
         };
 
         // The merges of the copied area, captured before the containment
@@ -236,15 +261,21 @@ impl<'a> UserModel<'a> {
             .copied()
             .collect();
 
-        // Merged cells in the target are replaced by the paste (or reject it)
+        // Merged cells in the target are replaced by the paste (or reject it).
+        // A merge loses the rows left out of the paste.
         let pasted_merges: Vec<MergedCell> = source_merges
             .iter()
             .map(|m| MergedCell {
-                row: m.row + selected_row - source_first_row,
+                row: target_row_of(m.row),
                 column: m.column + selected_column - source_first_column,
                 width: m.width,
-                height: m.height,
+                height: m.height
+                    - skipped_rows
+                        .iter()
+                        .filter(|row| (m.row..m.row + m.height).contains(row))
+                        .count() as i32,
             })
+            .filter(|m| m.height > 1 || (m.height == 1 && m.width > 1))
             .collect();
         self.remove_merges_replaced_by_paste(target_area, &pasted_merges, &mut diff_list)?;
 
@@ -252,8 +283,10 @@ impl<'a> UserModel<'a> {
         // Compute all changes
         let mut changes = Vec::new();
         for (source_row, data_row) in clipboard {
-            let delta_row = source_row - source_first_row;
-            let target_row = selected_row + delta_row;
+            if skipped_rows.binary_search(source_row).is_ok() {
+                continue;
+            }
+            let target_row = target_row_of(*source_row);
             max_row = max_row.max(target_row);
             for (source_column, value) in data_row {
                 let delta_column = source_column - source_first_column;
@@ -352,7 +385,10 @@ impl<'a> UserModel<'a> {
         // Paste the links of the copied cells. This runs after the values are
         // set so that it also overrides any link auto-created by an URL value.
         for (source_row, data_row) in clipboard {
-            let target_row = selected_row + (source_row - source_first_row);
+            if skipped_rows.binary_search(source_row).is_ok() {
+                continue;
+            }
+            let target_row = target_row_of(*source_row);
             for (source_column, value) in data_row {
                 let target_column = selected_column + (source_column - source_first_column);
                 let old_link = self.model.get_cell_link(sheet, target_row, target_column)?;
@@ -660,13 +696,13 @@ impl<'a> UserModel<'a> {
             // target. A merge is matched by intersection: it can stick out of
             // the copied range when its covered cells are empty (the copied
             // range is clamped to the sheet dimension), and is recreated whole.
-            if !source_merges.is_empty() {
+            if !pasted_merges.is_empty() {
                 let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
-                for m in source_merges {
+                for m in pasted_merges {
                     let merge_area = Area {
                         sheet,
-                        row: m.row + selected_row - source_first_row,
-                        column: m.column + selected_column - source_first_column,
+                        row: m.row,
+                        column: m.column,
                         width: m.width,
                         height: m.height,
                     };
@@ -695,14 +731,23 @@ impl<'a> UserModel<'a> {
                 }
             }
 
-            // Copy-paste: duplicate CF rules from the source area to the target.
+            // Copy-paste: duplicate CF rules from the source area to the target,
+            // one run of pasted rows at a time
+            let mut row_runs: Vec<(i32, i32, i32)> = Vec::new();
+            for row in source_first_row..=source_last_row {
+                if skipped_rows.binary_search(&row).is_ok() {
+                    continue;
+                }
+                match row_runs.last_mut() {
+                    Some(run) if run.1 + 1 == row => run.1 = row,
+                    _ => row_runs.push((row, row, target_row_of(row))),
+                }
+            }
             let cf_copies = self.model.get_cf_rules_to_copy(
                 source_sheet,
-                source_first_row,
+                &row_runs,
                 source_first_column,
-                source_last_row,
                 source_last_column,
-                selected_row,
                 selected_column,
             );
             for (new_range, new_rule) in cf_copies {

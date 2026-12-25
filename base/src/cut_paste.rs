@@ -59,7 +59,8 @@ fn cf_range_part_update_for_cut(part: &str, area: &Area, row_delta: i32, col_del
 }
 
 /// Maps a single CF sqref range part to the target location, intersecting with the copied area.
-/// Returns `None` if the CF range part does not overlap the copy source.
+/// Returns the target `(row1, column1, row2, column2)`, or `None` if the CF range part does not
+/// overlap the copy source.
 fn map_cf_range_part_to_target(
     part: &str,
     src_r1: i32,
@@ -68,7 +69,7 @@ fn map_cf_range_part_to_target(
     src_c2: i32,
     tgt_row: i32,
     tgt_col: i32,
-) -> Option<String> {
+) -> Option<(i32, i32, i32, i32)> {
     let upper = part.to_uppercase();
     let segs: Vec<&str> = upper.splitn(2, ':').collect();
     let (rule_r1, rule_c1, rule_r2, rule_c2) = match segs.len() {
@@ -98,7 +99,11 @@ fn map_cf_range_part_to_target(
     let new_c1 = tgt_col + (int_c1 - src_c1);
     let new_r2 = tgt_row + (int_r2 - src_r1);
     let new_c2 = tgt_col + (int_c2 - src_c1);
+    Some((new_r1, new_c1, new_r2, new_c2))
+}
 
+/// Formats `(row1, column1, row2, column2)` as an A1 range part
+fn format_cf_range_part((new_r1, new_c1, new_r2, new_c2): (i32, i32, i32, i32)) -> Option<String> {
     let c1 = utils::number_to_column(new_c1)?;
     let c2 = utils::number_to_column(new_c2)?;
     if new_r1 == new_r2 && new_c1 == new_c2 {
@@ -109,23 +114,39 @@ fn map_cf_range_part_to_target(
 }
 
 /// Maps every part of a space-separated sqref string to the target location,
-/// dropping parts that fall entirely outside the copy source.
+/// dropping parts that fall entirely outside the copy source. `rows` holds runs
+/// of copied rows `(src_row1, src_row2, tgt_row)`; the pieces a part leaves in
+/// consecutive runs are joined when they touch.
 fn map_cf_sqref_to_target(
     sqref: &str,
-    src_r1: i32,
+    rows: &[(i32, i32, i32)],
     src_c1: i32,
-    src_r2: i32,
     src_c2: i32,
-    tgt_row: i32,
     tgt_col: i32,
 ) -> String {
-    sqref
-        .split_whitespace()
-        .filter_map(|p| {
-            map_cf_range_part_to_target(p, src_r1, src_c1, src_r2, src_c2, tgt_row, tgt_col)
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut parts = Vec::new();
+    for part in sqref.split_whitespace() {
+        let mut last: Option<(i32, i32, i32, i32)> = None;
+        for &(src_r1, src_r2, tgt_row) in rows {
+            let Some(next) =
+                map_cf_range_part_to_target(part, src_r1, src_c1, src_r2, src_c2, tgt_row, tgt_col)
+            else {
+                continue;
+            };
+            last = match last {
+                Some(prev) if prev.2 + 1 == next.0 && prev.1 == next.1 && prev.3 == next.3 => {
+                    Some((prev.0, prev.1, next.2, prev.3))
+                }
+                Some(prev) => {
+                    parts.extend(format_cf_range_part(prev));
+                    Some(next)
+                }
+                None => Some(next),
+            };
+        }
+        parts.extend(last.and_then(format_cf_range_part));
+    }
+    parts.join(" ")
 }
 
 /// Updates every part of a space-separated sqref string for a cut operation.
@@ -451,20 +472,19 @@ impl<'a> Model<'a> {
 
     /// Returns CF rules to add when copy-pasting cells from `source_sheet`.
     ///
-    /// For each CF rule on `source_sheet` that overlaps the copied rectangle
-    /// (`src_row1..src_row2`, `src_col1..src_col2`), computes the intersection
-    /// and maps it to the target location starting at (`tgt_row`, `tgt_col`).
+    /// `rows` holds runs of copied rows `(src_row1, src_row2, tgt_row)`: rows
+    /// `src_row1..src_row2` are pasted starting at row `tgt_row`. For each CF
+    /// rule on `source_sheet` that overlaps a run (in columns
+    /// `src_col1..src_col2`), computes the intersection and maps it to the
+    /// target starting at column `tgt_col`.
     ///
     /// Returns `(new_range_sqref, cf_rule)` for each overlapping CF entry.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn get_cf_rules_to_copy(
         &self,
         source_sheet: u32,
-        src_row1: i32,
+        rows: &[(i32, i32, i32)],
         src_col1: i32,
-        src_row2: i32,
         src_col2: i32,
-        tgt_row: i32,
         tgt_col: i32,
     ) -> Vec<(String, CfRule)> {
         let ws = match self.workbook.worksheets.get(source_sheet as usize) {
@@ -474,9 +494,7 @@ impl<'a> Model<'a> {
 
         let mut results = Vec::new();
         for cf in &ws.conditional_formatting {
-            let new_range = map_cf_sqref_to_target(
-                &cf.range, src_row1, src_col1, src_row2, src_col2, tgt_row, tgt_col,
-            );
+            let new_range = map_cf_sqref_to_target(&cf.range, rows, src_col1, src_col2, tgt_col);
             if !new_range.is_empty() {
                 results.push((new_range, cf.cf_rule.clone()));
             }

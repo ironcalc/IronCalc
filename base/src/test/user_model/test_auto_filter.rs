@@ -606,3 +606,179 @@ fn subtotal_undo_redo_when_no_row_changes() {
     model.redo().unwrap();
     assert_eq!(subtotals(&model), ["120", "120", "3"]);
 }
+
+/// Copies A2:C6 of the sample with a formula in column C, filtered to
+/// Amount > 25 (rows 3 and 5 hidden), and pastes it at the given cell.
+fn copy_filtered_and_paste(is_cut: bool, row: i32, column: i32) -> (UserModel<'static>, String) {
+    let mut model = sample_model();
+    for row in 2..=6 {
+        model
+            .set_user_input(0, row, 3, &format!("=B{row}*2"))
+            .unwrap();
+    }
+    model
+        .set_auto_filter(0, auto_filter(false, Some("25")))
+        .unwrap();
+    model.set_selected_cell(2, 1).unwrap();
+    model.set_selected_range(2, 1, 6, 3).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(row, column).unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, is_cut)
+        .unwrap();
+    (model, clipboard.csv)
+}
+
+/// The formatted values of `rows` x `columns`, a row per line
+fn block(
+    model: &UserModel,
+    rows: std::ops::RangeInclusive<i32>,
+    columns: std::ops::RangeInclusive<i32>,
+) -> String {
+    rows.map(|row| {
+        columns
+            .clone()
+            .map(|column| model.get_formatted_cell_value(0, row, column).unwrap())
+            .collect::<Vec<String>>()
+            .join(" ")
+    })
+    .collect::<Vec<String>>()
+    .join("\n")
+}
+
+#[test]
+fn copy_skips_filtered_rows() {
+    let (model, csv) = copy_filtered_and_paste(false, 10, 5);
+    assert_eq!(state(&model), "c (a) e (b) d = 120");
+    // Like in Excel only the visible rows are copied, one under the other
+    assert_eq!(csv, "c\t30\t60\ne\t50\t100\nd\t40\t80");
+    assert_eq!(block(&model, 10..=14, 5..=6), "c 30\ne 50\nd 40\n \n ");
+    // A relative reference moves with its own row
+    assert_eq!(model.get_cell_content(0, 10, 7).unwrap(), "=F10*2");
+    assert_eq!(model.get_cell_content(0, 11, 7).unwrap(), "=F11*2");
+    assert_eq!(model.get_cell_content(0, 12, 7).unwrap(), "=F12*2");
+    assert_eq!(block(&model, 10..=12, 7..=7), "60\n100\n80");
+}
+
+#[test]
+fn copy_of_filtered_rows_keeps_the_cells_below_the_paste() {
+    let mut model = sample_model();
+    model.set_user_input(0, 13, 5, "keep").unwrap();
+    model
+        .set_auto_filter(0, auto_filter(false, Some("25")))
+        .unwrap();
+    model.set_selected_cell(2, 1).unwrap();
+    model.set_selected_range(2, 1, 6, 2).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(10, 5).unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, false)
+        .unwrap();
+    assert_eq!(block(&model, 10..=13, 5..=6), "c 30\ne 50\nd 40\nkeep ");
+    model.undo().unwrap();
+    assert_eq!(block(&model, 10..=13, 5..=6), " \n \n \nkeep ");
+}
+
+#[test]
+fn cut_still_moves_filtered_rows() {
+    // Like in Excel a cut moves the hidden rows too
+    let (model, _) = copy_filtered_and_paste(true, 10, 5);
+    assert_eq!(
+        block(&model, 10..=14, 5..=6),
+        "c 30\na 10\ne 50\nb 20\nd 40"
+    );
+}
+
+#[test]
+fn copy_keeps_rows_hidden_by_hand_without_a_filter() {
+    let mut model = sample_model();
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+    model.set_selected_cell(2, 1).unwrap();
+    model.set_selected_range(2, 1, 4, 2).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    assert_eq!(clipboard.csv, "c\t30\na\t10\ne\t50");
+}
+
+#[test]
+fn copy_of_filtered_rows_moves_merges_with_their_rows() {
+    let mut model = sample_model();
+    // D4:E4 is on a visible row, D5:E6 loses the hidden row 5
+    model
+        .merge_cells(&Area {
+            sheet: 0,
+            row: 4,
+            column: 4,
+            width: 2,
+            height: 1,
+        })
+        .unwrap();
+    model
+        .merge_cells(&Area {
+            sheet: 0,
+            row: 5,
+            column: 4,
+            width: 2,
+            height: 2,
+        })
+        .unwrap();
+    model
+        .set_auto_filter(0, auto_filter(false, Some("25")))
+        .unwrap();
+    model.set_selected_cell(2, 1).unwrap();
+    model.set_selected_range(2, 1, 6, 5).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(10, 1).unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, false)
+        .unwrap();
+    let pasted: Vec<(i32, i32, i32, i32)> = model
+        .get_merged_cells(0)
+        .unwrap()
+        .iter()
+        .filter(|m| m.row >= 10)
+        .map(|m| (m.row, m.column, m.width, m.height))
+        .collect();
+    assert_eq!(pasted, vec![(11, 4, 2, 1), (12, 4, 2, 1)]);
+}
+
+#[test]
+fn copy_of_filtered_rows_moves_conditional_formats_with_their_rows() {
+    use crate::cf_types::{CfRuleInput, Cfvo, ColorScaleThreshold};
+    use crate::types::Color;
+    let rule = || CfRuleInput::ColorScale {
+        thresholds: vec![
+            ColorScaleThreshold {
+                cfvo: Cfvo::Min,
+                color: Color::Rgb("#FF0000".to_string()),
+            },
+            ColorScaleThreshold {
+                cfvo: Cfvo::Max,
+                color: Color::Rgb("#00FF00".to_string()),
+            },
+        ],
+    };
+    let mut model = sample_model();
+    // A3 is on a hidden row
+    for range in ["A3", "A4", "A6", "A2:A6"] {
+        model.add_conditional_formatting(0, range, rule()).unwrap();
+    }
+    model
+        .set_auto_filter(0, auto_filter(false, Some("25")))
+        .unwrap();
+    model.set_selected_cell(2, 1).unwrap();
+    model.set_selected_range(2, 1, 6, 2).unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(10, 6).unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, false)
+        .unwrap();
+    let mut pasted: Vec<String> = model
+        .get_conditional_formatting_list(0)
+        .unwrap()
+        .into_iter()
+        .map(|cf| cf.range)
+        .filter(|range| range.starts_with('F'))
+        .collect();
+    pasted.sort();
+    assert_eq!(pasted, vec!["F10:F12", "F11", "F12"]);
+}
