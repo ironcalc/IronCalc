@@ -90,4 +90,5 @@ pub use user_model::CellsBlock;
 pub use user_model::ClipboardData;
 pub use user_model::FillRun;
 pub use user_model::UserModel;
+pub use user_model::{describe_external_diffs, DiffSummary};
 pub use utils::get_all_timezones;
