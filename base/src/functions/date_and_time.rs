@@ -1052,6 +1052,7 @@ impl<'a> Model<'a> {
                                     message: "Error in array".to_string(),
                                 });
                             }
+                            ArrayNode::Empty => {}
                             _ => {
                                 return Err(CalcResult::new_error(
                                     Error::VALUE,
@@ -1062,6 +1063,9 @@ impl<'a> Model<'a> {
                         }
                     }
                 }
+            }
+            CalcResult::EmptyCell => {
+                // ignore empty cells
             }
             e @ CalcResult::Error { .. } => return Err(e),
             _ => {
