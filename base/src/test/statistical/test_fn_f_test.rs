@@ -47,3 +47,25 @@ fn test_fn_f_test_whole_columns() {
     model.evaluate();
     assert_eq!(model._get_text("A1"), "TRUE");
 }
+
+// The larger variance over the smaller one is 1.15 with 3 and 9 degrees of freedom, and
+// more than half of that distribution lies above it. A probability is never more than 1.
+#[test]
+fn test_fn_f_test_similar_variances() {
+    let mut model = new_empty_model();
+    for (i, v) in ["1", "2", "3", "6"].iter().enumerate() {
+        model._set(&format!("A{}", i + 1), v);
+    }
+    for (i, v) in ["8", "9", "7", "6", "5", "8", "4", "2", "9", "8"]
+        .iter()
+        .enumerate()
+    {
+        model._set(&format!("B{}", i + 1), v);
+    }
+    model._set("C1", "=ROUND(F.TEST(A1:A4,B1:B10),9)");
+    model._set("C2", "=ROUND(F.TEST(B1:B10,A1:A4),9)");
+    model.evaluate();
+    // SciPy: f = var(a) / var(b); 2 * min(stats.f.cdf(f, 3, 9), stats.f.sf(f, 3, 9))
+    assert_eq!(model._get_text("C1"), *"0.985265908");
+    assert_eq!(model._get_text("C2"), *"0.985265908");
+}
