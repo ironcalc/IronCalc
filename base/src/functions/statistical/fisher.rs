@@ -385,18 +385,10 @@ impl<'a> Model<'a> {
             std::mem::swap(&mut df1, &mut df2);
         }
 
-        // One-tailed right-tail probability
-        let tail = f_cdf(f, df1, df2).1;
-        // F.TEST is two-tailed: p = 2 * tail (with F >= 1)
-        let mut p = 2.0 * tail;
-
-        // Clamp tiny FP noise
-        if p < 0.0 && p > -1e-15 {
-            p = 0.0;
-        }
-        if p > 1.0 && p < 1.0 + 1e-15 {
-            p = 1.0;
-        }
+        // F.TEST is two-tailed: twice the smaller tail. The upper tail can exceed 1/2
+        // although F >= 1, because the median of the distribution is not 1 when df1 != df2.
+        let (lower, upper) = f_cdf(f, df1, df2);
+        let p = 2.0 * lower.min(upper);
 
         CalcResult::Number(p)
     }
