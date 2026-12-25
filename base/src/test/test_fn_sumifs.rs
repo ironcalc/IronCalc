@@ -150,3 +150,27 @@ fn test_fn_sumifs_whole_column_sees_a_spill_beyond_the_used_area() {
         assert_eq!(model.evaluation.restarts_in_last_evaluation, 1, "{formula}");
     }
 }
+
+#[test]
+fn test_text_criteria_with_order() {
+    let mut model = new_empty_model();
+    model._set("A1", "apple");
+    model._set("A2", "Banana");
+    model._set("A3", "cherry");
+    model._set("B1", "1");
+    model._set("B2", "10");
+    model._set("B3", "100");
+    model._set("C1", r#"=SUMIF(A1:A3,">=banana",B1:B3)"#);
+    model._set("C2", r#"=SUMIF(A1:A3,">banana",B1:B3)"#);
+    model._set("C3", r#"=SUMIF(A1:A3,"<=banana",B1:B3)"#);
+    model._set("C4", r#"=SUMIF(A1:A3,"<banana",B1:B3)"#);
+    model._set("C5", r#"=COUNTIFS(A1:A3,">=a",A1:A3,"<=c")"#);
+
+    model.evaluate();
+
+    assert_eq!(model._get_text("C1"), *"110");
+    assert_eq!(model._get_text("C2"), *"100");
+    assert_eq!(model._get_text("C3"), *"11");
+    assert_eq!(model._get_text("C4"), *"1");
+    assert_eq!(model._get_text("C5"), *"2");
+}
