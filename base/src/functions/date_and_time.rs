@@ -1541,11 +1541,22 @@ impl<'a> Model<'a> {
             }
             months
         };
-        // The serial of `start` moved by `months` months, the day clamped to the
-        // month (as EDATE does)
-        let shifted = |months: i64| -> Result<i64, CalcResult> {
-            self.shift_months(start, months)
-                .map_err(|e| Self::date_error(e, cell))
+        // The serial of the day of `start` in the month `months` after the one
+        // of `date`. If the month has no such day it is one of the next month.
+        let day_of_start = |date: Ymd, months: i32| -> Result<i64, CalcResult> {
+            rolled_ymd_to_serial(
+                start.day as i64,
+                date.month as i64 + months as i64,
+                date.year as i64,
+                system,
+            )
+            .map_err(|e| Self::date_error(e, cell))
+        };
+        // The days after the last whole month. They are negative if that month
+        // is shorter: 31 January to 1 March is -1 days after "31 February"
+        let days_after_months = || -> Result<i64, CalcResult> {
+            let months = if end.day < start.day { -1 } else { 0 };
+            Ok(end_serial - day_of_start(end, months)?)
         };
 
         let result = match unit.as_str() {
@@ -1560,31 +1571,19 @@ impl<'a> Model<'a> {
             "D" => (end_serial - start_serial) as f64,
             "YM" => (whole_months % 12).abs() as f64,
             "YD" => {
-                // Days from the last anniversary of `start` on or before `end`
-                let anniversary = |year: i32| -> Result<i64, CalcResult> {
-                    let day = start.day.min(gregorian_days_in_month(year, start.month));
-                    rolled_ymd_to_serial(day as i64, start.month as i64, year as i64, system)
-                        .map_err(|e| Self::date_error(e, cell))
-                };
-                let mut start_adj = match anniversary(end.year) {
-                    Ok(s) => s,
+                // The whole months count from `start`, in its year, and the
+                // rest of the days until `end`, in its year
+                let days = day_of_start(start, whole_months % 12)
+                    .and_then(|date| Ok(date - start_serial + days_after_months()?));
+                match days {
+                    Ok(days) => days as f64,
                     Err(e) => return e,
-                };
-                if start_adj > end_serial {
-                    start_adj = match anniversary(end.year - 1) {
-                        Ok(s) => s,
-                        Err(e) => return e,
-                    };
                 }
-                (end_serial - start_adj) as f64
             }
-            "MD" => {
-                let start_shifted = match shifted(whole_months as i64) {
-                    Ok(s) => s,
-                    Err(e) => return e,
-                };
-                (end_serial - start_shifted) as f64
-            }
+            "MD" => match days_after_months() {
+                Ok(days) => days as f64,
+                Err(e) => return e,
+            },
             _ => {
                 return CalcResult::Error {
                     error: Error::NUM,
