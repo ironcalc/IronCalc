@@ -59,3 +59,19 @@ fn workday_ignores_empty_holiday_cell() {
     assert_eq!(model._get_text("A1"), *"45681");
     assert_eq!(model._get_text("A2"), *"45681");
 }
+
+#[test]
+fn workday_ignores_empty_holiday_in_array() {
+    let mut model = new_empty_model();
+    model._set("B1", "45672");
+    model._set("B3", "45673");
+    model._set("A1", "=WORKDAY(DATE(2025,1,10),10,TOCOL(B1:B3))");
+    model._set("A2", "=WORKDAY.INTL(DATE(2025,1,10),10,1,TOCOL(B1:B3))");
+    model._set("A3", "=WORKDAY(DATE(2025,1,10),10,B1:B3)");
+
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"45685");
+    assert_eq!(model._get_text("A2"), *"45685");
+    assert_eq!(model._get_text("A3"), *"45685");
+}
