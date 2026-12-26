@@ -38,6 +38,17 @@ struct Complex {
     suffix: Suffix,
 }
 
+impl Complex {
+    /// The result of a formula. A part that is infinite or not a number, like the logarithm
+    /// of 0 or an overflow, is a #NUM! error, as in Excel.
+    fn into_result(self, cell: CellReferenceIndex) -> CalcResult {
+        if !self.x.is_finite() || !self.y.is_finite() {
+            return CalcResult::new_error(Error::NUM, cell, "Invalid operation".to_string());
+        }
+        CalcResult::String(self.to_string())
+    }
+}
+
 impl fmt::Display for Complex {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let x = to_precision(self.x, 15);
@@ -232,7 +243,7 @@ impl<'a> Model<'a> {
         };
 
         let complex = Complex { x, y, suffix };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imabs(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -279,7 +290,7 @@ impl<'a> Model<'a> {
             Err(error) => return error,
         };
         let complex = Complex { x, y: -y, suffix };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imcos(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -299,7 +310,7 @@ impl<'a> Model<'a> {
             y: -x.sin() * y.sinh(),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imcosh(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -319,7 +330,7 @@ impl<'a> Model<'a> {
             y: x.sinh() * y.sin(),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imcot(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -340,14 +351,14 @@ impl<'a> Model<'a> {
                 y: -1.0 / y.tanh(),
                 suffix,
             };
-            return CalcResult::String(complex.to_string());
+            return complex.into_result(cell);
         } else if y == 0.0 {
             let complex = Complex {
                 x: 1.0 / x.tan(),
                 y: 0.0,
                 suffix,
             };
-            return CalcResult::String(complex.to_string());
+            return complex.into_result(cell);
         }
 
         let x_cot = 1.0 / x.tan();
@@ -357,12 +368,8 @@ impl<'a> Model<'a> {
         let x = (x_cot * y_coth * y_coth - x_cot) / t;
         let y = (-x_cot * x_cot * y_coth - y_coth) / t;
 
-        if x.is_infinite() || y.is_infinite() || x.is_nan() || y.is_nan() {
-            return CalcResult::new_error(Error::NUM, cell, "Invalid operation".to_string());
-        }
-
         let complex = Complex { x, y, suffix };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imcsc(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -390,7 +397,7 @@ impl<'a> Model<'a> {
             y: -x_cos * y_sinh / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imcsch(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -418,7 +425,7 @@ impl<'a> Model<'a> {
             y: -x_cosh * y_sin / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imdiv(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -445,7 +452,7 @@ impl<'a> Model<'a> {
             y: (-x1 * y2 + y1 * x2) / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imexp(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -462,7 +469,7 @@ impl<'a> Model<'a> {
             y: x.exp() * y.sin(),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imln(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -481,7 +488,7 @@ impl<'a> Model<'a> {
             y: a,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imlog10(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -500,7 +507,7 @@ impl<'a> Model<'a> {
             y: a * f64::log10(f64::exp(1.0)),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imlog2(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -519,7 +526,7 @@ impl<'a> Model<'a> {
             y: a * f64::log2(f64::exp(1.0)),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     // IMPOWER(imnumber, power)
@@ -551,7 +558,7 @@ impl<'a> Model<'a> {
         //         y: y0,
         //         suffix,
         //     };
-        //     return CalcResult::String(complex.to_string());
+        //     return complex.into_result(cell);
         // };
 
         let r = f64::sqrt(x * x + y * y);
@@ -560,12 +567,8 @@ impl<'a> Model<'a> {
         let x = r.powf(n) * f64::cos(a * n);
         let y = r.powf(n) * f64::sin(a * n);
 
-        if x.is_infinite() || y.is_infinite() || x.is_nan() || y.is_nan() {
-            return CalcResult::new_error(Error::NUM, cell, "Invalid operation".to_string());
-        }
-
         let complex = Complex { x, y, suffix };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_improduct(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -591,7 +594,7 @@ impl<'a> Model<'a> {
             y: x1 * y2 + y1 * x2,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imreal(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -624,7 +627,7 @@ impl<'a> Model<'a> {
             y: x_sin * y_sinh / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imsech(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -647,7 +650,7 @@ impl<'a> Model<'a> {
             y: -x_sinh * y_sin / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imsin(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -663,7 +666,7 @@ impl<'a> Model<'a> {
             y: x.cos() * y.sinh(),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imsinh(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -679,7 +682,7 @@ impl<'a> Model<'a> {
             y: x.cosh() * y.sin(),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imsqrt(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 1 {
@@ -698,7 +701,7 @@ impl<'a> Model<'a> {
             y: r * f64::sin(a / 2.0),
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
     pub(crate) fn fn_imsub(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         if args.len() != 2 {
@@ -720,7 +723,7 @@ impl<'a> Model<'a> {
             y: y1 - y2,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imsum(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -743,7 +746,7 @@ impl<'a> Model<'a> {
             y: y1 + y2,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 
     pub(crate) fn fn_imtan(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
@@ -765,7 +768,7 @@ impl<'a> Model<'a> {
             y: (y_tanh + x_tan * x_tan * y_tanh) / t,
             suffix,
         };
-        CalcResult::String(complex.to_string())
+        complex.into_result(cell)
     }
 }
 
