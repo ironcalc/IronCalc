@@ -1,9 +1,16 @@
-import { Button, Menu, MenuDivider, MenuItem } from "@ironcalc/workbook";
+import {
+  Button,
+  type IronCalcHandle,
+  Menu,
+  MenuDivider,
+  MenuItem,
+} from "@ironcalc/workbook";
 import { BookOpen, Info, Keyboard } from "lucide-react";
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function HelpMenu(props: {
+  ironCalcRef: RefObject<IronCalcHandle | null>;
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -59,13 +66,7 @@ export function HelpMenu(props: {
         </MenuItem>
         <MenuItem
           icon={<Keyboard />}
-          onClick={() => {
-            window.open(
-              "https://docs.ironcalc.com/features/keyboard-shortcuts.html",
-              "_blank",
-              "noopener,noreferrer",
-            );
-          }}
+          onClick={() => props.ironCalcRef.current?.workbook?.openShortcuts()}
         >
           {t("file_bar.help_menu.keyboard_shortcuts")}
         </MenuItem>

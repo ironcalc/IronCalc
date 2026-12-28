@@ -152,6 +152,7 @@ export function FileBar(properties: {
             </>
           )}
           <HelpMenu
+            ironCalcRef={properties.ironCalcRef}
             isOpen={openMenu === "help"}
             onOpen={() => setOpenMenu("help")}
             onClose={closeMenus}

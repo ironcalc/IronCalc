@@ -142,7 +142,9 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
       <div className="ic-shortcuts-content">
         {sections.length === 0 && (
           <div className="ic-shortcuts-empty">
-            <SearchX />
+            <div className="ic-shortcuts-empty-icon">
+              <SearchX />
+            </div>
             {t("shortcuts.no_search_results")}
           </div>
         )}

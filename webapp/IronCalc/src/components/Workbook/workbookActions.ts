@@ -37,6 +37,7 @@ export interface WorkbookActions {
   openNamedFunctions: () => void;
   openThemes: () => void;
   openNamedStyles: () => void;
+  openShortcuts: () => void;
   openLinkDialog: () => void;
   mergeCells: (operation: MergeCellsOperation) => void;
   getMergeCellsState: () => {

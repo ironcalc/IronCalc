@@ -593,6 +593,9 @@ const Workbook = (
     openNamedStyles: whenEditable(() => {
       openDrawer("namedStyles");
     }),
+    openShortcuts: () => {
+      openDrawer("shortcuts");
+    },
     mergeCells: whenEditable(onMergeCells),
     getMergeCellsState,
     openCustomNumberFormat: whenEditable(() => {
