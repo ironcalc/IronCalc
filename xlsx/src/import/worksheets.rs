@@ -749,7 +749,7 @@ fn load_hyperlinks(
         // Although it is normally a single cell, the ref can be a range like "B2:C3"
         let (row_start, column_start, row_end, column_end) =
             parse_range(cell_ref).map_err(XlsxError::Xml)?;
-        let tooltip = node.attribute("tooltip").map(str::to_string);
+        let tooltip = node.attribute("tooltip").map(decode_xlsx_escapes);
         let rel_id = node.attribute_ns(
             "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
             "id",
