@@ -1,6 +1,6 @@
 use super::{
     super::utils::quote_name, comparison_or_arithmetic_operand_needs_parentheses,
-    intersection_operand_needs_parentheses, percentage_operand_needs_parentheses,
+    intersection_operand_needs_parentheses, join_range_ends, percentage_operand_needs_parentheses,
     range_operand_needs_parentheses, Node, Reference,
 };
 use crate::constants::{LAST_COLUMN, LAST_ROW};
@@ -963,7 +963,7 @@ fn stringify(
                     s
                 }
             };
-            format!("{}:{}", end(left), end(right))
+            join_range_ends(left, &end(left), &end(right))
         }
         OpIntersectKind { left, right } => {
             let operand = |node: &Node, is_right: bool| {
