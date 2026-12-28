@@ -1206,7 +1206,6 @@ fn stringify(
                     | OpRangeKind { .. }
                     | OpIntersectKind { .. }
                     | OpUnionKind(_)
-                    | OpProductKind { .. }
                     | FunctionKind { .. }
                     | NamedFunctionKind { .. }
                     | LambdaDefKind { .. }
@@ -1227,8 +1226,11 @@ fn stringify(
                         ..
                     } => false,
 
-                    // What binds less than the minus: `-(A1=B1)` is not `-A1=B1`
+                    // What binds less than the minus: `-(A1=B1)` is not `-A1=B1`.
+                    // And products: the base of a power is written without
+                    // parentheses, and `(-(A1*B1))^2` is not `-A1*B1^2`
                     OpPowerKind { .. }
+                    | OpProductKind { .. }
                     | OpSumKind { .. }
                     | OpConcatenateKind { .. }
                     | CompareKind { .. }
