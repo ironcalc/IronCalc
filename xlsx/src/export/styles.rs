@@ -234,6 +234,7 @@ fn get_cell_xfs_xml(styles: &Styles) -> String {
 }
 
 // <cellStyle xfId="0" name="Normal" builtinId="0"/>
+// <cellStyle xfId="1" name="My custom style"/>
 fn get_cell_styles_xml(styles: &Styles) -> String {
     let cell_styles = &styles.cell_styles;
     let mut cell_styles_str: Vec<String> = vec![];
@@ -241,9 +242,14 @@ fn get_cell_styles_xml(styles: &Styles) -> String {
         let xf_id = cell_style.xf_id;
         let name = &cell_style.name;
         let name = escape_xml(name);
-        let builtin_id = cell_style.builtin_id;
+        // Only built-in styles have a builtinId. Id 0 is "Normal", so writing it
+        // for a custom style makes it a second "Normal" style.
+        let builtin_id_str = match cell_style.builtin_id {
+            Some(id) => format!(" builtinId=\"{id}\""),
+            None => String::new(),
+        };
         cell_styles_str.push(format!(
-            "<cellStyle xfId=\"{xf_id}\" name=\"{name}\" builtinId=\"{builtin_id}\"/>"
+            "<cellStyle xfId=\"{xf_id}\" name=\"{name}\"{builtin_id_str}/>"
         ));
     }
     let style_count = cell_styles.len();
@@ -284,7 +290,32 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use ironcalc_base::types::Font;
+    use ironcalc_base::types::{CellStyles, Font};
+
+    #[test]
+    fn only_builtin_styles_have_a_builtin_id() {
+        let cell_style = |name: &str, xf_id, builtin_id| CellStyles {
+            name: name.to_string(),
+            xf_id,
+            builtin_id,
+        };
+        let styles = Styles {
+            cell_styles: vec![
+                cell_style("Normal", 0, Some(0)),
+                cell_style("Good", 1, Some(26)),
+                cell_style("My style", 2, None),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            get_cell_styles_xml(&styles),
+            "<cellStyles count=\"3\">\
+             <cellStyle xfId=\"0\" name=\"Normal\" builtinId=\"0\"/>\
+             <cellStyle xfId=\"1\" name=\"Good\" builtinId=\"26\"/>\
+             <cellStyle xfId=\"2\" name=\"My style\"/>\
+             </cellStyles>"
+        );
+    }
 
     // The schema (CT_Font) is a sequence: the children must come in this order
     // or strict readers (the Open XML SDK validator) refuse the file.
