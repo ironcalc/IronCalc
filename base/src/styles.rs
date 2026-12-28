@@ -196,7 +196,7 @@ impl Styles {
         let cell_style = CellStyles {
             name: style_name.to_string(),
             xf_id,
-            builtin_id: 0,
+            builtin_id: None,
         };
         self.cell_styles.push(cell_style);
         Ok(())
@@ -407,11 +407,11 @@ impl Styles {
     }
 
     /// Returns true if the named style is built-in and cannot be deleted or modified.
-    /// In OOXML, only "Normal" has builtinId=0; all other built-ins have builtinId > 0.
-    /// Custom styles also have builtinId=0 (absent attribute), so we distinguish by name for the zero case.
+    /// A style called "Normal" is always protected, even if a file does not give its built-in id.
     pub fn is_builtin_style(&self, style_name: &str) -> bool {
         self.cell_styles.iter().any(|cs| {
-            cs.name == style_name && (cs.builtin_id > 0 || cs.name.eq_ignore_ascii_case("Normal"))
+            cs.name == style_name
+                && (cs.builtin_id.is_some() || cs.name.eq_ignore_ascii_case("Normal"))
         })
     }
 

@@ -193,7 +193,7 @@ fn apply_named_style_with_invalid_xf_id_errors() {
         .push(crate::types::CellStyles {
             name: "corrupt".to_string(),
             xf_id: 999,
-            builtin_id: 0,
+            builtin_id: None,
         });
     let err = model.on_apply_named_style("corrupt").unwrap_err();
     assert!(err.contains("invalid xf id"), "unexpected error: {err}");

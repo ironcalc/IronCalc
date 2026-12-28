@@ -310,7 +310,10 @@ pub(super) fn load_styles<R: Read + std::io::Seek>(
     for cell_style in cell_style_nodes.iter().flat_map(|n| n.children()) {
         let name = get_attribute(cell_style, "name")?.to_string();
         let xf_id = get_number(cell_style, "xfId");
-        let builtin_id = get_number(cell_style, "builtinId");
+        // Custom styles do not have a builtinId
+        let builtin_id = cell_style
+            .attribute("builtinId")
+            .and_then(|id| id.parse::<i32>().ok());
         // NB: A builtin style could be hidden (this is removed in the UI)
         // <cellStyle name="Linked Cell" xfId="8" builtinId="24" hidden="1"/>
         // NB: A builtin style could be modified
