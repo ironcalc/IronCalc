@@ -10,6 +10,7 @@ use super::xml::XmlNode;
 
 use crate::error::XlsxError;
 
+use super::shared_strings::decode_xlsx_escapes;
 use super::util::{get_attribute, get_bool, get_bool_false, get_color_indexed, get_number};
 
 /// Reads the workbook's `<colors><indexedColors>` palette override (OOXML §18.8.27) from the
@@ -308,7 +309,7 @@ pub(super) fn load_styles<R: Read + std::io::Seek>(
         .children()
         .find(|n| n.has_tag_name("cellStyles"));
     for cell_style in cell_style_nodes.iter().flat_map(|n| n.children()) {
-        let name = get_attribute(cell_style, "name")?.to_string();
+        let name = decode_xlsx_escapes(get_attribute(cell_style, "name")?);
         let xf_id = get_number(cell_style, "xfId");
         let builtin_id = get_number(cell_style, "builtinId");
         // NB: A builtin style could be hidden (this is removed in the UI)
