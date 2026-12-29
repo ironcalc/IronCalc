@@ -152,7 +152,8 @@ pub(crate) fn cf_sqref_anchor(sqref: &str) -> Option<(i32, i32)> {
 
 impl<'a> Model<'a> {
     /// Returns updated formula strings for all cells whose formulas reference
-    /// cells inside `area`, excluding cells that are themselves inside `area`.
+    /// cells inside `area`, excluding cells inside `area` and (when pasting on
+    /// the same sheet) cells inside the pasted destination range.
     /// Used during cut-paste to propagate the move to external observers.
     ///
     /// Returns `(sheet_index, row, column, new_formula_string)` for each cell
@@ -160,6 +161,7 @@ impl<'a> Model<'a> {
     pub(crate) fn get_external_formula_updates_for_cut(
         &mut self,
         area: &Area,
+        target_sheet: u32,
         target_row: i32,
         target_column: i32,
     ) -> Result<Vec<(u32, i32, i32, String)>, String> {
@@ -171,7 +173,7 @@ impl<'a> Model<'a> {
 
         let num_sheets = self.workbook.worksheets.len();
 
-        // Phase 1 – collect formula cells outside the cut area (immutable reads only)
+        // Phase 1 – collect formula cells outside the cut and pasted areas (immutable reads only)
         let mut candidates: Vec<(u32, i32, i32, String)> = Vec::new();
         for ws_idx in 0..num_sheets {
             let ws_idx_u32 = ws_idx as u32;
@@ -183,12 +185,20 @@ impl<'a> Model<'a> {
                     .filter_map(|(row, col, cell)| {
                         cell.get_formula()?;
                         // skip cells inside the area being moved
-                        if ws_idx_u32 == area.sheet
+                        let in_source = ws_idx_u32 == area.sheet
                             && row >= area.row
                             && row < area.row + area.height
                             && col >= area.column
-                            && col < area.column + area.width
-                        {
+                            && col < area.column + area.width;
+                        // skip cells inside the pasted area on the same sheet so their
+                        // already-moved formulas are not shifted a second time
+                        let in_target = ws_idx_u32 == area.sheet
+                            && target_sheet == area.sheet
+                            && row >= target_row
+                            && row < target_row + area.height
+                            && col >= target_column
+                            && col < target_column + area.width;
+                        if in_source || in_target {
                             return None;
                         }
                         Some((row, col))

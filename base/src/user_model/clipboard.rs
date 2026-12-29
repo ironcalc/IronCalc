@@ -762,6 +762,7 @@ impl<'a> UserModel<'a> {
                 let ext_area = block.source_area(source_sheet);
                 let ext_updates = self.model.get_external_formula_updates_for_cut(
                     &ext_area,
+                    sheet,
                     block.target_row,
                     block.target_column,
                 )?;
