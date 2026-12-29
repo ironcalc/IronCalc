@@ -349,12 +349,8 @@ impl<'a> Model<'a> {
                                     count += 1.0;
                                     sum += value;
                                 }
-                                ArrayNode::Boolean(b) => {
-                                    count += 1.0;
-                                    if b {
-                                        sum += 1.0;
-                                    }
-                                }
+                                // Unlike in a cell, a boolean in an array is ignored
+                                ArrayNode::Boolean(_) => {}
                                 ArrayNode::String(_) => count += 1.0,
                                 ArrayNode::Error(error) => {
                                     return CalcResult::Error {

@@ -104,20 +104,27 @@ fn test_fn_averagea_arrays() {
     model._set("B4", "1");
     // (5 + 3 + 8 + 1) / 4
     model._set("A1", "=AVERAGEA(B1:B4*1)");
-    // TRUE is 1, FALSE and text are 0: (1 + 1 + 0 + 0 + 5) / 5
+    // Booleans are ignored and text is 0: (1 + 0 + 5) / 3
     model._set("A2", "=AVERAGEA({1,TRUE,FALSE,\"a\",5})");
     model._set("A3", "=AVERAGEA(1/{1,0})");
-    // A comparison gives TRUE, FALSE, TRUE, FALSE
+    // A comparison gives only booleans, so there is nothing to average
     model._set("A4", "=AVERAGEA(B1:B4>4)");
     // An array next to a cell reference: (2 + 4 + 5) / 3
     model._set("A5", "=AVERAGEA({2,4},B1)");
+    // Without a value for the 0, IF gives {5,FALSE}
+    model._set("A6", "=AVERAGEA(IF({1,0},5))");
+    // As an argument or in a cell a boolean counts: (1 + 3 + 1) / 3
+    model._set("C1", "true");
+    model._set("A7", "=AVERAGEA(TRUE,{TRUE,3},C1)");
     model.evaluate();
 
     assert_eq!(model._get_text("A1"), *"4.25");
-    assert_eq!(model._get_text("A2"), *"1.4");
+    assert_eq!(model._get_text("A2"), *"2");
     assert_eq!(model._get_text("A3"), *"#DIV/0!");
-    assert_eq!(model._get_text("A4"), *"0.5");
+    assert_eq!(model._get_text("A4"), *"#DIV/0!");
     assert_eq!(model._get_text("A5"), *"3.666666667");
+    assert_eq!(model._get_text("A6"), *"5");
+    assert_eq!(model._get_text("A7"), *"1.666666667");
 }
 
 #[test]
