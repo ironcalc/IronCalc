@@ -190,3 +190,27 @@ fn bessel_kn_known_values() {
         );
     }
 }
+
+// These used to take seconds or never end
+#[test]
+fn bessel_in_non_finite_terms() {
+    assert!(bessel_i(i32::MAX, 1e300).is_infinite());
+    assert!(bessel_i(i32::MAX, f64::INFINITY).is_infinite());
+    assert!(bessel_i(i32::MAX, f64::NAN).is_nan());
+}
+
+#[test]
+fn bessel_kn_huge_order() {
+    assert!(bessel_k(i32::MAX, 1.0).is_infinite());
+    // K_0 and K_1 underflow, and so does the recurrence
+    assert_eq!(bessel_k(i32::MAX, 800.0), 0.0);
+}
+
+#[test]
+fn bessel_kn_non_finite_arguments() {
+    for n in [0, 1, 5] {
+        assert_eq!(bessel_k(n, f64::INFINITY), 0.0);
+        assert!(bessel_k(n, f64::NEG_INFINITY).is_nan());
+        assert!(bessel_k(n, f64::NAN).is_nan());
+    }
+}
