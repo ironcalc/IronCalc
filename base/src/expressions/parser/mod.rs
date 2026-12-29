@@ -431,7 +431,10 @@ pub enum Node {
 
 /// What the internal parse functions return. `parse` turns the error into a
 /// `Node::ParseErrorKind`.
-pub(crate) type ParseResult<T> = Result<T, ParseError>;
+pub(crate) type ParseResult<T> = Result<T, Box<ParseError>>;
+
+const MAX_PARSE_DEPTH: usize = 65;
+const MAX_CHAIN_DEPTH: usize = 256;
 
 #[derive(Clone)]
 pub struct Parser<'a> {
@@ -458,6 +461,7 @@ pub struct Parser<'a> {
     /// function/name completion even when the surrounding parse succeeds (`SU`,
     /// `A1+F`) or fails for an unrelated reason (`IF(VLOOK`). See that method.
     trailing_name: Option<(String, usize)>,
+    depth: usize,
 }
 
 pub fn new_parser_english<'a>(
@@ -496,6 +500,7 @@ impl<'a> Parser<'a> {
             language,
             expecting_here: vec![ExpectedTokens::Other],
             trailing_name: None,
+            depth: 0,
         }
     }
     pub fn set_lexer_mode(&mut self, mode: lexer::LexerMode) {
@@ -570,7 +575,7 @@ impl<'a> Parser<'a> {
         self.bound_names.clear();
         let mut node = match result {
             Ok(node) => node,
-            Err(error) => return error.into(),
+            Err(error) => return (*error).into(),
         };
         if !self.named_functions.is_empty() {
             // A reference to a named function takes the name as it was
@@ -641,6 +646,7 @@ impl<'a> Parser<'a> {
         // At the top level a formula may start with an expression or a range.
         self.expecting_here = vec![ExpectedTokens::Range, ExpectedTokens::Other];
         self.trailing_name = None;
+        self.depth = 0;
         let node = self.parse_expr()?;
         // A union needs no parentheses at the top level: `=A1,B1`, or a
         // defined name that is `Sheet1!$A$1:$B$2,Sheet1!$D$6:$E$7`
@@ -648,12 +654,12 @@ impl<'a> Parser<'a> {
         // The whole formula must be one expression: `=1+1 2` or `=SUM(1,2))`
         // is an error, not `=1+1` with the rest silently dropped.
         if let Err(err) = self.lexer.expect(TokenType::EOF) {
-            return Err(ParseError {
+            return Err(Box::new(ParseError {
                 formula: self.lexer.get_formula(),
                 expecting: vec![ExpectedTokens::Other],
                 position: err.position,
                 message: err.message,
-            });
+            }));
         }
         Ok(node)
     }
@@ -776,10 +782,35 @@ impl<'a> Parser<'a> {
         None
     }
 
+    fn depth_error(&self) -> ParseError {
+        ParseError {
+            formula: self.lexer.get_formula(),
+            expecting: vec![ExpectedTokens::Other],
+            position: self.lexer.get_position() as usize,
+            message: "Formula is too deeply nested".to_string(),
+        }
+    }
+
     fn parse_expr(&mut self) -> ParseResult<Node> {
+        self.depth += 1;
+        if self.depth > MAX_PARSE_DEPTH {
+            self.depth -= 1;
+            return Err(Box::new(self.depth_error()));
+        }
+        let result = self.parse_expr_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_expr_inner(&mut self) -> ParseResult<Node> {
         let mut t = self.parse_concat()?;
         let mut next_token = self.lexer.peek_token();
+        let mut chain_depth = 0usize;
         while let TokenType::Compare(op) = next_token {
+            chain_depth += 1;
+            if chain_depth > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             let p = self.parse_concat()?;
             t = Node::CompareKind {
@@ -795,7 +826,12 @@ impl<'a> Parser<'a> {
     fn parse_concat(&mut self) -> ParseResult<Node> {
         let mut t = self.parse_term()?;
         let mut next_token = self.lexer.peek_token();
+        let mut chain_depth = 0usize;
         while next_token == TokenType::And {
+            chain_depth += 1;
+            if chain_depth > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             let p = self.parse_term()?;
             t = Node::OpConcatenateKind {
@@ -810,7 +846,12 @@ impl<'a> Parser<'a> {
     fn parse_term(&mut self) -> ParseResult<Node> {
         let mut t = self.parse_factor()?;
         let mut next_token = self.lexer.peek_token();
+        let mut chain_depth = 0usize;
         while let TokenType::Addition(op) = next_token {
+            chain_depth += 1;
+            if chain_depth > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             let p = self.parse_factor()?;
             t = Node::OpSumKind {
@@ -827,7 +868,12 @@ impl<'a> Parser<'a> {
     fn parse_factor(&mut self) -> ParseResult<Node> {
         let mut t = self.parse_prod()?;
         let mut next_token = self.lexer.peek_token();
+        let mut chain_depth = 0usize;
         while let TokenType::Product(op) = next_token {
+            chain_depth += 1;
+            if chain_depth > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             let p = self.parse_prod()?;
             t = Node::OpProductKind {
@@ -843,7 +889,12 @@ impl<'a> Parser<'a> {
     fn parse_prod(&mut self) -> ParseResult<Node> {
         let mut t = self.parse_power()?;
         let mut next_token = self.lexer.peek_token();
+        let mut chain_depth = 0usize;
         while next_token == TokenType::Power {
+            chain_depth += 1;
+            if chain_depth > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             let p = self.parse_power()?;
             t = Node::OpPowerKind {
@@ -860,11 +911,14 @@ impl<'a> Parser<'a> {
         // Every minus is kept: two of them do not cancel out, `--x` turns `x`
         // into a number, which is what it is written for. A plus does nothing
         // at all, `+x` is `x`, text or boolean as it may be.
-        let mut minus_count = 0;
+        let mut minus_count = 0usize;
         while let TokenType::Addition(op) = next_token {
             self.lexer.advance_token();
             if op == token::OpSum::Minus {
                 minus_count += 1;
+                if minus_count > MAX_CHAIN_DEPTH {
+                    return Err(Box::new(self.depth_error()));
+                }
             }
             next_token = self.lexer.peek_token();
         }
@@ -877,7 +931,12 @@ impl<'a> Parser<'a> {
             }
         }
         next_token = self.lexer.peek_token();
+        let mut percent_count = 0usize;
         while next_token == TokenType::Percent {
+            percent_count += 1;
+            if minus_count + percent_count > MAX_CHAIN_DEPTH {
+                return Err(Box::new(self.depth_error()));
+            }
             self.lexer.advance_token();
             t = Node::UnaryKind {
                 kind: token::OpUnary::Percentage,
@@ -991,21 +1050,21 @@ impl<'a> Parser<'a> {
                 if let Node::NumberKind(n) = *right {
                     ArrayNode::Number(-n)
                 } else {
-                    return Err(ParseError {
+                    return Err(Box::new(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         message: "Invalid value in array".to_string(),
                         position: self.lexer.get_position() as usize,
-                    });
+                    }));
                 }
             }
             _ => {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     message: "Invalid value in array".to_string(),
                     position: self.lexer.get_position() as usize,
-                });
+                }));
             }
         };
         row.push(first_element);
@@ -1024,21 +1083,21 @@ impl<'a> Parser<'a> {
                     if let Node::NumberKind(n) = *right {
                         ArrayNode::Number(-n)
                     } else {
-                        return Err(ParseError {
+                        return Err(Box::new(ParseError {
                             formula: self.lexer.get_formula(),
                             expecting: vec![ExpectedTokens::Other],
                             message: "Invalid value in array".to_string(),
                             position: self.lexer.get_position() as usize,
-                        });
+                        }));
                     }
                 }
                 _ => {
-                    return Err(ParseError {
+                    return Err(Box::new(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         message: "Invalid value in array".to_string(),
                         position: self.lexer.get_position() as usize,
-                    });
+                    }));
                 }
             };
             row.push(value);
@@ -1065,12 +1124,12 @@ impl<'a> Parser<'a> {
                 let t = self.parse_union(t)?;
 
                 if let Err(err) = self.lexer.expect(TokenType::RightParenthesis) {
-                    return Err(ParseError {
+                    return Err(Box::new(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         position: err.position,
                         message: err.message,
-                    });
+                    }));
                 }
                 t
             }
@@ -1091,23 +1150,23 @@ impl<'a> Parser<'a> {
                     let row = self.parse_array_row()?;
                     next_token = self.lexer.peek_token();
                     if row.len() != length {
-                        return Err(ParseError {
+                        return Err(Box::new(ParseError {
                             formula: self.lexer.get_formula(),
                             expecting: vec![ExpectedTokens::Other],
                             position: self.lexer.get_position() as usize,
                             message: "All rows in an array should be the same length".to_string(),
-                        });
+                        }));
                     }
                     matrix.push(row);
                 }
 
                 if let Err(err) = self.lexer.expect(TokenType::RightBrace) {
-                    return Err(ParseError {
+                    return Err(Box::new(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         position: err.position,
                         message: err.message,
-                    });
+                    }));
                 }
                 Node::ArrayKind(matrix)
             }
@@ -1226,205 +1285,30 @@ impl<'a> Parser<'a> {
                     },
                 }
             }
-            TokenType::Ident(name) => {
-                let next_token = self.lexer.peek_token();
-                // If this identifier is the last token before the cursor (its
-                // peek is EOF), the user is mid-typing a name here. Record it so
-                // `parse_at_cursor` can offer function/name completion. We are in
-                // a name/operand position by construction, so this never fires
-                // for an identifier glued to a completed operand: the `m` in
-                // `1m` is leftover input, never reached as a primary.
-                if next_token == TokenType::EOF {
-                    let end = self.lexer.get_position() as usize;
-                    let start = end.saturating_sub(name.chars().count());
-                    self.trailing_name = Some((name.clone(), start));
-                }
-                if next_token == TokenType::LeftParenthesis {
-                    self.lexer.advance_token();
-                    // It's a function call "SUM(.."
-                    // _xlfn.LAMBDA(_xlpm.a,_xlpm.b, SQRT(_xlpm.a*_xlpm.a+_xlpm.b*_xlpm.b))(3,4)
-                    if &name == "_xlfn.LAMBDA" || &name.to_uppercase() == "LAMBDA" {
-                        return self.parse_lambda();
-                    }
-                    // The user-facing name, without the xlsx import prefixes.
-                    let display_name = name
-                        .trim_start_matches("_xlfn._xlws.")
-                        .trim_start_matches("_xlfn.")
-                        .trim_start_matches("_xlpm.")
-                        .trim_start_matches("_xludf.")
-                        .to_string();
-                    let args = self.parse_call_args(&display_name)?;
-                    // We should do this *only* importing functions from xlsx: Implicit Intersection
-                    if &name == "_xlfn.SINGLE" {
-                        if args.len() != 1 {
-                            return Err(ParseError {
-                                formula: self.lexer.get_formula(),
-                                expecting: vec![ExpectedTokens::Other],
-                                position: self.lexer.get_position() as usize,
-                                message: "Implicit Intersection requires just one argument"
-                                    .to_string(),
-                            });
-                        }
-                        return Ok(Node::ImplicitIntersection {
-                            automatic: false,
-                            child: Box::new(args[0].clone()),
-                        });
-                    }
-                    // We should do this *only* importing functions from xlsx: Spill Range Operator
-                    if &name == "_xlfn.ANCHORARRAY" {
-                        if args.len() != 1 {
-                            return Err(ParseError {
-                                formula: self.lexer.get_formula(),
-                                expecting: vec![ExpectedTokens::Other],
-                                position: self.lexer.get_position() as usize,
-                                message: "ANCHORARRAY requires one argument".to_string(),
-                            });
-                        }
-                        return Ok(Node::SpillRangeOperator {
-                            child: Box::new(args[0].clone()),
-                        });
-                    }
-                    // xludf: a function that is not built-in, even if a
-                    // built-in function of this language is called the same
-                    // (`TRUE()` typed in Spanish, where it is `VERDADERO`).
-                    // It is how Excel writes a function it does not know.
-                    if let Some(name) = name.strip_prefix("_xludf.") {
-                        return Ok(Node::NamedFunctionKind {
-                            name: name.to_string(),
-                            args,
-                            id: None,
-                        });
-                    }
-                    // We should do this *only* importing functions from xlsx
-                    if let Some(function_kind) = self
-                        .language
-                        .functions
-                        .lookup(name.trim_start_matches("_xlfn._xlws."))
-                    {
-                        return Ok(Node::FunctionKind {
-                            kind: function_kind,
-                            args,
-                        });
-                    }
-
-                    if let Some(function_kind) = self
-                        .language
-                        .functions
-                        .lookup(name.trim_start_matches("_xlfn."))
-                    {
-                        return Ok(Node::FunctionKind {
-                            kind: function_kind,
-                            args,
-                        });
-                    }
-                    return Ok(Node::NamedFunctionKind {
-                        name: name.trim_start_matches("_xlpm.").to_string(),
-                        args,
-                        id: None,
-                    });
-                }
-                let context = &self.context;
-
-                let context_sheet_index = match self.get_sheet_index_by_name(&context.sheet) {
-                    Some(i) => i,
-                    None => {
-                        return Err(ParseError {
-                            formula: self.lexer.get_formula(),
-                            expecting: vec![ExpectedTokens::Other],
-                            position: 0,
-                            message: format!("sheet not found: {}", context.sheet),
-                        });
-                    }
-                };
-
-                // A parameter of the named function this is the body of.
-                // Matching is case-sensitive, like the evaluation.
-                if self.bound_names.contains(&name) {
-                    return Ok(Node::NamedVariableKind { name, id: None });
-                }
-
-                // Could be a defined name or a table
-                if let Some((scope, formula)) = self.get_defined_name(&name, context_sheet_index) {
-                    return Ok(Node::DefinedNameKind {
-                        name,
-                        scope,
-                        formula,
-                        sheet: None,
-                    });
-                }
-                let name_lower = name.to_lowercase();
-                for table_name in self.tables.keys() {
-                    if table_name.to_lowercase() == name_lower {
-                        return Ok(Node::TableNameKind(name));
-                    }
-                }
-                // xlpm: Excel Lambda Parameter
-                let name = name.trim_start_matches("_xlpm.").to_string();
-                Node::NamedVariableKind { name, id: None }
-            }
+            TokenType::Ident(name) => return self.parse_ident(name),
             // A defined name qualified with a sheet: Sheet1!MyName
             // It is the name local to that sheet if there is one, the
             // workbook name otherwise.
             TokenType::QualifiedIdent { sheet, name } => {
-                let (sheet_index, sheet) = match self.resolve_sheet(&sheet) {
-                    Some(resolved) => resolved,
-                    None => {
-                        return Err(ParseError {
-                            formula: self.lexer.get_formula(),
-                            expecting: vec![ExpectedTokens::Other],
-                            position: 0,
-                            message: format!("sheet not found: {sheet}"),
-                        });
-                    }
-                };
-                // An unknown name keeps the scope of the sheet, and evaluates
-                // to #NAME?
-                let (name, (scope, formula)) = match self.get_defined_name(&name, sheet_index) {
-                    Some(defined_name) => (name, defined_name),
-                    None => {
-                        // A named function qualified with a sheet takes its
-                        // defined name
-                        let name = self
-                            .named_function_name(&name, Some(sheet_index))
-                            .unwrap_or(name);
-                        (name, (Some(sheet_index), String::new()))
-                    }
-                };
-                let display_name = name.clone();
-                let defined_name = Node::DefinedNameKind {
-                    name,
-                    scope,
-                    formula,
-                    sheet: Some((sheet_index, sheet)),
-                };
-                // A call of a named function qualified with a sheet: `Sheet1!MyFn(3)`
-                if self.lexer.peek_token() == TokenType::LeftParenthesis {
-                    self.lexer.advance_token();
-                    let args = self.parse_call_args(&display_name)?;
-                    return Ok(Node::LambdaCallKind {
-                        lambda: Box::new(defined_name),
-                        args,
-                    });
-                }
-                defined_name
+                return self.parse_qualified_ident(sheet, name);
             }
             TokenType::Error(kind) => Node::ErrorKind(kind),
             TokenType::Illegal(error) => {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: error.position,
                     message: error.message,
-                })
+                }))
             }
             TokenType::EOF => {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     // The deepest frame to reach EOF knows what it was expecting.
                     expecting: self.expecting_here.clone(),
                     position: self.lexer.get_position() as usize,
                     message: "Unexpected end of input.".to_string(),
-                });
+                }));
             }
             TokenType::Boolean(value) => {
                 // Could be a function call "TRUE()"
@@ -1436,12 +1320,12 @@ impl<'a> Parser<'a> {
                     let fn_name = if value { "TRUE" } else { "FALSE" };
                     let args = self.parse_function_args(fn_name)?;
                     if let Err(err) = self.lexer.expect(TokenType::RightParenthesis) {
-                        return Err(ParseError {
+                        return Err(Box::new(ParseError {
                             formula: self.lexer.get_formula(),
                             expecting: vec![ExpectedTokens::Other],
                             position: err.position,
                             message: err.message,
-                        });
+                        }));
                     }
                     if value {
                         return Ok(Node::FunctionKind {
@@ -1459,48 +1343,48 @@ impl<'a> Parser<'a> {
             }
             TokenType::Compare(_) => {
                 // A primary Node cannot start with an operator
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: 'COMPARE'".to_string(),
-                });
+                }));
             }
             TokenType::Addition(_) => {
                 // A primary Node cannot start with an operator
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: 'SUM'".to_string(),
-                });
+                }));
             }
             TokenType::Product(_) => {
                 // A primary Node cannot start with an operator
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: 'PRODUCT'".to_string(),
-                });
+                }));
             }
             TokenType::Power => {
                 // A primary Node cannot start with an operator
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: 'POWER'".to_string(),
-                });
+                }));
             }
             TokenType::At => {
                 // A primary Node cannot start with an operator
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: '@'".to_string(),
-                });
+                }));
             }
             TokenType::RightParenthesis
             | TokenType::RightBracket
@@ -1513,217 +1397,404 @@ impl<'a> Parser<'a> {
             | TokenType::And
             | TokenType::Spill
             | TokenType::Percent => {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: format!("Unexpected token: '{next_token:?}'"),
-                })
+                }))
             }
             TokenType::LeftBracket => {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: 0,
                     message: "Unexpected token: '['".to_string(),
-                })
+                }))
             }
             TokenType::StructuredReference {
                 table_name,
                 specifier,
                 table_reference,
             } => {
-                // We will try to convert to a normal reference
-                // table_name[column_name] => cell1:cell2
-                // table_name[[#This Row], [column_name]:[column_name]] => cell1:cell2
-                let context = &self.context;
-                let context_sheet_index = match self.get_sheet_index_by_name(&context.sheet) {
-                    Some(i) => i,
-                    None => {
-                        return Err(ParseError {
-                            formula: self.lexer.get_formula(),
-                            expecting: vec![ExpectedTokens::Other],
-                            position: 0,
-                            message: format!("sheet not found: {}", context.sheet),
-                        });
-                    }
-                };
-                // table-name => table
-                let table = match self.tables.get(&table_name) {
-                    Some(t) => t,
-                    None => {
-                        let message = format!(
-                            "Table not found: '{table_name}' at '{}!{}{}'",
-                            context.sheet,
-                            number_to_column(context.column)
-                                .unwrap_or(format!("{}", context.column)),
-                            context.row
-                        );
-                        return Err(ParseError {
-                            formula: self.lexer.get_formula(),
-                            expecting: vec![ExpectedTokens::Other],
-                            position: 0,
-                            message,
-                        });
-                    }
-                };
-                let table_sheet_index = match self.get_sheet_index_by_name(&table.sheet_name) {
-                    Some(i) => i,
-                    None => {
-                        return Err(ParseError {
-                            formula: self.lexer.get_formula(),
-                            expecting: vec![ExpectedTokens::Other],
-                            position: 0,
-                            message: format!("table sheet not found: {}", table.sheet_name),
-                        });
-                    }
-                };
-
-                let sheet_name = if table_sheet_index == context_sheet_index {
-                    None
-                } else {
-                    Some(table.sheet_name.clone())
-                };
-
-                // context must be with tables.reference
-                #[allow(clippy::expect_used)]
-                let (column_start, mut row_start, column_end, mut row_end) =
-                    parse_range(&table.reference).expect("Failed parsing range");
-
-                let totals_row_count = table.totals_row_count as i32;
-                let header_row_count = table.header_row_count as i32;
-                row_end -= totals_row_count;
-
-                match specifier {
-                    Some(token::TableSpecifier::ThisRow) => {
-                        row_start = context.row;
-                        row_end = context.row;
-                    }
-                    Some(token::TableSpecifier::Totals) => {
-                        if totals_row_count != 0 {
-                            row_start = row_end + 1;
-                            row_end = row_start;
-                        } else {
-                            // Table1[#Totals] is #REF! if Table1 does not have totals
-                            return Ok(Node::ErrorKind(token::Error::REF));
-                        }
-                    }
-                    Some(token::TableSpecifier::Headers) => {
-                        row_end = row_start;
-                    }
-                    Some(token::TableSpecifier::Data) => {
-                        row_start += header_row_count;
-                    }
-                    Some(token::TableSpecifier::All) => {
-                        if totals_row_count != 0 {
-                            row_end += 1;
-                        }
-                    }
-                    Some(token::TableSpecifier::HeadersData) => {}
-                    Some(token::TableSpecifier::DataTotals) => {
-                        row_start += header_row_count;
-                        if totals_row_count != 0 {
-                            row_end += 1;
-                        }
-                    }
-                    None => {
-                        // skip the headers
-                        row_start += header_row_count;
-                    }
-                }
-                match table_reference {
-                    None => Node::RangeKind {
-                        sheet_name,
-                        sheet_index: table_sheet_index,
-                        absolute_row1: true,
-                        absolute_column1: true,
-                        row1: row_start,
-                        column1: column_start,
-                        absolute_row2: true,
-                        absolute_column2: true,
-                        row2: row_end,
-                        column2: column_end,
-                    },
-                    Some(TableReference::ColumnReference(s)) => {
-                        let column_index = match get_table_column_by_name(&s, table) {
-                            Some(s) => s + column_start,
-                            None => {
-                                return Err(ParseError {
-                                    formula: self.lexer.get_formula(),
-                                    expecting: vec![ExpectedTokens::Other],
-                                    position: self.lexer.get_position() as usize,
-                                    message: format!("Expecting column: {s} in table {table_name}"),
-                                });
-                            }
-                        };
-                        if row_start == row_end {
-                            return Ok(Node::ReferenceKind {
-                                sheet_name,
-                                sheet_index: table_sheet_index,
-                                absolute_row: true,
-                                absolute_column: true,
-                                row: row_start,
-                                column: column_index,
-                            });
-                        }
-                        Node::RangeKind {
-                            sheet_name,
-                            sheet_index: table_sheet_index,
-                            absolute_row1: true,
-                            absolute_column1: true,
-                            row1: row_start,
-                            column1: column_index,
-                            absolute_row2: true,
-                            absolute_column2: true,
-                            row2: row_end,
-                            column2: column_index,
-                        }
-                    }
-                    Some(TableReference::RangeReference((left, right))) => {
-                        let left_column_index = match get_table_column_by_name(&left, table) {
-                            Some(f) => f + column_start,
-                            None => {
-                                return Err(ParseError {
-                                    formula: self.lexer.get_formula(),
-                                    expecting: vec![ExpectedTokens::Other],
-                                    position: self.lexer.get_position() as usize,
-                                    message: format!(
-                                        "Expecting column: {left} in table {table_name}"
-                                    ),
-                                });
-                            }
-                        };
-
-                        let right_column_index = match get_table_column_by_name(&right, table) {
-                            Some(f) => f + column_start,
-                            None => {
-                                return Err(ParseError {
-                                    formula: self.lexer.get_formula(),
-                                    expecting: vec![ExpectedTokens::Other],
-                                    position: self.lexer.get_position() as usize,
-                                    message: format!(
-                                        "Expecting column: {right} in table {table_name}"
-                                    ),
-                                });
-                            }
-                        };
-                        Node::RangeKind {
-                            sheet_name,
-                            sheet_index: table_sheet_index,
-                            absolute_row1: true,
-                            absolute_column1: true,
-                            row1: row_start,
-                            column1: left_column_index,
-                            absolute_row2: true,
-                            absolute_column2: true,
-                            row2: row_end,
-                            column2: right_column_index,
-                        }
-                    }
-                }
+                return self.parse_structured_reference(table_name, specifier, table_reference);
             }
         };
         Ok(node)
+    }
+
+    #[inline(never)]
+    fn parse_ident(&mut self, name: String) -> ParseResult<Node> {
+        let next_token = self.lexer.peek_token();
+        // If this identifier is the last token before the cursor (its
+        // peek is EOF), the user is mid-typing a name here. Record it so
+        // `parse_at_cursor` can offer function/name completion. We are in
+        // a name/operand position by construction, so this never fires
+        // for an identifier glued to a completed operand: the `m` in
+        // `1m` is leftover input, never reached as a primary.
+        if next_token == TokenType::EOF {
+            let end = self.lexer.get_position() as usize;
+            let start = end.saturating_sub(name.chars().count());
+            self.trailing_name = Some((name.clone(), start));
+        }
+        if next_token == TokenType::LeftParenthesis {
+            self.lexer.advance_token();
+            // It's a function call "SUM(.."
+            // _xlfn.LAMBDA(_xlpm.a,_xlpm.b, SQRT(_xlpm.a*_xlpm.a+_xlpm.b*_xlpm.b))(3,4)
+            if &name == "_xlfn.LAMBDA" || &name.to_uppercase() == "LAMBDA" {
+                return self.parse_lambda();
+            }
+            // The user-facing name, without the xlsx import prefixes.
+            let display_name = name
+                .trim_start_matches("_xlfn._xlws.")
+                .trim_start_matches("_xlfn.")
+                .trim_start_matches("_xlpm.")
+                .trim_start_matches("_xludf.")
+                .to_string();
+            let args = self.parse_call_args(&display_name)?;
+            // We should do this *only* importing functions from xlsx: Implicit Intersection
+            if &name == "_xlfn.SINGLE" {
+                if args.len() != 1 {
+                    return Err(Box::new(ParseError {
+                        formula: self.lexer.get_formula(),
+                        expecting: vec![ExpectedTokens::Other],
+                        position: self.lexer.get_position() as usize,
+                        message: "Implicit Intersection requires just one argument".to_string(),
+                    }));
+                }
+                return Ok(Node::ImplicitIntersection {
+                    automatic: false,
+                    child: Box::new(args[0].clone()),
+                });
+            }
+            // We should do this *only* importing functions from xlsx: Spill Range Operator
+            if &name == "_xlfn.ANCHORARRAY" {
+                if args.len() != 1 {
+                    return Err(Box::new(ParseError {
+                        formula: self.lexer.get_formula(),
+                        expecting: vec![ExpectedTokens::Other],
+                        position: self.lexer.get_position() as usize,
+                        message: "ANCHORARRAY requires one argument".to_string(),
+                    }));
+                }
+                return Ok(Node::SpillRangeOperator {
+                    child: Box::new(args[0].clone()),
+                });
+            }
+            // xludf: a function that is not built-in, even if a
+            // built-in function of this language is called the same
+            // (`TRUE()` typed in Spanish, where it is `VERDADERO`).
+            // It is how Excel writes a function it does not know.
+            if let Some(name) = name.strip_prefix("_xludf.") {
+                return Ok(Node::NamedFunctionKind {
+                    name: name.to_string(),
+                    args,
+                    id: None,
+                });
+            }
+            // We should do this *only* importing functions from xlsx
+            if let Some(function_kind) = self
+                .language
+                .functions
+                .lookup(name.trim_start_matches("_xlfn._xlws."))
+            {
+                return Ok(Node::FunctionKind {
+                    kind: function_kind,
+                    args,
+                });
+            }
+
+            if let Some(function_kind) = self
+                .language
+                .functions
+                .lookup(name.trim_start_matches("_xlfn."))
+            {
+                return Ok(Node::FunctionKind {
+                    kind: function_kind,
+                    args,
+                });
+            }
+            return Ok(Node::NamedFunctionKind {
+                name: name.trim_start_matches("_xlpm.").to_string(),
+                args,
+                id: None,
+            });
+        }
+        let context = &self.context;
+
+        let context_sheet_index = match self.get_sheet_index_by_name(&context.sheet) {
+            Some(i) => i,
+            None => {
+                return Err(Box::new(ParseError {
+                    formula: self.lexer.get_formula(),
+                    expecting: vec![ExpectedTokens::Other],
+                    position: 0,
+                    message: format!("sheet not found: {}", context.sheet),
+                }));
+            }
+        };
+
+        // A parameter of the named function this is the body of.
+        // Matching is case-sensitive, like the evaluation.
+        if self.bound_names.contains(&name) {
+            return Ok(Node::NamedVariableKind { name, id: None });
+        }
+
+        // Could be a defined name or a table
+        if let Some((scope, formula)) = self.get_defined_name(&name, context_sheet_index) {
+            return Ok(Node::DefinedNameKind {
+                name,
+                scope,
+                formula,
+                sheet: None,
+            });
+        }
+        let name_lower = name.to_lowercase();
+        for table_name in self.tables.keys() {
+            if table_name.to_lowercase() == name_lower {
+                return Ok(Node::TableNameKind(name));
+            }
+        }
+        // xlpm: Excel Lambda Parameter
+        let name = name.trim_start_matches("_xlpm.").to_string();
+        Ok(Node::NamedVariableKind { name, id: None })
+    }
+
+    #[inline(never)]
+    fn parse_qualified_ident(&mut self, sheet: String, name: String) -> ParseResult<Node> {
+        let (sheet_index, sheet) = match self.resolve_sheet(&sheet) {
+            Some(resolved) => resolved,
+            None => {
+                return Err(Box::new(ParseError {
+                    formula: self.lexer.get_formula(),
+                    expecting: vec![ExpectedTokens::Other],
+                    position: 0,
+                    message: format!("sheet not found: {sheet}"),
+                }));
+            }
+        };
+        // An unknown name keeps the scope of the sheet, and evaluates
+        // to #NAME?
+        let (name, (scope, formula)) = match self.get_defined_name(&name, sheet_index) {
+            Some(defined_name) => (name, defined_name),
+            None => {
+                // A named function qualified with a sheet takes its
+                // defined name
+                let name = self
+                    .named_function_name(&name, Some(sheet_index))
+                    .unwrap_or(name);
+                (name, (Some(sheet_index), String::new()))
+            }
+        };
+        let display_name = name.clone();
+        let defined_name = Node::DefinedNameKind {
+            name,
+            scope,
+            formula,
+            sheet: Some((sheet_index, sheet)),
+        };
+        // A call of a named function qualified with a sheet: `Sheet1!MyFn(3)`
+        if self.lexer.peek_token() == TokenType::LeftParenthesis {
+            self.lexer.advance_token();
+            let args = self.parse_call_args(&display_name)?;
+            return Ok(Node::LambdaCallKind {
+                lambda: Box::new(defined_name),
+                args,
+            });
+        }
+        Ok(defined_name)
+    }
+
+    #[inline(never)]
+    fn parse_structured_reference(
+        &mut self,
+        table_name: String,
+        specifier: Option<token::TableSpecifier>,
+        table_reference: Option<TableReference>,
+    ) -> ParseResult<Node> {
+        // We will try to convert to a normal reference
+        // table_name[column_name] => cell1:cell2
+        // table_name[[#This Row], [column_name]:[column_name]] => cell1:cell2
+        let context = &self.context;
+        let context_sheet_index = match self.get_sheet_index_by_name(&context.sheet) {
+            Some(i) => i,
+            None => {
+                return Err(Box::new(ParseError {
+                    formula: self.lexer.get_formula(),
+                    expecting: vec![ExpectedTokens::Other],
+                    position: 0,
+                    message: format!("sheet not found: {}", context.sheet),
+                }));
+            }
+        };
+        // table-name => table
+        let table = match self.tables.get(&table_name) {
+            Some(t) => t,
+            None => {
+                let message = format!(
+                    "Table not found: '{table_name}' at '{}!{}{}'",
+                    context.sheet,
+                    number_to_column(context.column).unwrap_or(format!("{}", context.column)),
+                    context.row
+                );
+                return Err(Box::new(ParseError {
+                    formula: self.lexer.get_formula(),
+                    expecting: vec![ExpectedTokens::Other],
+                    position: 0,
+                    message,
+                }));
+            }
+        };
+        let table_sheet_index = match self.get_sheet_index_by_name(&table.sheet_name) {
+            Some(i) => i,
+            None => {
+                return Err(Box::new(ParseError {
+                    formula: self.lexer.get_formula(),
+                    expecting: vec![ExpectedTokens::Other],
+                    position: 0,
+                    message: format!("table sheet not found: {}", table.sheet_name),
+                }));
+            }
+        };
+
+        let sheet_name = if table_sheet_index == context_sheet_index {
+            None
+        } else {
+            Some(table.sheet_name.clone())
+        };
+
+        // context must be with tables.reference
+        #[allow(clippy::expect_used)]
+        let (column_start, mut row_start, column_end, mut row_end) =
+            parse_range(&table.reference).expect("Failed parsing range");
+
+        let totals_row_count = table.totals_row_count as i32;
+        let header_row_count = table.header_row_count as i32;
+        row_end -= totals_row_count;
+
+        match specifier {
+            Some(token::TableSpecifier::ThisRow) => {
+                row_start = context.row;
+                row_end = context.row;
+            }
+            Some(token::TableSpecifier::Totals) => {
+                if totals_row_count != 0 {
+                    row_start = row_end + 1;
+                    row_end = row_start;
+                } else {
+                    // Table1[#Totals] is #REF! if Table1 does not have totals
+                    return Ok(Node::ErrorKind(token::Error::REF));
+                }
+            }
+            Some(token::TableSpecifier::Headers) => {
+                row_end = row_start;
+            }
+            Some(token::TableSpecifier::Data) => {
+                row_start += header_row_count;
+            }
+            Some(token::TableSpecifier::All) => {
+                if totals_row_count != 0 {
+                    row_end += 1;
+                }
+            }
+            Some(token::TableSpecifier::HeadersData) => {}
+            Some(token::TableSpecifier::DataTotals) => {
+                row_start += header_row_count;
+                if totals_row_count != 0 {
+                    row_end += 1;
+                }
+            }
+            None => {
+                // skip the headers
+                row_start += header_row_count;
+            }
+        }
+        match table_reference {
+            None => Ok(Node::RangeKind {
+                sheet_name,
+                sheet_index: table_sheet_index,
+                absolute_row1: true,
+                absolute_column1: true,
+                row1: row_start,
+                column1: column_start,
+                absolute_row2: true,
+                absolute_column2: true,
+                row2: row_end,
+                column2: column_end,
+            }),
+            Some(TableReference::ColumnReference(s)) => {
+                let column_index = match get_table_column_by_name(&s, table) {
+                    Some(s) => s + column_start,
+                    None => {
+                        return Err(Box::new(ParseError {
+                            formula: self.lexer.get_formula(),
+                            expecting: vec![ExpectedTokens::Other],
+                            position: self.lexer.get_position() as usize,
+                            message: format!("Expecting column: {s} in table {table_name}"),
+                        }));
+                    }
+                };
+                if row_start == row_end {
+                    return Ok(Node::ReferenceKind {
+                        sheet_name,
+                        sheet_index: table_sheet_index,
+                        absolute_row: true,
+                        absolute_column: true,
+                        row: row_start,
+                        column: column_index,
+                    });
+                }
+                Ok(Node::RangeKind {
+                    sheet_name,
+                    sheet_index: table_sheet_index,
+                    absolute_row1: true,
+                    absolute_column1: true,
+                    row1: row_start,
+                    column1: column_index,
+                    absolute_row2: true,
+                    absolute_column2: true,
+                    row2: row_end,
+                    column2: column_index,
+                })
+            }
+            Some(TableReference::RangeReference((left, right))) => {
+                let left_column_index = match get_table_column_by_name(&left, table) {
+                    Some(f) => f + column_start,
+                    None => {
+                        return Err(Box::new(ParseError {
+                            formula: self.lexer.get_formula(),
+                            expecting: vec![ExpectedTokens::Other],
+                            position: self.lexer.get_position() as usize,
+                            message: format!("Expecting column: {left} in table {table_name}"),
+                        }));
+                    }
+                };
+
+                let right_column_index = match get_table_column_by_name(&right, table) {
+                    Some(f) => f + column_start,
+                    None => {
+                        return Err(Box::new(ParseError {
+                            formula: self.lexer.get_formula(),
+                            expecting: vec![ExpectedTokens::Other],
+                            position: self.lexer.get_position() as usize,
+                            message: format!("Expecting column: {right} in table {table_name}"),
+                        }));
+                    }
+                };
+                Ok(Node::RangeKind {
+                    sheet_name,
+                    sheet_index: table_sheet_index,
+                    absolute_row1: true,
+                    absolute_column1: true,
+                    row1: row_start,
+                    column1: left_column_index,
+                    absolute_row2: true,
+                    absolute_column2: true,
+                    row2: row_end,
+                    column2: right_column_index,
+                })
+            }
+        }
     }
 
     /// Parses the arguments of a call to `fn_name` and its closing
@@ -1745,12 +1816,12 @@ impl<'a> Parser<'a> {
             } else {
                 vec![ExpectedTokens::Other]
             };
-            return Err(ParseError {
+            return Err(Box::new(ParseError {
                 formula: self.lexer.get_formula(),
                 expecting,
                 position: err.position,
                 message: err.message,
-            });
+            }));
         }
         Ok(args)
     }
