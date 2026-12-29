@@ -267,6 +267,10 @@ impl<'a> UserModel<'a> {
             .model
             .get_style_for_cell(sheet, source_row, source_column)?;
         self.model.set_cell_style(sheet, row, column, &new_style)?;
+        let named_style = self
+            .model
+            .get_cell_named_style(sheet, source_row, source_column)?;
+        self.set_cell_named_style(sheet, row, column, &named_style, diff_list)?;
         diff_list.push(Diff::SetCellStyle {
             sheet,
             row,
@@ -500,6 +504,8 @@ impl<'a> UserModel<'a> {
                 // Compute the new style and set it
                 let new_style = self.model.get_style_for_cell(sheet, source_row, column)?;
                 self.model.set_cell_style(sheet, row, column, &new_style)?;
+                let named_style = self.model.get_cell_named_style(sheet, source_row, column)?;
+                self.set_cell_named_style(sheet, row, column, &named_style, &mut diff_list)?;
 
                 // Add the diffs
                 diff_list.push(Diff::SetCellStyle {
@@ -681,6 +687,8 @@ impl<'a> UserModel<'a> {
                 // Compute the new style and set it
 
                 self.model.set_cell_style(sheet, row, column, &new_style)?;
+                let named_style = self.model.get_cell_named_style(sheet, row, source_column)?;
+                self.set_cell_named_style(sheet, row, column, &named_style, &mut diff_list)?;
 
                 // Add the diffs
                 diff_list.push(Diff::SetCellStyle {

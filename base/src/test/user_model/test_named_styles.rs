@@ -607,3 +607,184 @@ fn cell_without_a_named_style_owns_what_it_changes() {
     let index = model.model.workbook.worksheet(0).unwrap().get_style(1, 1);
     assert_eq!(index, 0);
 }
+
+// Changes the fill and the font of "colored"
+fn restyle_colored(model: &mut UserModel) {
+    let mut style = model.get_named_style("colored").unwrap();
+    style.fill.color = color("#00FF00");
+    style.font.i = true;
+    model
+        .update_named_style("colored", "colored", &style, StyleIncludes::default())
+        .unwrap();
+}
+
+// Whether the cell took the changes of `restyle_colored`
+fn follows_colored(model: &UserModel, row: i32, column: i32) -> bool {
+    let style = model.get_cell_style(0, row, column).unwrap();
+    let fill = style.fill.color == color("#00FF00");
+    // a cell follows the whole style or nothing of it
+    assert_eq!(fill, style.font.i, "cell ({row}, {column})");
+    fill
+}
+
+fn copy_and_paste(model: &mut UserModel, source: (i32, i32), target: (i32, i32)) {
+    model.set_selected_cell(source.0, source.1).unwrap();
+    model
+        .set_selected_range(source.0, source.1, source.0, source.1)
+        .unwrap();
+    let clipboard = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(target.0, target.1).unwrap();
+    model
+        .set_selected_range(target.0, target.1, target.0, target.1)
+        .unwrap();
+    model
+        .paste_from_clipboard(0, clipboard.range, &clipboard.data, false)
+        .unwrap();
+}
+
+#[test]
+fn undo_apply_named_style_gives_back_the_previous_one() {
+    let mut model = new_model_with_blue_style();
+    let mut style = model.get_cell_style(0, 1, 1).unwrap();
+    style.font.b = true;
+    model
+        .create_named_style("other", &style, StyleIncludes::default())
+        .unwrap();
+    // A2 goes from "normal" to "colored" and then to "other", A1 to "colored"
+    apply_colored(&mut model, 2, 1);
+    model.on_apply_named_style("other").unwrap();
+    apply_colored(&mut model, 1, 1);
+    for _ in 0..2 {
+        // A1 is back to "normal" and A2 to "colored"
+        model.undo().unwrap();
+        model.undo().unwrap();
+        assert!(!model.get_cell_style(0, 2, 1).unwrap().font.b);
+        model.redo().unwrap();
+        model.redo().unwrap();
+        assert!(model.get_cell_style(0, 2, 1).unwrap().font.b);
+    }
+    model.undo().unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(!follows_colored(&model, 1, 1));
+    assert!(follows_colored(&model, 2, 1));
+}
+
+#[test]
+fn autofill_carries_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model.auto_fill_rows(&area(1, 1, 1, 1), 3).unwrap();
+    model.auto_fill_columns(&area(1, 1, 1, 1), 3).unwrap();
+    model.undo().unwrap();
+    model.redo().unwrap();
+
+    restyle_colored(&mut model);
+    for (row, column) in [(2, 1), (3, 1), (1, 2), (1, 3)] {
+        assert!(follows_colored(&model, row, column));
+    }
+}
+
+#[test]
+fn undo_autofill_gives_back_the_previous_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 2, 1);
+    // A1 has no named style and fills A2
+    model.auto_fill_rows(&area(1, 1, 1, 1), 2).unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 2, 1));
+}
+
+#[test]
+fn paste_carries_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    copy_and_paste(&mut model, (1, 1), (1, 3));
+    model.undo().unwrap();
+    model.redo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 3));
+}
+
+#[test]
+fn paste_replaces_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 3);
+    // A1 has no named style
+    model.set_user_input(0, 1, 1, "Hello").unwrap();
+    copy_and_paste(&mut model, (1, 1), (1, 3));
+
+    let mut copy = new_empty_user_model();
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    restyle_colored(&mut model);
+    assert!(!follows_colored(&model, 1, 3));
+    restyle_colored(&mut copy);
+    assert!(!follows_colored(&copy, 1, 3));
+
+    // The undo gives it back
+    model.undo().unwrap();
+    model.undo().unwrap();
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 3));
+}
+
+#[test]
+fn undo_clear_formatting_gives_back_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    apply_colored(&mut model, 2, 1);
+    model.set_user_input(0, 2, 1, "Hello").unwrap();
+    model.range_clear_formatting(&area(1, 1, 1, 1)).unwrap();
+    model.range_clear_all(&area(2, 1, 1, 1)).unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 1));
+    assert!(follows_colored(&model, 2, 1));
+}
+
+#[test]
+fn named_styles_of_cells_reach_other_users() {
+    let mut model = new_empty_user_model();
+    let mut copy = new_empty_user_model();
+    let mut style = model.get_cell_style(0, 1, 1).unwrap();
+    style.fill.color = color("#0000FF");
+    model
+        .create_named_style("colored", &style, StyleIncludes::default())
+        .unwrap();
+
+    apply_colored(&mut model, 1, 1);
+    // autofill to A2, paste in C1, merge E1:F2
+    model.auto_fill_rows(&area(1, 1, 1, 1), 2).unwrap();
+    copy_and_paste(&mut model, (1, 1), (1, 3));
+    apply_colored(&mut model, 1, 5);
+    model.merge_cells(&area(1, 5, 2, 2)).unwrap();
+    // G1 gets the style, and then loses it
+    apply_colored(&mut model, 1, 7);
+    model.undo().unwrap();
+    // H1 loses it with its format
+    apply_colored(&mut model, 1, 8);
+    model.range_clear_formatting(&area(1, 8, 1, 1)).unwrap();
+
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    for model in [&mut model, &mut copy] {
+        restyle_colored(model);
+        for (row, column) in [(1, 1), (2, 1), (1, 3), (1, 5), (2, 6)] {
+            assert!(
+                follows_colored(model, row, column),
+                "cell ({row}, {column})"
+            );
+        }
+        assert!(!follows_colored(model, 1, 7));
+        assert!(!follows_colored(model, 1, 8));
+    }
+}
