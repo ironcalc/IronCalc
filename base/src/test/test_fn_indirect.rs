@@ -288,3 +288,52 @@ fn errors() {
     assert_eq!(model._get_text("E7"), *"#DIV/0!");
     assert_eq!(model._get_text("E8"), *"#DIV/0!");
 }
+
+#[test]
+fn defined_names() {
+    use crate::DefinedNameEntry;
+
+    let mut model = new_empty_model();
+    model.add_sheet("My Sheet").unwrap();
+    model._set("A1", "10");
+    model._set("A2", "20");
+    model._set("A3", "30");
+    model._set("B1", "Prices");
+    model.set_user_input(1, 1, 1, "100".to_string()).unwrap();
+    model.set_user_input(1, 2, 1, "200".to_string()).unwrap();
+
+    model
+        .new_defined_name(DefinedNameEntry::new("Prices", "Sheet1!$A$1:$A$3"))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("LocalPrices", "'My Sheet'!$A$1:$A$2").scope(1))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new(
+            "DynPrices",
+            "OFFSET(Sheet1!$A$1, 0, 0, 3, 1)",
+        ))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("ConstVal", "42"))
+        .unwrap();
+
+    model._set("C1", "=SUM(INDIRECT(\"Prices\"))");
+    model._set("C2", "=SUM(INDIRECT(B1))");
+    model._set("C3", "=SUM(INDIRECT(\"prices\"))");
+    model._set("C4", "=SUM(INDIRECT(\"Prices\", FALSE))");
+    model._set("C5", "=SUM(INDIRECT(\"'My Sheet'!LocalPrices\"))");
+    model._set("C6", "=SUM(INDIRECT(\"DynPrices\"))");
+    model._set("C7", "=INDIRECT(\"ConstVal\")");
+    model._set("C8", "=INDIRECT(\"UnknownName\")");
+    model.evaluate();
+
+    assert_eq!(model._get_text("C1"), "60");
+    assert_eq!(model._get_text("C2"), "60");
+    assert_eq!(model._get_text("C3"), "60");
+    assert_eq!(model._get_text("C4"), "60");
+    assert_eq!(model._get_text("C5"), "300");
+    assert_eq!(model._get_text("C6"), "60");
+    assert_eq!(model._get_text("C7"), "#REF!");
+    assert_eq!(model._get_text("C8"), "#REF!");
+}
