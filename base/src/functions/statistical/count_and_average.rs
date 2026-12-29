@@ -43,9 +43,6 @@ impl<'a> Model<'a> {
                                 ArrayNode::Number(value) => {
                                     f(value);
                                 }
-                                ArrayNode::Boolean(b) => {
-                                    f(if b { 1.0 } else { 0.0 });
-                                }
                                 ArrayNode::Error(error) => {
                                     return Err(CalcResult::Error {
                                         error,
