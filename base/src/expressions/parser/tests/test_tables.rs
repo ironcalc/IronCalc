@@ -207,3 +207,20 @@ fn structured_reference_without_table_name() {
         Node::ParseErrorKind(_)
     ));
 }
+
+#[test]
+fn table_name_starts_with_a_non_ascii_letter() {
+    let worksheets = vec!["Sheet One".to_string()];
+    let tables = create_test_table("Índice", &["Año", "Total"], "A1", 3);
+    let mut parser = new_parser(worksheets, vec![], tables);
+    let cell_reference = CellReferenceRC {
+        sheet: "Sheet One".to_string(),
+        row: 5,
+        column: 1,
+    };
+    let t = parser.parse("SUM(Índice[Año])", &cell_reference);
+    assert_eq!(
+        to_english_localized_string(&t, &cell_reference),
+        "SUM($A$2:$A$3)"
+    );
+}
