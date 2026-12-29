@@ -19,10 +19,9 @@ impl<'a> UserModel<'a> {
         let (first_row, first_column, last_row, last_column) = range;
 
         let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
-        let mut new_value = match &old_value {
-            Some(value) => value.clone(),
-            None => Default::default(),
-        };
+        // A cell without a style of its own shows the one of its row or
+        // column: the border goes on top of that
+        let mut new_value = self.model.get_style_for_cell(sheet, row, column)?;
         match border_area.r#type {
             BorderType::All => {
                 new_value.border.top = Some(border_area.item.clone());
