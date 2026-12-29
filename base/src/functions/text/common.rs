@@ -426,6 +426,153 @@ impl<'a> Model<'a> {
         }
         CalcResult::String(result)
     }
+    /// Translates locale-specific `TEXT` format codes (decimal/group separators,
+    /// `Standard` for `General`, and localized date tokens) into the en-US form
+    /// expected by [`format_number`], leaving quoted literals, escapes, and
+    /// bracketed tokens untouched.
+    fn localize_text_format_code(
+        format_code: &str,
+        locale: &crate::locale::Locale,
+        language_code: &str,
+    ) -> String {
+        let decimal = locale.numbers.symbols.decimal.chars().next();
+        let group = locale.numbers.symbols.group.chars().next();
+        let lang = language_code
+            .split(['-', '_'])
+            .next()
+            .unwrap_or(language_code)
+            .to_ascii_lowercase();
+
+        let is_en_num = decimal == Some('.') && group == Some(',');
+        if lang == "en" && is_en_num {
+            return format_code.to_string();
+        }
+
+        let is_std_general = |section: &str| -> bool {
+            let trimmed = section.trim();
+            matches!(lang.as_str(), "fr" | "de" | "it") && trimmed.eq_ignore_ascii_case("standard")
+        };
+
+        let translate_date_char = |c: char| -> char {
+            match (lang.as_str(), c) {
+                ("fr", 'j' | 'J') => 'd',
+                ("fr", 'a' | 'A') => 'y',
+                ("de", 't' | 'T') => 'd',
+                ("de", 'j' | 'J') => 'y',
+                ("it", 'g' | 'G') => 'd',
+                ("it", 'a' | 'A') => 'y',
+                ("es", 'a' | 'A') => 'y',
+                _ => c,
+            }
+        };
+
+        let mut sections = Vec::new();
+        for section in split_format_sections(format_code) {
+            if is_std_general(&section) {
+                sections.push("General".to_string());
+                continue;
+            }
+            let has_numeric_placeholder = has_unquoted_numeric_placeholder(&section);
+            let chars: Vec<char> = section.chars().collect();
+            let mut out = String::with_capacity(section.len());
+            let mut i = 0;
+            let mut in_quotes = false;
+            let mut in_brackets = false;
+            while i < chars.len() {
+                let c = chars[i];
+                if in_quotes {
+                    out.push(c);
+                    if c == '"' {
+                        in_quotes = false;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if in_brackets {
+                    out.push(c);
+                    if c == ']' {
+                        in_brackets = false;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if c == '\\' {
+                    out.push(c);
+                    if i + 1 < chars.len() {
+                        out.push(chars[i + 1]);
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                    continue;
+                }
+                if c == '"' {
+                    in_quotes = true;
+                    out.push(c);
+                    i += 1;
+                    continue;
+                }
+                if c == '[' {
+                    in_brackets = true;
+                    out.push(c);
+                    i += 1;
+                    continue;
+                }
+                // Preserve AM/PM and A/P tokens verbatim.
+                if i + 5 <= chars.len() {
+                    let tail: String = chars[i..i + 5].iter().collect();
+                    if tail.eq_ignore_ascii_case("am/pm") {
+                        out.push_str(&tail);
+                        i += 5;
+                        continue;
+                    }
+                }
+                if i + 3 <= chars.len() {
+                    let tail: String = chars[i..i + 3].iter().collect();
+                    if tail.eq_ignore_ascii_case("a/p") {
+                        out.push_str(&tail);
+                        i += 3;
+                        continue;
+                    }
+                }
+                // Preserve English "General" verbatim inside mixed sections.
+                if i + 7 <= chars.len() {
+                    let tail: String = chars[i..i + 7].iter().collect();
+                    if tail.eq_ignore_ascii_case("general") {
+                        out.push_str(&tail);
+                        i += 7;
+                        continue;
+                    }
+                }
+                if has_numeric_placeholder {
+                    if !is_en_num && Some(c) == decimal {
+                        out.push('.');
+                        i += 1;
+                        continue;
+                    }
+                    let is_group_char = !is_en_num
+                        && (Some(c) == group
+                            || (group == Some('\u{00a0}') || group == Some('\u{202f}'))
+                                && c == ' ');
+                    if is_group_char {
+                        let next_is_num =
+                            i + 1 < chars.len() && matches!(chars[i + 1], '0' | '#' | '?');
+                        let prev_is_num = i > 0 && matches!(chars[i - 1], '0' | '#' | '?');
+                        if prev_is_num && next_is_num {
+                            out.push(',');
+                            i += 1;
+                            continue;
+                        }
+                    }
+                }
+                out.push(translate_date_char(c));
+                i += 1;
+            }
+            sections.push(out);
+        }
+        sections.join(";")
+    }
+
     pub(crate) fn fn_text(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         use crate::expressions::parser::ArrayNode;
         if args.len() != 2 {
@@ -453,6 +600,8 @@ impl<'a> Model<'a> {
                     }
                 };
                 let locale = self.locale;
+                let format_code =
+                    Self::localize_text_format_code(&format_code, locale, &self.language.code);
                 let date_system = self.date_system();
                 let mut output = Vec::with_capacity(arr.len());
                 for row in arr {
@@ -512,6 +661,8 @@ impl<'a> Model<'a> {
                         unreachable!()
                     }
                 };
+                let format_code =
+                    Self::localize_text_format_code(&format_code, self.locale, &self.language.code);
                 let d = format_number(value, &format_code, self.locale, self.date_system());
                 if d.error.is_some() {
                     return CalcResult::Error {
@@ -1344,5 +1495,107 @@ impl<'a> Model<'a> {
             },
         };
         CalcResult::String(text)
+    }
+}
+
+fn split_format_sections(format_code: &str) -> Vec<String> {
+    let mut sections = Vec::new();
+    let mut current = String::new();
+    let mut chars = format_code.chars().peekable();
+    let mut in_quotes = false;
+    let mut in_brackets = false;
+    while let Some(c) = chars.next() {
+        if in_quotes {
+            current.push(c);
+            if c == '"' {
+                in_quotes = false;
+            }
+        } else if in_brackets {
+            current.push(c);
+            if c == ']' {
+                in_brackets = false;
+            }
+        } else if c == '\\' {
+            current.push(c);
+            if let Some(next) = chars.next() {
+                current.push(next);
+            }
+        } else if c == '"' {
+            in_quotes = true;
+            current.push(c);
+        } else if c == '[' {
+            in_brackets = true;
+            current.push(c);
+        } else if c == ';' {
+            sections.push(std::mem::take(&mut current));
+        } else {
+            current.push(c);
+        }
+    }
+    sections.push(current);
+    sections
+}
+
+fn has_unquoted_numeric_placeholder(section: &str) -> bool {
+    let mut chars = section.chars().peekable();
+    let mut in_quotes = false;
+    let mut in_brackets = false;
+    while let Some(c) = chars.next() {
+        if in_quotes {
+            if c == '"' {
+                in_quotes = false;
+            }
+        } else if in_brackets {
+            if c == ']' {
+                in_brackets = false;
+            }
+        } else if c == '\\' {
+            chars.next();
+        } else if c == '"' {
+            in_quotes = true;
+        } else if c == '[' {
+            in_brackets = true;
+        } else if matches!(c, '0' | '#' | '?') {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests_text_locale {
+    use crate::model::Model;
+
+    #[test]
+    fn test_text_locale_format_codes_issue_1813() {
+        // French
+        let mut fr = Model::new_empty("model", "fr", "UTC", "fr").unwrap();
+        fr._set("A1", r#"=TEXTE(1234,5;"0,00")"#);
+        fr._set("A2", r#"=TEXTE(DATE(2026;11;26);"jj/mm/aaaa")"#);
+        fr._set("A3", r#"=TEXTE(1234,5;"Standard")"#);
+        fr.evaluate();
+        assert_eq!(fr._get_text("A1"), "1234,50");
+        assert_eq!(fr._get_text("A2"), "26/11/2026");
+        assert_eq!(fr._get_text("A3"), "1234,5");
+
+        // German
+        let mut de = Model::new_empty("model", "de", "UTC", "de").unwrap();
+        de._set("A1", r##"=TEXT(1234,5;"#.##0,00")"##);
+        de._set("A2", r#"=TEXT(DATUM(2026;11;26);"TT.MM.JJJJ")"#);
+        de.evaluate();
+        assert_eq!(de._get_text("A1"), "1.234,50");
+        assert_eq!(de._get_text("A2"), "26.11.2026");
+
+        // Italian
+        let mut it = Model::new_empty("model", "it", "UTC", "it").unwrap();
+        it._set("A1", r#"=TESTO(DATA(2026;11;26);"gg/mm/aaaa")"#);
+        it.evaluate();
+        assert_eq!(it._get_text("A1"), "26/11/2026");
+
+        // English regression
+        let mut en = Model::new_empty("model", "en", "UTC", "en").unwrap();
+        en._set("A1", r##"=TEXT(1234.5,"#,##0.00")"##);
+        en.evaluate();
+        assert_eq!(en._get_text("A1"), "1,234.50");
     }
 }
