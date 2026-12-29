@@ -91,6 +91,12 @@ fn get_border(
     Ok(Some(BorderItem { style, color }))
 }
 
+/// A `patternFill` of pattern `none` paints nothing, whatever colours it carries
+/// (ECMA-376 §18.18.55): some generators leave an `fgColor` or a `bgColor` in it.
+fn is_no_fill(pattern_fill: &XmlNode) -> bool {
+    pattern_fill.attribute("patternType") == Some("none")
+}
+
 pub(super) fn load_styles<R: Read + std::io::Seek>(
     archive: &mut zip::read::ZipArchive<R>,
     theme: &Theme,
@@ -249,7 +255,9 @@ pub(super) fn load_styles<R: Read + std::io::Seek>(
         }
         // Prefer fgColor (solid fill convention); fall back to bgColor
         fills.push(Fill {
-            color: if fg_color.is_some() {
+            color: if is_no_fill(pattern_fill) {
+                Color::None
+            } else if fg_color.is_some() {
                 fg_color
             } else {
                 bg_color
@@ -568,7 +576,9 @@ pub(super) fn parse_dxf(
                     }
                     // Prefer fgColor (solid fill convention); fall back to bgColor
                     fill = Some(Fill {
-                        color: if fg_color.is_some() {
+                        color: if is_no_fill(pf) {
+                            Color::None
+                        } else if fg_color.is_some() {
                             fg_color
                         } else {
                             bg_color
@@ -695,6 +705,47 @@ mod indexed_color_tests {
         assert_eq!(styles.fills[2].color, Color::Rgb("#FFD931".to_string()));
         // font 1: color indexed=14 -> the file's #FE634D (default 14 is #FF00FF).
         assert_eq!(styles.fonts[1].color, Color::Rgb("#FE634D".to_string()));
+    }
+
+    // A fill of pattern `none` has no colour, even when it carries colour elements.
+    #[test]
+    fn pattern_none_ignores_its_colors() {
+        let xml = styles_xml("").replace(
+            "<fill><patternFill patternType=\"none\"/></fill>",
+            concat!(
+                "<fill><patternFill patternType=\"none\">",
+                "<fgColor indexed=\"64\"/><bgColor indexed=\"65\"/>",
+                "</patternFill></fill>",
+            ),
+        );
+        assert!(xml.contains("indexed=\"65\""));
+        let mut archive = archive_of(&xml);
+        let styles = load_styles(&mut archive, &Theme::default()).unwrap();
+        assert_eq!(styles.fills[0].color, Color::None);
+        // The solid fill after it keeps its colour
+        assert_eq!(styles.fills[2].color, Color::Rgb("#FFFF00".to_string()));
+    }
+
+    // The same holds for the fill of a differential format.
+    #[test]
+    fn dxf_pattern_none_ignores_its_colors() {
+        let xml = styles_xml(concat!(
+            "<dxfs count=\"2\">",
+            "<dxf><fill><patternFill patternType=\"none\">",
+            "<fgColor indexed=\"64\"/><bgColor indexed=\"65\"/>",
+            "</patternFill></fill></dxf>",
+            "<dxf><fill><patternFill><bgColor rgb=\"FFFF0000\"/></patternFill></fill></dxf>",
+            "</dxfs>",
+        ));
+        let mut archive = archive_of(&xml);
+        let styles = load_styles(&mut archive, &Theme::default()).unwrap();
+        assert_eq!(styles.dxfs[0].fill, Some(Fill { color: Color::None }));
+        assert_eq!(
+            styles.dxfs[1].fill,
+            Some(Fill {
+                color: Color::Rgb("#FF0000".to_string())
+            })
+        );
     }
 
     // Without an override, `indexed=` resolves against the legacy default palette (unchanged).
