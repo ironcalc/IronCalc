@@ -83,6 +83,15 @@ pub(crate) enum Diff {
         old_value: Box<Option<Style>>,
         name: String,
     },
+    // The named style a cell is based on changed. The formatting of the cell
+    // is recorded by other diffs, this one only says whose changes it follows.
+    SetCellNamedStyle {
+        sheet: u32,
+        row: i32,
+        column: i32,
+        old_value: String,
+        new_value: String,
+    },
     // Column and Row diffs
     SetColumnWidth {
         sheet: u32,

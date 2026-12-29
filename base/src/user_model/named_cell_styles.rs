@@ -119,6 +119,7 @@ impl<'a> UserModel<'a> {
         for row in row_start..=row_end {
             for column in column_start..=column_end {
                 let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
+                let old_name = self.model.get_cell_named_style(sheet, row, column)?;
                 // Merge per cell: only the categories the style includes are
                 // stamped, the rest of the cell's formatting is kept.
                 let current_index = self.model.workbook.worksheet(sheet)?.get_style(row, column);
@@ -139,9 +140,48 @@ impl<'a> UserModel<'a> {
                     old_value: Box::new(old_value),
                     name: name.to_string(),
                 });
+                self.push_named_style_diff(sheet, row, column, old_name, &mut diff_list)?;
             }
         }
         self.push_diff_list(diff_list);
+        Ok(())
+    }
+
+    // Bases the cell on the named style `name`, keeping its formatting (see
+    // [Model::set_cell_named_style]), and records the change if there is one
+    pub(crate) fn set_cell_named_style(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        name: &str,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        let old_value = self.model.get_cell_named_style(sheet, row, column)?;
+        self.model.set_cell_named_style(sheet, row, column, name)?;
+        self.push_named_style_diff(sheet, row, column, old_value, diff_list)
+    }
+
+    // Records that the named style of the cell changed, if it is no longer
+    // `old_value`
+    pub(crate) fn push_named_style_diff(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        old_value: String,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        let new_value = self.model.get_cell_named_style(sheet, row, column)?;
+        if new_value != old_value {
+            diff_list.push(Diff::SetCellNamedStyle {
+                sheet,
+                row,
+                column,
+                old_value,
+                new_value,
+            });
+        }
         Ok(())
     }
 }

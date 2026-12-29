@@ -134,6 +134,44 @@ impl Styles {
             .get(base_index as usize)
             .ok_or("Invalid index provided".to_string())?
             .xf_id;
+        Ok(self.get_or_create_style_index_with_xf_id(xf_id, style))
+    }
+
+    // Returns the name of the named style the format at `index` is based on.
+    // A format based on a deleted named style counts as based on the default one.
+    pub(crate) fn get_named_style_of_index(&self, index: i32) -> Result<String, String> {
+        let xf_id = self
+            .cell_xfs
+            .get(index as usize)
+            .ok_or("Invalid index provided".to_string())?
+            .xf_id;
+        let name_of = |xf_id: i32| self.cell_styles.iter().find(|cs| cs.xf_id == xf_id);
+        Ok(name_of(xf_id)
+            .or_else(|| name_of(0))
+            .map(|cs| cs.name.clone())
+            .unwrap_or_default())
+    }
+
+    // Returns the index in `cell_xfs` of the format that looks like the one at
+    // `index` and is based on the named style `style_name`.
+    // An unknown name stands for the default named style.
+    pub(crate) fn get_or_create_style_index_with_named_style(
+        &mut self,
+        index: i32,
+        style_name: &str,
+    ) -> Result<i32, String> {
+        let style = self.get_style(index)?;
+        let xf_id = self.get_xf_id_by_name(style_name).unwrap_or(0);
+        Ok(self.get_or_create_style_index_with_xf_id(xf_id, &style))
+    }
+
+    // Returns the index in `cell_xfs` for `style` based on the named style
+    // with the given `xf_id`.
+    // A category (number format, font, fill, border, alignment) is the format's
+    // own (`apply_* = true`) if the named style does not include it or if it
+    // differs from the named style's; otherwise it follows the named style.
+    // An existing identical xf is reused, otherwise one is created.
+    fn get_or_create_style_index_with_xf_id(&mut self, xf_id: i32, style: &Style) -> i32 {
         let record = self
             .cell_style_xfs
             .get(xf_id as usize)
@@ -162,7 +200,7 @@ impl Styles {
             quote_prefix: style.quote_prefix,
             alignment: style.alignment.clone(),
         };
-        Ok(self.get_or_create_cell_xf(new_xf))
+        self.get_or_create_cell_xf(new_xf)
     }
 
     // The alignment of a named style lives on its "plain representative": the
@@ -522,6 +560,41 @@ impl<'a> Model<'a> {
             .workbook
             .styles
             .get_or_create_style_index_based_on(base_index, style)?;
+        self.workbook
+            .worksheet_mut(sheet)?
+            .set_cell_style(row, column, style_index)
+    }
+
+    /// Returns the name of the named style the cell is based on
+    pub fn get_cell_named_style(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<String, String> {
+        let index = self.workbook.worksheet(sheet)?.get_style(row, column);
+        self.workbook.styles.get_named_style_of_index(index)
+    }
+
+    /// Bases the cell on the named style "style_name". The cell keeps the
+    /// formatting it has: what differs from the named style is its own.
+    /// See also [Model::set_cell_style_by_name], that takes the formatting
+    /// of the named style.
+    pub fn set_cell_named_style(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        style_name: &str,
+    ) -> Result<(), String> {
+        if self.get_cell_named_style(sheet, row, column)? == style_name {
+            return Ok(());
+        }
+        let index = self.workbook.worksheet(sheet)?.get_style(row, column);
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_with_named_style(index, style_name)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_cell_style(row, column, style_index)

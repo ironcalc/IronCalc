@@ -444,6 +444,15 @@ impl<'a> UserModel<'a> {
                     old_value,
                     new_value: _,
                 } => self.model.set_sheet_state(*index, old_value.clone())?,
+                Diff::SetCellNamedStyle {
+                    sheet,
+                    row,
+                    column,
+                    old_value,
+                    new_value: _,
+                } => self
+                    .model
+                    .set_cell_named_style(*sheet, *row, *column, old_value)?,
                 Diff::CellClearFormatting {
                     sheet,
                     row,
@@ -890,6 +899,15 @@ impl<'a> UserModel<'a> {
                         style_index,
                     )?;
                 }
+                Diff::SetCellNamedStyle {
+                    sheet,
+                    row,
+                    column,
+                    old_value: _,
+                    new_value,
+                } => self
+                    .model
+                    .set_cell_named_style(*sheet, *row, *column, new_value)?,
                 Diff::InsertRows { sheet, row, count } => {
                     self.model.insert_rows(*sheet, *row, *count)?;
                     needs_evaluation = true;

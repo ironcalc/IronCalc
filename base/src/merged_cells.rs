@@ -108,6 +108,7 @@ impl<'a> Model<'a> {
         // content; of the anchor if the whole range is empty.
         let (source_row, source_column) = content_cell.unwrap_or((row, column));
         let merged_style = self.get_style_for_cell(sheet, source_row, source_column)?;
+        let merged_named_style = self.get_cell_named_style(sheet, source_row, source_column)?;
         if (source_row, source_column) != (row, column) {
             // Move the content and link to the anchor before the covered
             // cells (the source among them) are cleared. The anchor is known
@@ -156,6 +157,7 @@ impl<'a> Model<'a> {
                 if self.get_style_for_cell(sheet, r, c)? != style {
                     self.set_cell_style(sheet, r, c, &style)?;
                 }
+                self.set_cell_named_style(sheet, r, c, &merged_named_style)?;
             }
         }
         Ok(())

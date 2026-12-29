@@ -350,6 +350,8 @@ export interface ClipboardCell {
   style: CellStyle;
   /** The link attached to the cell, when present */
   link?: Link | null;
+  /** The name of the named style the cell is based on */
+  named_style?: string;
 }
 
 /** Rows keyed by row number, each mapping column number to a cell. */

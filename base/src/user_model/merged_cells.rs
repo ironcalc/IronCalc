@@ -114,6 +114,7 @@ impl UserModel<'_> {
                     row,
                     column,
                     self.model.get_cell_style_or_none(sheet, row, column)?,
+                    self.model.get_cell_named_style(sheet, row, column)?,
                 ));
             }
         }
@@ -150,7 +151,7 @@ impl UserModel<'_> {
             });
         }
 
-        for (row, column, old_style) in old_styles {
+        for (row, column, old_style, old_named_style) in old_styles {
             let new_style = self.model.get_cell_style_or_none(sheet, row, column)?;
             if new_style != old_style {
                 if let Some(new_style) = new_style {
@@ -163,6 +164,7 @@ impl UserModel<'_> {
                     });
                 }
             }
+            self.push_named_style_diff(sheet, row, column, old_named_style, diff_list)?;
         }
         Ok(())
     }

@@ -804,11 +804,14 @@ impl<'a> UserModel<'a> {
         // TODO: full rows/columns
         let mut old_value = Vec::new();
         let mut old_style = Vec::new();
+        let mut old_named_styles = Vec::new();
 
         for row in range.row..range.row + range.height {
             let mut data_row = Vec::new();
             let mut style_row = Vec::new();
             for column in range.column..range.column + range.width {
+                let named_style = self.model.get_cell_named_style(sheet, row, column)?;
+                old_named_styles.push((row, column, named_style));
                 let old_value = self
                     .model
                     .workbook
@@ -835,6 +838,9 @@ impl<'a> UserModel<'a> {
             old_style,
         }];
         diff_list.extend(link_diffs);
+        for (row, column, named_style) in old_named_styles {
+            self.push_named_style_diff(sheet, row, column, named_style, &mut diff_list)?;
+        }
 
         self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
@@ -920,6 +926,7 @@ impl<'a> UserModel<'a> {
 
         // Delete the formatting in all non empty cells
         for row in data_rows {
+            let old_named_style = self.model.get_cell_named_style(sheet, row, column)?;
             if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row, column)? {
                 // We can always assume that style with style_index 0 exists and it is the default
                 self.model
@@ -947,9 +954,11 @@ impl<'a> UserModel<'a> {
                     });
                 }
             }
+            self.push_named_style_diff(sheet, row, column, old_named_style, diff_list)?;
         }
         // Delete the formatting in all cells with a row style
         for row in styled_rows {
+            let old_named_style = self.model.get_cell_named_style(sheet, row.r, column)?;
             if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row.r, column)? {
                 // We can always assume that style with style_index 0 exists and it is the default
                 self.model
@@ -977,6 +986,7 @@ impl<'a> UserModel<'a> {
                     });
                 }
             }
+            self.push_named_style_diff(sheet, row.r, column, old_named_style, diff_list)?;
         }
         Ok(())
     }
@@ -1003,6 +1013,7 @@ impl<'a> UserModel<'a> {
             .sheet_data
             .columns_in_row(row);
         for column in columns {
+            let old_named_style = self.model.get_cell_named_style(sheet, row, column)?;
             if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row, column)? {
                 // We can always assume that style with style_index 0 exists and it is the default
                 self.model
@@ -1030,6 +1041,7 @@ impl<'a> UserModel<'a> {
                     });
                 }
             }
+            self.push_named_style_diff(sheet, row, column, old_named_style, diff_list)?;
         }
         Ok(())
     }
@@ -1058,6 +1070,7 @@ impl<'a> UserModel<'a> {
         }
         for row in range.row..range.row + range.height {
             for column in range.column..range.column + range.width {
+                let old_named_style = self.model.get_cell_named_style(sheet, row, column)?;
                 if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row, column)? {
                     // We can always assume that style with style_index 0 exists and it is the default
                     self.model
@@ -1085,6 +1098,7 @@ impl<'a> UserModel<'a> {
                         });
                     }
                 }
+                self.push_named_style_diff(sheet, row, column, old_named_style, &mut diff_list)?;
             }
         }
         self.push_diff_list(diff_list);
