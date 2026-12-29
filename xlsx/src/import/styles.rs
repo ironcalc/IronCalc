@@ -763,6 +763,7 @@ mod indexed_color_tests {
 
 #[cfg(test)]
 mod missing_styles_part_tests {
+    #![allow(clippy::unwrap_used)]
     use std::io::{Cursor, Write};
 
     use ironcalc_base::types::Styles;
