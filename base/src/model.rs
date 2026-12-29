@@ -3977,7 +3977,16 @@ impl<'a> Model<'a> {
         column: i32,
         style: &Style,
     ) -> Result<(), String> {
-        let style_index = self.workbook.styles.get_style_index_or_create(style);
+        // The column stays based on the named style it had
+        let base_index = self
+            .workbook
+            .worksheet(sheet)?
+            .get_column_style(column)?
+            .unwrap_or(0);
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_based_on(base_index, style)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_column_style(column, style_index)
@@ -3985,7 +3994,19 @@ impl<'a> Model<'a> {
 
     /// Sets a row with style
     pub fn set_row_style(&mut self, sheet: u32, row: i32, style: &Style) -> Result<(), String> {
-        let style_index = self.workbook.styles.get_style_index_or_create(style);
+        // The row stays based on the named style it had
+        let base_index = self
+            .workbook
+            .worksheet(sheet)?
+            .rows
+            .iter()
+            .find(|r| r.r == row)
+            .map(|r| r.s)
+            .unwrap_or(0);
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_based_on(base_index, style)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_row_style(row, style_index)

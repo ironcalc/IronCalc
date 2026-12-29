@@ -2,8 +2,8 @@ use crate::{
     model::Model,
     number_format::{get_default_num_fmt_id, get_new_num_fmt_index, get_num_fmt},
     types::{
-        Border, CellStyleXfs, CellStyles, CellXfs, Dxf, Fill, Font, NumFmt, Style, StyleIncludes,
-        Styles,
+        Alignment, Border, CellStyleXfs, CellStyles, CellXfs, Dxf, Fill, Font, NumFmt, Style,
+        StyleIncludes, Styles,
     },
 };
 
@@ -122,62 +122,71 @@ impl Styles {
         xf_id
     }
 
-    pub fn create_new_style(&mut self, style: &Style) -> i32 {
+    // Returns the index in `cell_xfs` for `style` based on `base_index`.
+    // An existing identical xf is reused, otherwise one is created.
+    pub(crate) fn get_or_create_style_index_based_on(
+        &mut self,
+        base_index: i32,
+        style: &Style,
+    ) -> Result<i32, String> {
+        let xf_id = self
+            .cell_xfs
+            .get(base_index as usize)
+            .ok_or("Invalid index provided".to_string())?
+            .xf_id;
+        let record = self
+            .cell_style_xfs
+            .get(xf_id as usize)
+            .cloned()
+            .unwrap_or_default();
         let (num_fmt_id, font_id, fill_id, border_id) = self.get_or_create_component_ids(style);
-        self.cell_xfs.push(CellXfs {
-            xf_id: 0,
+
+        let differs_num_fmt = get_num_fmt(record.num_fmt_id, &self.num_fmts) != style.num_fmt;
+        let differs_font = self.fonts.get(record.font_id as usize) != Some(&style.font);
+        let differs_fill = self.fills.get(record.fill_id as usize) != Some(&style.fill);
+        let differs_border = self.borders.get(record.border_id as usize) != Some(&style.border);
+        let differs_alignment = self.get_base_style_alignment(xf_id, &record) != style.alignment;
+
+        let new_xf = CellXfs {
+            xf_id,
             num_fmt_id,
             font_id,
             fill_id,
             border_id,
-            apply_number_format: false,
-            apply_border: false,
-            apply_alignment: false,
-            apply_protection: false,
-            apply_font: false,
-            apply_fill: false,
+            apply_number_format: !record.apply_number_format || differs_num_fmt,
+            apply_font: !record.apply_font || differs_font,
+            apply_fill: !record.apply_fill || differs_fill,
+            apply_border: !record.apply_border || differs_border,
+            apply_alignment: !record.apply_alignment || differs_alignment,
+            apply_protection: !record.apply_protection,
             quote_prefix: style.quote_prefix,
             alignment: style.alignment.clone(),
-        });
+        };
+        Ok(self.get_or_create_cell_xf(new_xf))
+    }
+
+    // The alignment of a named style lives on its "plain representative": the
+    // xf based on it that has the style's own components and no overrides.
+    fn get_base_style_alignment(&self, xf_id: i32, record: &CellStyleXfs) -> Option<Alignment> {
+        self.cell_xfs
+            .iter()
+            .find(|xf| {
+                xf.xf_id == xf_id
+                    && !Self::cell_xf_has_overrides(xf)
+                    && xf.num_fmt_id == record.num_fmt_id
+                    && xf.font_id == record.font_id
+                    && xf.fill_id == record.fill_id
+                    && xf.border_id == record.border_id
+            })
+            .and_then(|xf| xf.alignment.clone())
+    }
+
+    fn get_or_create_cell_xf(&mut self, cell_xf: CellXfs) -> i32 {
+        if let Some(index) = self.cell_xfs.iter().position(|xf| xf == &cell_xf) {
+            return index as i32;
+        }
+        self.cell_xfs.push(cell_xf);
         self.cell_xfs.len() as i32 - 1
-    }
-
-    pub fn get_style_index(&self, style: &Style) -> Option<i32> {
-        for (index, cell_xf) in self.cell_xfs.iter().enumerate() {
-            // Only anonymous formats qualify: an xf parented to a named style
-            // (xf_id != 0) changes when the style is updated, so visually equal
-            // formatting must not be deduplicated into it.
-            if cell_xf.xf_id != 0 {
-                continue;
-            }
-            let border_id = cell_xf.border_id as usize;
-            let fill_id = cell_xf.fill_id as usize;
-            let font_id = cell_xf.font_id as usize;
-            let num_fmt_id = cell_xf.num_fmt_id;
-            let quote_prefix = cell_xf.quote_prefix;
-            if style
-                == &(Style {
-                    alignment: cell_xf.alignment.clone(),
-                    num_fmt: get_num_fmt(num_fmt_id, &self.num_fmts),
-                    fill: self.fills[fill_id].clone(),
-                    font: self.fonts[font_id].clone(),
-                    border: self.borders[border_id].clone(),
-                    quote_prefix,
-                })
-            {
-                return Some(index as i32);
-            }
-        }
-        None
-    }
-
-    pub(crate) fn get_style_index_or_create(&mut self, style: &Style) -> i32 {
-        // Check if style exist. If so sets style cell number to that otherwise create a new style.
-        if let Some(index) = self.get_style_index(style) {
-            index
-        } else {
-            self.create_new_style(style)
-        }
     }
 
     /// Adds a named cell style pointing to an existing `cell_style_xfs` record.
@@ -337,11 +346,7 @@ impl Styles {
             apply_protection: !record.apply_protection,
             quote_prefix: current.quote_prefix,
         };
-        if let Some(index) = self.cell_xfs.iter().position(|xf| xf == &new_xf) {
-            return Ok(index as i32);
-        }
-        self.cell_xfs.push(new_xf);
-        Ok(self.cell_xfs.len() as i32 - 1)
+        Ok(self.get_or_create_cell_xf(new_xf))
     }
 
     /// Returns which formatting categories the named style includes
@@ -449,7 +454,7 @@ impl Styles {
     pub(crate) fn get_style_with_quote_prefix(&mut self, index: i32) -> Result<i32, String> {
         let mut style = self.get_style(index)?;
         style.quote_prefix = true;
-        Ok(self.get_style_index_or_create(&style))
+        self.get_or_create_style_index_based_on(index, &style)
     }
 
     // Returns the index of the style with the provided format.
@@ -462,7 +467,7 @@ impl Styles {
     ) -> Result<i32, String> {
         let mut style = self.get_style(index)?;
         style.num_fmt = num_fmt.to_string();
-        Ok(self.get_style_index_or_create(&style))
+        self.get_or_create_style_index_based_on(index, &style)
     }
 
     // Returns the style index of the style with `quote_prefix=false`
@@ -471,7 +476,7 @@ impl Styles {
     pub(crate) fn get_style_without_quote_prefix(&mut self, index: i32) -> Result<i32, String> {
         let mut style = self.get_style(index)?;
         style.quote_prefix = false;
-        Ok(self.get_style_index_or_create(&style))
+        self.get_or_create_style_index_based_on(index, &style)
     }
 
     pub(crate) fn style_is_quote_prefix(&self, index: i32) -> bool {
@@ -511,7 +516,12 @@ impl<'a> Model<'a> {
         column: i32,
         style: &Style,
     ) -> Result<(), String> {
-        let style_index = self.workbook.styles.get_style_index_or_create(style);
+        // The cell stays based on the named style it had
+        let base_index = self.workbook.worksheet(sheet)?.get_style(row, column);
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_based_on(base_index, style)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_cell_style(row, column, style_index)
