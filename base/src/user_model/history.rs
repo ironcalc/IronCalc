@@ -92,6 +92,20 @@ pub(crate) enum Diff {
         old_value: String,
         new_value: String,
     },
+    // Same as `SetCellNamedStyle` for the style of a column
+    SetColumnNamedStyle {
+        sheet: u32,
+        column: i32,
+        old_value: String,
+        new_value: String,
+    },
+    // Same as `SetCellNamedStyle` for the style of a row
+    SetRowNamedStyle {
+        sheet: u32,
+        row: i32,
+        old_value: String,
+        new_value: String,
+    },
     // Column and Row diffs
     SetColumnWidth {
         sheet: u32,

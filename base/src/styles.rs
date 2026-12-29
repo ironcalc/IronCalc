@@ -600,6 +600,81 @@ impl<'a> Model<'a> {
             .set_cell_style(row, column, style_index)
     }
 
+    /// Returns the name of the named style the column is based on
+    pub fn get_column_named_style(&self, sheet: u32, column: i32) -> Result<String, String> {
+        let index = self.get_column_style_index(sheet, column)?;
+        self.workbook.styles.get_named_style_of_index(index)
+    }
+
+    /// Bases the column on the named style "style_name". The column keeps
+    /// the formatting it has, see [Model::set_cell_named_style].
+    pub fn set_column_named_style(
+        &mut self,
+        sheet: u32,
+        column: i32,
+        style_name: &str,
+    ) -> Result<(), String> {
+        if self.get_column_named_style(sheet, column)? == style_name {
+            return Ok(());
+        }
+        let index = self.get_column_style_index(sheet, column)?;
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_with_named_style(index, style_name)?;
+        self.workbook
+            .worksheet_mut(sheet)?
+            .set_column_style(column, style_index)
+    }
+
+    /// Returns the name of the named style the row is based on
+    pub fn get_row_named_style(&self, sheet: u32, row: i32) -> Result<String, String> {
+        let index = self.get_row_style_index(sheet, row)?;
+        self.workbook.styles.get_named_style_of_index(index)
+    }
+
+    /// Bases the row on the named style "style_name". The row keeps the
+    /// formatting it has, see [Model::set_cell_named_style].
+    pub fn set_row_named_style(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        style_name: &str,
+    ) -> Result<(), String> {
+        if self.get_row_named_style(sheet, row)? == style_name {
+            return Ok(());
+        }
+        let index = self.get_row_style_index(sheet, row)?;
+        let style_index = self
+            .workbook
+            .styles
+            .get_or_create_style_index_with_named_style(index, style_name)?;
+        self.workbook
+            .worksheet_mut(sheet)?
+            .set_row_style(row, style_index)
+    }
+
+    // The index of the style of the column, the default one if it has none
+    pub(crate) fn get_column_style_index(&self, sheet: u32, column: i32) -> Result<i32, String> {
+        Ok(self
+            .workbook
+            .worksheet(sheet)?
+            .get_column_style(column)?
+            .unwrap_or(0))
+    }
+
+    // The index of the style of the row, the default one if it has none
+    pub(crate) fn get_row_style_index(&self, sheet: u32, row: i32) -> Result<i32, String> {
+        Ok(self
+            .workbook
+            .worksheet(sheet)?
+            .rows
+            .iter()
+            .find(|r| r.r == row)
+            .map(|r| r.s)
+            .unwrap_or(0))
+    }
+
     pub fn copy_cell_style(
         &mut self,
         source_cell: (u32, i32, i32),
@@ -644,32 +719,38 @@ impl<'a> Model<'a> {
         Ok(())
     }
 
+    /// Applies the named style "style_name" to the row, see
+    /// [Model::set_cell_style_by_name].
     pub fn set_sheet_row_style(
         &mut self,
         sheet: u32,
         row: i32,
         style_name: &str,
     ) -> Result<(), String> {
+        let current_index = self.get_row_style_index(sheet, row)?;
         let style_index = self
             .workbook
             .styles
-            .get_or_create_style_index_by_name(style_name)?;
+            .get_style_index_for_applied_style(style_name, current_index)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_row_style(row, style_index)?;
         Ok(())
     }
 
+    /// Applies the named style "style_name" to the column, see
+    /// [Model::set_cell_style_by_name].
     pub fn set_sheet_column_style(
         &mut self,
         sheet: u32,
         column: i32,
         style_name: &str,
     ) -> Result<(), String> {
+        let current_index = self.get_column_style_index(sheet, column)?;
         let style_index = self
             .workbook
             .styles
-            .get_or_create_style_index_by_name(style_name)?;
+            .get_style_index_for_applied_style(style_name, current_index)?;
         self.workbook
             .worksheet_mut(sheet)?
             .set_column_style(column, style_index)?;
