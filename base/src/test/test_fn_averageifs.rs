@@ -97,3 +97,24 @@ fn averageif_average_range_takes_the_shape_of_the_criteria_range() {
     assert_eq!(model._get_text("D7"), "3");
     assert_eq!(model._get_text("D8"), "#ERROR!");
 }
+
+#[test]
+fn criteria_wildcards_match_line_breaks() {
+    let mut model = new_empty_model();
+    model._set("A1", "line\nbreak");
+    model._set("A2", "other");
+    model._set("B1", "6");
+    model._set("B2", "8");
+    model._set("C1", r#"=COUNTIF(A1:A2,"*break")"#);
+    model._set("C2", r#"=SUMIF(A1:A2,"line?break",B1:B2)"#);
+    model._set("C3", r#"=COUNTIFS(A1:A2,"line~?break")"#);
+    model._set("C4", r#"=SEARCH("line?break",A1)"#);
+    model._set("C5", r#"=AVERAGEIFS(B1:B2,A1:A2,"*break")"#);
+    model.evaluate();
+
+    assert_eq!(model._get_text("C1"), "1");
+    assert_eq!(model._get_text("C2"), "6");
+    assert_eq!(model._get_text("C3"), "0");
+    assert_eq!(model._get_text("C4"), "1");
+    assert_eq!(model._get_text("C5"), "6");
+}

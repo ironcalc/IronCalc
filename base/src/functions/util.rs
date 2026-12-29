@@ -177,11 +177,11 @@ pub(crate) fn from_wildcard_to_regex(
     // 8. Put back the '\\~\\~'  as '\\~'
     let reg = &reg.replace("??", "\\~");
 
-    // And we have a valid Perl regex! (As Kim Kardashian said before me: "I know, right?")
+    // Excel wildcards also match line breaks inside a cell.
     if exact {
-        return regex::Regex::new(&format!("^{reg}$"));
+        return regex::Regex::new(&format!("(?s)^{reg}$"));
     }
-    regex::Regex::new(reg)
+    regex::Regex::new(&format!("(?s){reg}"))
 }
 
 // NUMBERS ///
