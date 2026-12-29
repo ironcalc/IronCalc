@@ -19,6 +19,7 @@ interface Options {
   onItalic: () => void;
   onUnderline: () => void;
   onInsertLink: () => void;
+  onOpenAutoFilter: () => void;
   onNavigationToEdge: (direction: NavigationKey) => void;
   onExpandAreaSelectedToEdge: (
     key: "ArrowRight" | "ArrowLeft" | "ArrowUp" | "ArrowDown",
@@ -58,6 +59,7 @@ interface Options {
 // * Ctrl+Home/End: navigation to A1 / last used cell
 // * Ctrl+Shift+Arrows: select to edge
 // * Ctrl+Shift+Home/End: select to A1 / last used cell
+// * Ctrl+Shift+L: open the filter drawer
 // * PagDown/Up scroll Down/Up
 // * Alt+ArrowDown/Up: next/previous sheet
 //   (NB: Excel uses Ctrl+PageUp/Down for this but that highjacks a browser behaviour,
@@ -219,6 +221,14 @@ const useKeyboardNavigation = (
           }
         }
         switch (lowerKey) {
+          case "l": {
+            if (options.canEdit) {
+              options.onOpenAutoFilter();
+              event.stopPropagation();
+              event.preventDefault();
+            }
+            break;
+          }
           case "z": {
             options.onRedo();
             event.stopPropagation();

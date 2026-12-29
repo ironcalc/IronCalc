@@ -758,6 +758,7 @@ const Workbook = (
     onItalic: actions.toggleItalic,
     onUnderline: actions.toggleUnderline,
     onInsertLink: actions.openLinkDialog,
+    onOpenAutoFilter: openAutoFilter,
     onNavigationToEdge: (direction: NavigationKey): void => {
       model.onNavigateToEdgeInDirection(direction);
       setRedrawId((id) => id + 1);
