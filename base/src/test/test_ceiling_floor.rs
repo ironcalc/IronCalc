@@ -71,3 +71,18 @@ fn arguments() {
     assert_eq!(model._get_text("B12"), *"4");
     assert_eq!(model._get_text("B13"), *"#ERROR!");
 }
+
+#[test]
+fn omitted_significance_keeps_the_unit_step() {
+    let mut model = new_empty_model();
+    model._set("A1", "=CEILING.MATH(-4.3,,1)");
+    model._set("A2", "=FLOOR.MATH(-4.3,,1)");
+    model._set("A3", "=CEILING.MATH(5,0)");
+    model._set("A4", "=FLOOR.MATH(5,0)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), "-5");
+    assert_eq!(model._get_text("A2"), "-4");
+    assert_eq!(model._get_text("A3"), "0");
+    assert_eq!(model._get_text("A4"), "0");
+}

@@ -831,7 +831,7 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 {
+        let significance = if arg_count > 1 && !matches!(args[1], Node::EmptyArgKind) {
             match self.get_number(&args[1], cell) {
                 Ok(f) => f.abs(),
                 Err(s) => return s,
@@ -907,7 +907,7 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 {
+        let significance = if arg_count > 1 && !matches!(args[1], Node::EmptyArgKind) {
             match self.get_number(&args[1], cell) {
                 Ok(f) => f,
                 Err(s) => return s,
