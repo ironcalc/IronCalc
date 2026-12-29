@@ -718,12 +718,35 @@ mod indexed_color_tests {
                 "</patternFill></fill>",
             ),
         );
-        assert!(xml.contains("indexed=\"65\""));
+        // A second one, with colours that are not system colours
+        let xml = xml.replace(
+            "<fill><patternFill patternType=\"gray125\"/></fill>",
+            concat!(
+                "<fill><patternFill patternType=\"none\">",
+                "<fgColor rgb=\"FFFF0000\"/><bgColor rgb=\"FF00FF00\"/>",
+                "</patternFill></fill>",
+            ),
+        );
+        assert!(xml.contains("indexed=\"65\"") && xml.contains("FFFF0000"));
         let mut archive = archive_of(&xml);
         let styles = load_styles(&mut archive, &Theme::default()).unwrap();
         assert_eq!(styles.fills[0].color, Color::None);
+        assert_eq!(styles.fills[1].color, Color::None);
         // The solid fill after it keeps its colour
         assert_eq!(styles.fills[2].color, Color::Rgb("#FFFF00".to_string()));
+    }
+
+    // The system background colour (65) is not black: a solid fill of it has no colour.
+    #[test]
+    fn solid_fill_of_system_background_has_no_color() {
+        let xml = styles_xml("").replace(
+            "<fgColor indexed=\"13\"/>",
+            "<fgColor indexed=\"65\"/><bgColor indexed=\"64\"/>",
+        );
+        assert!(xml.contains("indexed=\"65\""));
+        let mut archive = archive_of(&xml);
+        let styles = load_styles(&mut archive, &Theme::default()).unwrap();
+        assert_eq!(styles.fills[2].color, Color::None);
     }
 
     // The same holds for the fill of a differential format.
@@ -732,7 +755,7 @@ mod indexed_color_tests {
         let xml = styles_xml(concat!(
             "<dxfs count=\"2\">",
             "<dxf><fill><patternFill patternType=\"none\">",
-            "<fgColor indexed=\"64\"/><bgColor indexed=\"65\"/>",
+            "<fgColor indexed=\"64\"/><bgColor rgb=\"FF00FF00\"/>",
             "</patternFill></fill></dxf>",
             "<dxf><fill><patternFill><bgColor rgb=\"FFFF0000\"/></patternFill></fill></dxf>",
             "</dxfs>",
@@ -791,8 +814,9 @@ mod indexed_color_tests {
             resolve(r#"<c rgb="FF112233"/>"#),
             Color::Rgb("#112233".to_string())
         );
-        // System index 64 (transparent) -> None, never a palette lookup.
+        // System indices 64 and 65 -> None, never a palette lookup.
         assert_eq!(resolve(r#"<c indexed="64"/>"#), Color::None);
+        assert_eq!(resolve(r#"<c indexed="65"/>"#), Color::None);
         // Out-of-range index -> default palette fallback (index 5 default = #FFFF00).
         assert_eq!(
             resolve(r#"<c indexed="5"/>"#),

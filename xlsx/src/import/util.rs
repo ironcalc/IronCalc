@@ -78,8 +78,9 @@ pub(super) fn get_color_indexed(
         Ok(Color::Rgb(hex))
     } else if node.has_attribute("indexed") {
         let index = node.attribute("indexed").unwrap().parse::<i32>()?;
-        if index == 64 {
-            // 64 is "transparent" in OOXML, but we don't have a good way to represent that, so we'll just ignore it
+        if index == 64 || index == 65 {
+            // 64 and 65 are the system foreground and background colours (ECMA-376 §18.8.27),
+            // not palette entries: we read them as no colour, which leaves the default one
             return Ok(Color::None);
         }
         if index < 0 {
