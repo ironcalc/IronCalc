@@ -617,6 +617,19 @@ impl<'a> UserModel<'a> {
         self.model.get_formatted_cell(sheet, row, column)
     }
 
+    /// Returns the raw computed value of the cell at (`sheet`, `row`, `column`).
+    ///
+    /// See also:
+    /// * [Model::get_cell_value_by_index]
+    pub fn get_cell_value(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<crate::cell::CellValue, String> {
+        self.model.get_cell_value_by_index(sheet, row, column)
+    }
+
     /// Returns the type of the cell
     ///
     /// See also
@@ -2560,6 +2573,50 @@ mod tests {
         for a in all {
             assert_eq!(vertical(&format!("{a}")), Ok(a));
         }
+    }
+
+    #[test]
+    fn test_get_cell_value_raw_types() {
+        use crate::{cell::CellValue, expressions::types::Area, types::CellType, UserModel};
+        let mut model = UserModel::new_empty("test", "en", "UTC", "en").unwrap();
+        model.set_user_input(0, 1, 1, "=5/4").unwrap();
+        model
+            .update_range_style(
+                &Area {
+                    sheet: 0,
+                    row: 1,
+                    column: 1,
+                    width: 1,
+                    height: 1,
+                },
+                "num_fmt",
+                "0",
+            )
+            .unwrap();
+        model.set_user_input(0, 2, 1, "hello").unwrap();
+        model.set_user_input(0, 3, 1, "TRUE").unwrap();
+        model.set_user_input(0, 4, 1, "=1/0").unwrap();
+        model.evaluate();
+
+        assert_eq!(model.get_formatted_cell_value(0, 1, 1).unwrap(), "1");
+        assert_eq!(
+            model.get_cell_value(0, 1, 1).unwrap(),
+            CellValue::Number(1.25)
+        );
+        assert_eq!(
+            model.get_cell_value(0, 2, 1).unwrap(),
+            CellValue::String("hello".to_string())
+        );
+        assert_eq!(
+            model.get_cell_value(0, 3, 1).unwrap(),
+            CellValue::Boolean(true)
+        );
+        assert_eq!(model.get_cell_type(0, 4, 1).unwrap(), CellType::ErrorValue);
+        assert_eq!(
+            model.get_cell_value(0, 4, 1).unwrap(),
+            CellValue::String("#DIV/0!".to_string())
+        );
+        assert_eq!(model.get_cell_value(0, 5, 1).unwrap(), CellValue::None);
     }
 
     #[test]
