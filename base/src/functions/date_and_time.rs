@@ -1009,8 +1009,12 @@ impl<'a> Model<'a> {
                         "Ranges are in different sheets".to_string(),
                     ));
                 }
-                for row in left.row..=right.row {
-                    for column in left.column..=right.column {
+                // Empty cells are ignored, including the unused tail of a whole column.
+                let (last_row, last_column) = self
+                    .clip_to_used_area(left.sheet, left.row, left.column, right.row, right.column)
+                    .map_err(|message| CalcResult::new_error(Error::ERROR, cell, message))?;
+                for row in left.row..=last_row {
+                    for column in left.column..=last_column {
                         match self.evaluate_cell(CellReferenceIndex {
                             sheet: left.sheet,
                             row,
