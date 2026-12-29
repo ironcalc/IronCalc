@@ -1034,3 +1034,102 @@ fn border_top() {
     };
     assert_eq!(model._get_cell_actual_border("C4").top, Some(border_item));
 }
+
+fn thin_border(border_type: &str) -> BorderArea {
+    serde_json::from_str(&format!(
+        r##"{{"item": {{"style": "thin", "color": "#FF5566"}}, "type": "{border_type}"}}"##
+    ))
+    .unwrap()
+}
+
+fn cells(row: i32, column: i32, width: i32, height: i32) -> Area {
+    Area {
+        sheet: 0,
+        row,
+        column,
+        width,
+        height,
+    }
+}
+
+#[test]
+fn border_on_an_empty_cell_keeps_the_format_of_its_column() {
+    let mut model = new_empty_user_model();
+    let yellow = Color::Rgb("#FFFF00".to_string());
+    model
+        .update_range_style(&cells(1, 2, 1, LAST_ROW), "fill.color", "#FFFF00")
+        .unwrap();
+
+    // B5 is empty
+    model
+        .set_area_with_border(&cells(5, 2, 1, 1), &thin_border("All"))
+        .unwrap();
+    let style = model.get_cell_style(0, 5, 2).unwrap();
+    assert_eq!(style.fill.color, yellow);
+    assert!(style.border.top.is_some());
+    assert!(style.border.left.is_some());
+
+    // The undo leaves the cell without a style of its own
+    model.undo().unwrap();
+    let style = model.get_cell_style(0, 5, 2).unwrap();
+    assert_eq!(style.fill.color, yellow);
+    assert!(style.border.top.is_none());
+    assert!(model
+        .model
+        .workbook
+        .worksheet(0)
+        .unwrap()
+        .cell(5, 2)
+        .is_none());
+
+    model.redo().unwrap();
+    let style = model.get_cell_style(0, 5, 2).unwrap();
+    assert_eq!(style.fill.color, yellow);
+    assert!(style.border.top.is_some());
+}
+
+#[test]
+fn border_on_empty_cells_keeps_the_format_of_their_row() {
+    let mut model = new_empty_user_model();
+    model
+        .update_range_style(&cells(5, 1, LAST_COLUMN, 1), "font.b", "true")
+        .unwrap();
+
+    // C4:D6 is empty and crosses the row
+    model
+        .set_area_with_border(&cells(4, 3, 2, 3), &thin_border("Outer"))
+        .unwrap();
+    for column in [3, 4] {
+        assert!(model.get_cell_style(0, 5, column).unwrap().font.b);
+        assert!(!model.get_cell_style(0, 4, column).unwrap().font.b);
+    }
+    assert!(model.get_cell_style(0, 5, 3).unwrap().border.left.is_some());
+    assert!(model
+        .get_cell_style(0, 5, 4)
+        .unwrap()
+        .border
+        .right
+        .is_some());
+
+    model.undo().unwrap();
+    for column in [3, 4] {
+        let style = model.get_cell_style(0, 5, column).unwrap();
+        assert!(style.font.b);
+        assert!(style.border.left.is_none());
+        assert!(style.border.right.is_none());
+    }
+}
+
+#[test]
+fn removing_the_borders_of_an_empty_cell_keeps_the_format_of_its_column() {
+    let mut model = new_empty_user_model();
+    let yellow = Color::Rgb("#FFFF00".to_string());
+    model
+        .update_range_style(&cells(1, 2, 1, LAST_ROW), "fill.color", "#FFFF00")
+        .unwrap();
+
+    model
+        .set_area_with_border(&cells(5, 2, 1, 1), &thin_border("None"))
+        .unwrap();
+    assert_eq!(model.get_cell_style(0, 5, 2).unwrap().fill.color, yellow);
+}
