@@ -27,8 +27,12 @@ fn bessel_k0_k1(x: f64) -> (f64, f64) {
 
 /// Modified Bessel function of the second kind
 pub(crate) fn bessel_k(n: i32, x: f64) -> f64 {
-    if x <= 0.0 || n < 0 {
+    // The sum in bessel_k0_k1 only ends if x is finite
+    if x.is_nan() || x <= 0.0 || n < 0 {
         return f64::NAN;
+    }
+    if x.is_infinite() {
+        return 0.0;
     }
 
     let (mut bkm, mut bk) = bessel_k0_k1(x);
@@ -39,6 +43,10 @@ pub(crate) fn bessel_k(n: i32, x: f64) -> f64 {
     // Perform upward recurrence for all x
     let tox = 2.0 / x;
     for j in 1..n {
+        // It will not change any more, and n can be huge
+        if bk == 0.0 || bk.is_infinite() {
+            break;
+        }
         (bkm, bk) = (bk, bkm + (j as f64) * tox * bk);
     }
     bk
