@@ -33,6 +33,7 @@ From within your keyboard you can navigate and interact with the spreadsheet.
 | Select entire row    | Shift + Space      | Shift + Space      |
 | Start editing a cell | F2                 | F2                 |
 | Edit directly        | Any key            | Any key            |
+| Open filter drawer   | Ctrl + Shift + L   | ⌘ + Shift + L      |
 
 ## Clipboard
 

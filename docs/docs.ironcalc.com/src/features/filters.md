@@ -11,7 +11,7 @@ A filter (known as AutoFilter in Excel) hides the rows of a table that you do no
 ## How to Create a Filter
 
 1. Select the table, header row included. If you select a single cell, IronCalc uses the block of data around it.
-2. Click the **Create filter** button in the toolbar.
+2. Click **Create filter** in the toolbar or press **Ctrl + Shift + L** (**⌘ + Shift + L** on Mac).
 
 The **Filter** drawer opens on the right. The range of the filter is outlined in the sheet while the drawer is open, and whenever the selected cell is inside the range. To change the range, type it in the **Range** box (for example `A1:D20`) or select it in the sheet and click **Use the selected range**. The first row of the range is always the header.
 
