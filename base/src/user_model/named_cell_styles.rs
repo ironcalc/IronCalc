@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::{
     constants::{LAST_COLUMN, LAST_ROW},
@@ -41,11 +41,59 @@ impl<'a> UserModel<'a> {
     /// Cells that used this style keep their formatting.
     pub fn delete_named_style(&mut self, name: &str) -> Result<(), String> {
         let old_xf_id = self.model.workbook.styles.get_xf_id_by_name(name)?;
+        if self.model.workbook.styles.is_builtin_style(name) {
+            return Err(format!("Cannot delete built-in style '{name}'"));
+        }
+        // The cells, rows and columns based on the named style go to the
+        // default one (the empty name stands for it), keeping their
+        // formatting. They go first, so that undoing brings the named style
+        // back before it bases them on it again.
+        let mut diff_list = Vec::new();
+        let style_indices: HashSet<i32> = (0..)
+            .zip(&self.model.workbook.styles.cell_xfs)
+            .filter(|(_, cell_xf)| cell_xf.xf_id == old_xf_id)
+            .map(|(index, _)| index)
+            .collect();
+        for sheet in 0..self.model.workbook.worksheets.len() as u32 {
+            let worksheet = self.model.workbook.worksheet(sheet)?;
+            let columns: Vec<i32> = worksheet
+                .cols
+                .iter()
+                .filter(|col| col.style.is_some_and(|s| style_indices.contains(&s)))
+                .flat_map(|col| col.min..=col.max)
+                .collect();
+            let rows: Vec<i32> = worksheet
+                .rows
+                .iter()
+                .filter(|r| style_indices.contains(&r.s))
+                .map(|r| r.r)
+                .collect();
+            let mut cells = Vec::new();
+            for row in worksheet.sheet_data.rows() {
+                for (column, cell) in worksheet.sheet_data.cells_in_row(row) {
+                    if style_indices.contains(&cell.get_style()) {
+                        cells.push((row, column));
+                    }
+                }
+            }
+            for column in columns {
+                self.model.set_column_named_style(sheet, column, "")?;
+                self.push_column_named_style_diff(sheet, column, name.to_string(), &mut diff_list)?;
+            }
+            for row in rows {
+                self.model.set_row_named_style(sheet, row, "")?;
+                self.push_row_named_style_diff(sheet, row, name.to_string(), &mut diff_list)?;
+            }
+            for (row, column) in cells {
+                self.set_cell_named_style(sheet, row, column, "", &mut diff_list)?;
+            }
+        }
         self.model.delete_named_style(name)?;
-        self.push_diff_list(vec![Diff::DeleteNamedStyle {
+        diff_list.push(Diff::DeleteNamedStyle {
             name: name.to_string(),
             old_xf_id,
-        }]);
+        });
+        self.push_diff_list(diff_list);
         Ok(())
     }
 

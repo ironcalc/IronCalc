@@ -1076,3 +1076,86 @@ fn apply_named_style_to_a_whole_column_keeps_what_the_style_does_not_include() {
     assert_eq!(style.fill.color, color("#FF0000"));
     assert_eq!(style.num_fmt, "general");
 }
+
+#[test]
+fn undo_delete_named_style_after_formatting_a_cell() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model.delete_named_style("colored").unwrap();
+    model
+        .update_range_style(&area(1, 1, 1, 1), "num_fmt", "0.00")
+        .unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 1));
+}
+
+#[test]
+fn undo_delete_named_style_after_applying_another_one() {
+    let mut model = new_model_with_blue_style();
+    let style = model.get_cell_style(0, 5, 5).unwrap();
+    model
+        .create_named_style("other", &style, StyleIncludes::default())
+        .unwrap();
+    apply_colored(&mut model, 1, 1);
+    model.delete_named_style("colored").unwrap();
+    model.on_apply_named_style("other").unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 1));
+}
+
+#[test]
+fn undo_delete_named_style_after_clearing_the_format() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model.delete_named_style("colored").unwrap();
+    model.range_clear_formatting(&area(1, 1, 1, 1)).unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+
+    restyle_colored(&mut model);
+    assert!(follows_colored(&model, 1, 1));
+}
+
+#[test]
+fn undo_delete_named_style_reaches_rows_columns_and_other_users() {
+    let mut model = new_model_with_blue_style();
+    // A1, row 3 and column E are based on "colored"
+    apply_colored(&mut model, 1, 1);
+    apply_colored_to_range(&mut model, [3, 1, 3, LAST_COLUMN]);
+    apply_colored_to_range(&mut model, [1, 5, LAST_ROW, 5]);
+    let mut copy = new_empty_user_model();
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    model.delete_named_style("colored").unwrap();
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    for model in [&model, &copy] {
+        assert!(!model
+            .get_named_style_list()
+            .contains(&"colored".to_string()));
+        // They keep their formatting
+        for (row, column) in [(1, 1), (3, 2), (8, 5)] {
+            assert_eq!(
+                model.get_cell_style(0, row, column).unwrap().fill.color,
+                color("#0000FF")
+            );
+        }
+    }
+
+    model.undo().unwrap();
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+    for model in [&mut model, &mut copy] {
+        restyle_colored(model);
+        for (row, column) in [(1, 1), (3, 2), (8, 5)] {
+            assert!(follows_colored(model, row, column));
+        }
+    }
+}
