@@ -838,16 +838,22 @@ impl UserModel {
     env.to_js_value(&style).map_err(to_js_error)
   }
 
-  /// Pastes a matrix of styles (list of rows, each a list of style objects)
-  /// starting at the selected cell
+  /// Paints the selected area with the format of the cells in the source
+  /// area, as a format painter does. The cells also get the named styles of
+  /// the source cells
   #[napi]
-  pub fn on_paste_styles(
+  pub fn paint_format(
     &mut self,
-    env: Env,
-    #[napi(ts_arg_type = "Array<Array<CellStyle>>")] styles: Unknown,
+    sheet: u32,
+    start_row: i32,
+    start_column: i32,
+    end_row: i32,
+    end_column: i32,
   ) -> Result<()> {
-    let styles: Vec<Vec<Style>> = env.from_js_value(styles).map_err(to_js_error)?;
-    self.model.on_paste_styles(&styles).map_err(to_js_error)
+    self
+      .model
+      .paint_format(&area(sheet, start_row, start_column, end_row, end_column))
+      .map_err(to_js_error)
   }
 
   /// Applies a border to an area. `borderArea` is an object like

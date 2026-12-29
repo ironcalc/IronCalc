@@ -100,7 +100,7 @@ type ToolbarProperties = {
   onToggleHorizontalAlign: (v: string) => void;
   onToggleVerticalAlign: (v: string) => void;
   onToggleWrapText: (v: boolean) => void;
-  onCopyStyles: () => void;
+  onFormatPainter: () => void;
   onTextColorPicked: (color: Color) => void;
   onFillColorPicked: (color: Color) => void;
   onNumberFormatPicked: (numberFmt: string) => void;
@@ -253,7 +253,7 @@ function Toolbar(properties: ToolbarProperties) {
             <IconButton
               icon={<PaintRoller />}
               aria-label={t("toolbar.copy_styles")}
-              onClick={properties.onCopyStyles}
+              onClick={properties.onFormatPainter}
             />
           </Tooltip>
           <Tooltip title={t("toolbar.clear_formatting")}>

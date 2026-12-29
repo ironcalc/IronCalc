@@ -426,7 +426,7 @@ const Workbook = (
     }
   }, [focusWorkbook, t]);
 
-  const onCopyStyles = () => {
+  const onFormatPainter = () => {
     const {
       sheet,
       range: [rowStart, columnStart, rowEnd, columnEnd],
@@ -436,15 +436,13 @@ const Workbook = (
     const row2 = Math.max(rowStart, rowEnd);
     const column2 = Math.max(columnStart, columnEnd);
 
-    const styles = [];
-    for (let row = row1; row <= row2; row++) {
-      const styleRow = [];
-      for (let column = column1; column <= column2; column++) {
-        styleRow.push(model.getCellStyle(sheet, row, column).style);
-      }
-      styles.push(styleRow);
-    }
-    workbookState.setCopyStyles(styles);
+    workbookState.setFormatPainterSource({
+      sheet,
+      row: row1,
+      column: column1,
+      width: column2 - column1 + 1,
+      height: row2 - row1 + 1,
+    });
     // FIXME: This is so that the cursor indicates there are styles to be pasted
     const el = rootRef.current?.getElementsByClassName(
       "ic-worksheet-sheet-container",
@@ -828,7 +826,7 @@ const Workbook = (
     },
     onEscape: (): void => {
       workbookState.clearCutRange();
-      workbookState.setCopyStyles(null);
+      workbookState.setFormatPainterSource(null);
       const el = rootRef.current?.getElementsByClassName(
         "ic-worksheet-sheet-container",
       )[0];
@@ -1152,7 +1150,7 @@ const Workbook = (
           onToggleHorizontalAlign={onToggleHorizontalAlign}
           onToggleVerticalAlign={onToggleVerticalAlign}
           onToggleWrapText={onToggleWrapText}
-          onCopyStyles={onCopyStyles}
+          onFormatPainter={onFormatPainter}
           onTextColorPicked={onTextColorPicked}
           onFillColorPicked={onFillColorPicked}
           onNumberFormatPicked={onNumberFormatPicked}

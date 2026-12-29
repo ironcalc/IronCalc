@@ -592,16 +592,16 @@ const Worksheet = forwardRef(
       },
       onAreaSelected: () => {
         workbookState.setSelecting(false);
-        const styles = workbookState.getCopyStyles();
-        if (styles?.length) {
-          model.onPasteStyles(styles);
+        const source = workbookState.getFormatPainterSource();
+        if (source) {
+          model.paintFormat(source);
           const canvas = worksheetCanvas.current;
           if (!canvas) {
             return;
           }
           canvas.renderSheet();
         }
-        workbookState.setCopyStyles(null);
+        workbookState.setFormatPainterSource(null);
         if (worksheetElement.current) {
           worksheetElement.current.style.cursor = "auto";
         }

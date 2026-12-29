@@ -14,7 +14,7 @@
 // * The active ranges can technically be computed from the text.
 //   Those are the ranges or cells that appear in the formula
 
-import type { CellStyle } from "@ironcalc/wasm";
+import type { Area as SheetArea } from "@ironcalc/wasm";
 
 export interface SheetRange {
   sheet: number;
@@ -83,9 +83,6 @@ export interface EditingCell {
   editorHeight: number;
 }
 
-// Those are styles that are copied
-type AreaStyles = CellStyle[][];
-
 // The zoom of the sheet, in percent (Excel's range)
 export const MIN_ZOOM = 10;
 export const MAX_ZOOM = 400;
@@ -107,7 +104,8 @@ export function zoomOutLevel(zoom: number): number {
 
 export class WorkbookState {
   private extendToArea: Area | null;
-  private copyStyles: AreaStyles | null;
+  // The cells the format painter copies the format from
+  private formatPainterSource: SheetArea | null;
   private cell: EditingCell | null;
   private cutRange: CutRange | null;
   private selecting: boolean;
@@ -118,7 +116,7 @@ export class WorkbookState {
   constructor() {
     // the extendTo area is the area we are covering
     this.extendToArea = null;
-    this.copyStyles = null;
+    this.formatPainterSource = null;
     this.cell = null;
     this.cutRange = null;
     this.selecting = false;
@@ -175,12 +173,12 @@ export class WorkbookState {
     this.extendToArea = area;
   }
 
-  setCopyStyles(styles: AreaStyles | null): void {
-    this.copyStyles = styles;
+  setFormatPainterSource(area: SheetArea | null): void {
+    this.formatPainterSource = area;
   }
 
-  getCopyStyles(): AreaStyles | null {
-    return this.copyStyles;
+  getFormatPainterSource(): SheetArea | null {
+    return this.formatPainterSource;
   }
 
   setActiveRanges(activeRanges: ActiveRange[]) {

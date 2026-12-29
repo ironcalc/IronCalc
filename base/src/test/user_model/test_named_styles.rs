@@ -788,3 +788,47 @@ fn named_styles_of_cells_reach_other_users() {
         assert!(!follows_colored(model, 1, 8));
     }
 }
+
+#[test]
+fn format_painter_carries_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model
+        .update_range_style(&area(1, 1, 1, 1), "num_fmt", "0.00")
+        .unwrap();
+    // E1 is based on "colored" and gets the format of a cell that is not
+    apply_colored(&mut model, 1, 5);
+
+    // paint C1:C2 with A1, and E1 with A2
+    model.set_selected_cell(1, 3).unwrap();
+    model.set_selected_range(1, 3, 2, 3).unwrap();
+    model.paint_format(&area(1, 1, 1, 1)).unwrap();
+    model.set_selected_cell(1, 5).unwrap();
+    model.set_selected_range(1, 5, 1, 5).unwrap();
+    model.paint_format(&area(2, 1, 1, 1)).unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+    model.redo().unwrap();
+    model.redo().unwrap();
+
+    let mut copy = new_empty_user_model();
+    copy.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    for model in [&mut model, &mut copy] {
+        restyle_colored(model);
+        for row in [1, 2] {
+            assert!(follows_colored(model, row, 3));
+            assert_eq!(model.get_cell_style(0, row, 3).unwrap().num_fmt, "0.00");
+        }
+        assert!(!follows_colored(model, 1, 5));
+    }
+
+    // Undoing gives back the named styles the cells had
+    model.undo().unwrap();
+    model.undo().unwrap();
+    model.undo().unwrap();
+    restyle_colored(&mut model);
+    assert!(!follows_colored(&model, 1, 3));
+    assert!(follows_colored(&model, 1, 5));
+}
