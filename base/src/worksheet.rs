@@ -61,26 +61,71 @@ impl Worksheet {
         Ok(())
     }
 
+    /// The row's place in `rows`, which is kept sorted by row and holds each row once: `Ok` where it is, `Err` where
+    /// it would go. A lookup per row was a scan of every styled, sized or hidden row, so changing n rows took n².
+    pub(crate) fn row_position(&self, row: i32) -> Result<usize, usize> {
+        self.rows.binary_search_by_key(&row, |r| r.r)
+    }
+
+    /// The place in `cols` of the range holding `column`: `Ok` where it is, `Err` where one for it would go. The ranges
+    /// are in order and don't overlap; a scan of all of them for each column made styling every column 16,384².
+    pub(crate) fn col_position(&self, column: i32) -> Result<usize, usize> {
+        let i = self.cols.partition_point(|c| c.max < column);
+        if i < self.cols.len() && self.cols[i].min <= column {
+            Ok(i)
+        } else {
+            Err(i)
+        }
+    }
+
+    /// The range holding `column`, if any.
+    pub(crate) fn col_record(&self, column: i32) -> Option<&Col> {
+        self.col_position(column).ok().map(|i| &self.cols[i])
+    }
+
+    /// Puts `cols` in order of their first column, for ranges that come from elsewhere (a file, an undo).
+    pub(crate) fn sort_cols(&mut self) {
+        if !self.cols.windows(2).all(|w| w[0].max < w[1].min) {
+            self.cols.sort_by_key(|c| c.min);
+        }
+    }
+
+    /// The row's record, if it has one.
+    pub(crate) fn row_record(&self, row: i32) -> Option<&Row> {
+        self.row_position(row).ok().map(|i| &self.rows[i])
+    }
+
+    /// Puts `rows` in order, keeping the first record of a row as the lookups before did. For rows that come from
+    /// elsewhere (a file, an undo, a structural change).
+    pub(crate) fn sort_rows(&mut self) {
+        if self.rows.windows(2).all(|w| w[0].r < w[1].r) {
+            return;
+        }
+        self.rows.sort_by_key(|r| r.r);
+        self.rows.dedup_by_key(|r| r.r);
+    }
+
+    /// The record of `row`, made with `new` where it is missing, in its place.
+    fn row_record_mut(&mut self, row: i32, new: impl FnOnce() -> Row) -> &mut Row {
+        let i = match self.row_position(row) {
+            Ok(i) => i,
+            Err(i) => {
+                self.rows.insert(i, new());
+                i
+            }
+        };
+        &mut self.rows[i]
+    }
+
     // See: get_style_for_cell
     fn get_row_column_style(&self, row_index: i32, column_index: i32) -> i32 {
-        let rows = &self.rows;
-        for row in rows {
-            if row.r == row_index {
-                if row.custom_format {
-                    return row.s;
-                }
-                break;
+        if let Some(row) = self.row_record(row_index) {
+            if row.custom_format {
+                return row.s;
             }
         }
-        let cols = &self.cols;
-        for column in cols.iter() {
-            let min = column.min;
-            let max = column.max;
-            if column_index >= min && column_index <= max {
-                return column.style.unwrap_or(0);
-            }
-        }
-        0
+        self.col_record(column_index)
+            .map_or(0, |c| c.style.unwrap_or(0))
     }
 
     pub fn get_style(&self, row: i32, column: i32) -> i32 {
@@ -113,14 +158,7 @@ impl Worksheet {
     pub fn set_row_style(&mut self, row: i32, style_index: i32) -> Result<(), String> {
         // FIXME: This is a HACK
         let custom_format = style_index != 0;
-        for r in self.rows.iter_mut() {
-            if r.r == row {
-                r.s = style_index;
-                r.custom_format = custom_format;
-                return Ok(());
-            }
-        }
-        self.rows.push(Row {
+        let r = self.row_record_mut(row, || Row {
             height: constants::DEFAULT_ROW_HEIGHT / constants::ROW_HEIGHT_FACTOR,
             r: row,
             custom_format,
@@ -128,18 +166,13 @@ impl Worksheet {
             s: style_index,
             hidden: false,
         });
+        r.s = style_index;
+        r.custom_format = custom_format;
         Ok(())
     }
 
     pub fn delete_row_style(&mut self, row: i32) -> Result<(), String> {
-        let mut index = None;
-        for (i, r) in self.rows.iter().enumerate() {
-            if r.r == row {
-                index = Some(i);
-                break;
-            }
-        }
-        if let Some(i) = index {
+        if let Ok(i) = self.row_position(row) {
             if let Some(r) = self.rows.get_mut(i) {
                 r.s = 0;
                 r.custom_format = false;
@@ -152,24 +185,11 @@ impl Worksheet {
         if !is_valid_column_number(column) {
             return Err(format!("Column number '{column}' is not valid."));
         }
+        let (index, split) = match self.col_position(column) {
+            Ok(i) => (i, true),
+            Err(i) => (i, false),
+        };
         let cols = &mut self.cols;
-
-        let mut index = 0;
-        let mut split = false;
-        for c in cols.iter_mut() {
-            let min = c.min;
-            let max = c.max;
-            if min <= column && column <= max {
-                //
-                split = true;
-                break;
-            }
-            if column < min {
-                // We passed, there is nothing to delete
-                break;
-            }
-            index += 1;
-        }
         if split {
             let min = cols[index].min;
             let max = cols[index].max;
@@ -396,21 +416,15 @@ impl Worksheet {
             return Err(format!("Row number '{row}' is not valid."));
         }
 
-        let rows = &mut self.rows;
-        for r in rows.iter_mut() {
-            if r.r == row {
-                r.hidden = hidden;
-                return Ok(());
-            }
-        }
-        rows.push(Row {
+        self.row_record_mut(row, || Row {
             height: constants::DEFAULT_ROW_HEIGHT / constants::ROW_HEIGHT_FACTOR,
             r: row,
             custom_format: false,
             custom_height: false,
             s: 0,
             hidden,
-        });
+        })
+        .hidden = hidden;
         Ok(())
     }
 
@@ -426,23 +440,16 @@ impl Worksheet {
         if height < 0.0 {
             return Err(format!("Can not set a negative height: {height}"));
         }
-        let hidden = self.is_row_hidden(row)?;
-        let rows = &mut self.rows;
-        for r in rows.iter_mut() {
-            if r.r == row {
-                r.height = height / constants::ROW_HEIGHT_FACTOR;
-                r.custom_height = true;
-                return Ok(());
-            }
-        }
-        rows.push(Row {
+        let r = self.row_record_mut(row, || Row {
             height: height / constants::ROW_HEIGHT_FACTOR,
             r: row,
             custom_format: false,
             custom_height: true,
             s: 0,
-            hidden,
+            hidden: false,
         });
+        r.height = height / constants::ROW_HEIGHT_FACTOR;
+        r.custom_height = true;
         Ok(())
     }
 
@@ -487,27 +494,17 @@ impl Worksheet {
             style,
             hidden,
         };
-        let mut index = 0;
-        let mut split = false;
-        for c in cols.iter_mut() {
-            let min = c.min;
-            let max = c.max;
-            if min <= column && column <= max {
-                if min == column && max == column {
-                    c.style = style;
-                    c.width = width / constants::COLUMN_WIDTH_FACTOR;
-                    c.custom_width = width != constants::DEFAULT_COLUMN_WIDTH;
-                    c.hidden = hidden;
-                    return Ok(());
-                }
-                split = true;
-                break;
-            }
-            if column < min {
-                // We passed, we should insert at index
-                break;
-            }
-            index += 1;
+        let (index, split) = match cols.partition_point(|c| c.max < column) {
+            i if i < cols.len() && cols[i].min <= column => (i, true),
+            i => (i, false),
+        };
+        if split && cols[index].min == column && cols[index].max == column {
+            let c = &mut cols[index];
+            c.style = style;
+            c.width = width / constants::COLUMN_WIDTH_FACTOR;
+            c.custom_width = width != constants::DEFAULT_COLUMN_WIDTH;
+            c.hidden = hidden;
+            return Ok(());
         }
         if split {
             let min = cols[index].min;
@@ -549,21 +546,11 @@ impl Worksheet {
             return Err(format!("Column number '{column}' is not valid."));
         }
 
-        let cols = &self.cols;
-        for col in cols {
-            let min = col.min;
-            let max = col.max;
-            if column >= min && column <= max {
-                if col.hidden {
-                    return Ok(0.0);
-                }
-                if col.custom_width {
-                    return Ok(col.width * constants::COLUMN_WIDTH_FACTOR);
-                }
-                break;
-            }
+        match self.col_record(column) {
+            Some(col) if col.hidden => Ok(0.0),
+            Some(col) if col.custom_width => Ok(col.width * constants::COLUMN_WIDTH_FACTOR),
+            _ => Ok(constants::DEFAULT_COLUMN_WIDTH),
         }
-        Ok(constants::DEFAULT_COLUMN_WIDTH)
     }
 
     /// Return the actual width of a column in pixels, ignoring hidden status
@@ -572,18 +559,10 @@ impl Worksheet {
             return Err(format!("Column number '{column}' is not valid."));
         }
 
-        let cols = &self.cols;
-        for col in cols {
-            let min = col.min;
-            let max = col.max;
-            if column >= min && column <= max {
-                if col.custom_width {
-                    return Ok(col.width * constants::COLUMN_WIDTH_FACTOR);
-                }
-                break;
-            }
+        match self.col_record(column) {
+            Some(col) if col.custom_width => Ok(col.width * constants::COLUMN_WIDTH_FACTOR),
+            _ => Ok(constants::DEFAULT_COLUMN_WIDTH),
         }
-        Ok(constants::DEFAULT_COLUMN_WIDTH)
     }
 
     /// Returns true if the column is hidden
@@ -592,15 +571,7 @@ impl Worksheet {
             return Err(format!("Column number '{column}' is not valid."));
         }
 
-        let cols = &self.cols;
-        for col in cols {
-            let min = col.min;
-            let max = col.max;
-            if column >= min && column <= max {
-                return Ok(col.hidden);
-            }
-        }
-        Ok(false)
+        Ok(self.col_record(column).is_some_and(|c| c.hidden))
     }
 
     /// Returns if a row is hidden
@@ -608,13 +579,7 @@ impl Worksheet {
         if !is_valid_row(row) {
             return Err(format!("Row number '{row}' is not valid."));
         }
-        let rows = &self.rows;
-        for r in rows {
-            if r.r == row {
-                return Ok(r.hidden);
-            }
-        }
-        Ok(false)
+        Ok(self.row_record(row).is_some_and(|r| r.hidden))
     }
 
     /// Returns the column style index if present
@@ -623,15 +588,7 @@ impl Worksheet {
             return Err(format!("Column number '{column}' is not valid."));
         }
 
-        let cols = &self.cols;
-        for col in cols {
-            let min = col.min;
-            let max = col.max;
-            if column >= min && column <= max {
-                return Ok(col.style);
-            }
-        }
-        Ok(None)
+        Ok(self.col_record(column).and_then(|c| c.style))
     }
 
     // Returns non empty cells in a column
@@ -667,16 +624,11 @@ impl Worksheet {
             return Err(format!("Row number '{row}' is not valid."));
         }
 
-        let rows = &self.rows;
-        for r in rows {
-            if r.r == row {
-                if r.hidden {
-                    return Ok(0.0);
-                }
-                return Ok(r.height * constants::ROW_HEIGHT_FACTOR);
-            }
+        match self.row_record(row) {
+            Some(r) if r.hidden => Ok(0.0),
+            Some(r) => Ok(r.height * constants::ROW_HEIGHT_FACTOR),
+            None => Ok(constants::DEFAULT_ROW_HEIGHT),
         }
-        Ok(constants::DEFAULT_ROW_HEIGHT)
     }
 
     /// Calculates dimension of the sheet. This function isn't cheap to calculate.

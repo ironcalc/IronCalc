@@ -78,6 +78,7 @@ mod test_nan_inf;
 mod test_networkdays_networkdaysintl;
 mod test_quote_prefix;
 mod test_range_operator;
+mod test_row_col_lookup;
 mod test_row_column_styles;
 mod test_set_user_input;
 mod test_shared_formulas;

@@ -1,6 +1,6 @@
 use crate::{
     model::Model,
-    number_format::{get_default_num_fmt_id, get_new_num_fmt_index, get_num_fmt},
+    number_format::{get_default_num_fmt_id, get_new_num_fmt_index, get_num_fmt, num_fmt_code},
     types::{
         Border, CellStyleXfs, CellStyles, CellXfs, Dxf, Fill, Font, NumFmt, Style, StyleIncludes,
         Styles,
@@ -153,17 +153,14 @@ impl Styles {
             let border_id = cell_xf.border_id as usize;
             let fill_id = cell_xf.fill_id as usize;
             let font_id = cell_xf.font_id as usize;
-            let num_fmt_id = cell_xf.num_fmt_id;
-            let quote_prefix = cell_xf.quote_prefix;
-            if style
-                == &(Style {
-                    alignment: cell_xf.alignment.clone(),
-                    num_fmt: get_num_fmt(num_fmt_id, &self.num_fmts),
-                    fill: self.fills[fill_id].clone(),
-                    font: self.fonts[font_id].clone(),
-                    border: self.borders[border_id].clone(),
-                    quote_prefix,
-                })
+            // The same as comparing with the style built from its parts, without building it: that cloned every part
+            // of every style for each cell styled, which in WebAssembly cost far more than the cells' number.
+            if style.quote_prefix == cell_xf.quote_prefix
+                && style.alignment == cell_xf.alignment
+                && style.font == self.fonts[font_id]
+                && style.fill == self.fills[fill_id]
+                && style.border == self.borders[border_id]
+                && style.num_fmt == num_fmt_code(cell_xf.num_fmt_id, &self.num_fmts)
             {
                 return Some(index as i32);
             }
