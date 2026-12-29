@@ -928,10 +928,11 @@ export declare class UserModel {
    */
   getExtendedCellStyle(sheet: number, row: number, column: number): ExtendedCellStyle
   /**
-   * Pastes a matrix of styles (list of rows, each a list of style objects)
-   * starting at the selected cell
+   * Paints the selected area with the format of the cells in the source
+   * area, as a format painter does. The cells also get the named styles of
+   * the source cells
    */
-  onPasteStyles(styles: Array<Array<CellStyle>>): void
+  paintFormat(sheet: number, startRow: number, startColumn: number, endRow: number, endColumn: number): void
   /**
    * Applies a border to an area. `borderArea` is an object like
    * {item: {style: "thin", color: "#000000"}, type: "All"}

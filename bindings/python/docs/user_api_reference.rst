@@ -174,9 +174,11 @@ Styles
    ``type`` is one of ``All``, ``Inner``, ``Outer``, ``Top``, ``Right``,
    ``Bottom``, ``Left``, ``CenterH``, ``CenterV``, ``None``.
 
-.. method:: UserModel.on_paste_styles(styles: list[list[dict]])
+.. method:: UserModel.paint_format(sheet, start_row, start_column, end_row, end_column)
 
-   Pastes a matrix of styles starting at the selected cell.
+   Paints the selected area with the format of the cells in the source area,
+   like a format painter. The cells also get the named styles of the source
+   cells.
 
 Named styles
 ^^^^^^^^^^^^

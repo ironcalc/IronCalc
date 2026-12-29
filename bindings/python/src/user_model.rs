@@ -920,11 +920,20 @@ impl PyUserModel {
         to_python(py, &style)
     }
 
-    /// Pastes a matrix of styles (list of rows, each a list of style dictionaries)
-    /// starting at the selected cell
-    pub fn on_paste_styles(&mut self, styles: &Bound<'_, PyAny>) -> PyResult<()> {
-        let styles: Vec<Vec<Style>> = from_python(styles)?;
-        self.model.on_paste_styles(&styles).map_err(to_py_err)
+    /// Paints the selected area with the format of the cells in the source
+    /// area, as a format painter does. The cells also get the named styles of
+    /// the source cells
+    pub fn paint_format(
+        &mut self,
+        sheet: u32,
+        start_row: i32,
+        start_column: i32,
+        end_row: i32,
+        end_column: i32,
+    ) -> PyResult<()> {
+        self.model
+            .paint_format(&area(sheet, start_row, start_column, end_row, end_column))
+            .map_err(to_py_err)
     }
 
     /// Applies a border to an area. `border_area` is a dictionary like

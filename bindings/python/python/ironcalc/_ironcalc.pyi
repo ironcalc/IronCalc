@@ -629,7 +629,9 @@ class UserModel:
     def get_extended_cell_style(
         self, sheet: int, row: int, column: int
     ) -> dict[str, Any]: ...
-    def on_paste_styles(self, styles: list[list[StyleDict]]) -> None: ...
+    def paint_format(
+        self, sheet: int, start_row: int, start_column: int, end_row: int, end_column: int
+    ) -> None: ...
     def set_area_with_border(
         self,
         sheet: int,

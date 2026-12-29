@@ -155,6 +155,15 @@ test("autofill", () => {
     assert.strictEqual(result, "23");
 });
 
+test("format painter", () => {
+    const model = new Model('Workbook1', 'en', 'UTC', 'en');
+    model.updateRangeStyle({sheet: 0, row: 1, column: 1, width: 1, height: 1}, "font.b", "true");
+    model.setSelectedCell(1, 3);
+    model.paintFormat({sheet: 0, row: 1, column: 1, width: 1, height: 1});
+
+    assert.strictEqual(model.getCellStyle(0, 1, 3).style.font.b, true);
+});
+
 test('insertRows shifts cells', () => {
     const model = new Model('Workbook1', 'en', 'UTC', 'en');
     model.setUserInput(0, 1, 1, '42');
