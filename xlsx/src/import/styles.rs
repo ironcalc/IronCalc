@@ -798,7 +798,7 @@ mod missing_styles_part_tests {
         {
             let mut zip = zip::ZipWriter::new(Cursor::new(&mut buffer));
             for (name, text) in parts {
-                zip.start_file(name, zip::write::FileOptions::default())
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
                     .unwrap();
                 zip.write_all(text.as_bytes()).unwrap();
             }
@@ -809,9 +809,9 @@ mod missing_styles_part_tests {
 
     #[test]
     fn a_package_without_a_styles_part_loads_with_default_styles() {
-        let workbook =
-            load_from_xlsx_bytes(&package_without_styles(), "no-styles", "en", "UTC").unwrap();
-        assert_eq!(workbook.styles, Styles::default());
-        assert_eq!(workbook.worksheets.len(), 1);
+        let model = load_from_xlsx_bytes(&package_without_styles(), "no-styles", "en", "UTC", "en")
+            .unwrap();
+        assert_eq!(model.workbook.styles, Styles::default());
+        assert_eq!(model.workbook.worksheets.len(), 1);
     }
 }
