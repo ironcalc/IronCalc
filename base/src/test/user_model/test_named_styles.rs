@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used)]
 
+use crate::constants::{LAST_COLUMN, LAST_ROW};
+use crate::expressions::types::Area;
+use crate::test::user_model::util::new_empty_user_model;
 use crate::types::Color;
 use crate::types::StyleIncludes;
-
-use crate::test::user_model::util::new_empty_user_model;
+use crate::UserModel;
 
 #[test]
 fn create_named_style() {
@@ -446,4 +448,162 @@ fn apply_builtin_named_style_undo_redo() {
         .get_named_style_list()
         .contains(&"Calculation".to_string()));
     assert!(model.get_cell_style(0, 1, 1).unwrap().font.b);
+}
+
+fn color(rgb: &str) -> Color {
+    Color::Rgb(rgb.to_string())
+}
+
+fn area(row: i32, column: i32, width: i32, height: i32) -> Area {
+    Area {
+        sheet: 0,
+        row,
+        column,
+        width,
+        height,
+    }
+}
+
+// A model with a named style "colored" that has a blue fill
+fn new_model_with_blue_style() -> UserModel<'static> {
+    let mut model = new_empty_user_model();
+    let mut style = model.get_cell_style(0, 1, 1).unwrap();
+    style.fill.color = color("#0000FF");
+    model
+        .create_named_style("colored", &style, StyleIncludes::default())
+        .unwrap();
+    model
+}
+
+fn apply_colored(model: &mut UserModel, row: i32, column: i32) {
+    model.set_selected_cell(row, column).unwrap();
+    model.set_selected_range(row, column, row, column).unwrap();
+    model.on_apply_named_style("colored").unwrap();
+}
+
+fn set_colored_fill(model: &mut UserModel, rgb: &str) {
+    let mut style = model.get_named_style("colored").unwrap();
+    style.fill.color = color(rgb);
+    model
+        .update_named_style("colored", "colored", &style, StyleIncludes::default())
+        .unwrap();
+}
+
+#[test]
+fn formatted_cell_still_follows_its_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model
+        .update_range_style(&area(1, 1, 1, 1), "font.b", "true")
+        .unwrap();
+
+    set_colored_fill(&mut model, "#00FF00");
+
+    let style = model.get_cell_style(0, 1, 1).unwrap();
+    assert_eq!(style.fill.color, color("#00FF00"));
+    assert!(style.font.b);
+}
+
+#[test]
+fn formatted_cell_keeps_what_it_changed() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model
+        .update_range_style(&area(1, 1, 1, 1), "fill.color", "#FF0000")
+        .unwrap();
+
+    // The fill is the cell's own, the font is still the style's
+    let mut style = model.get_named_style("colored").unwrap();
+    style.fill.color = color("#00FF00");
+    style.font.i = true;
+    model
+        .update_named_style("colored", "colored", &style, StyleIncludes::default())
+        .unwrap();
+
+    let style = model.get_cell_style(0, 1, 1).unwrap();
+    assert_eq!(style.fill.color, color("#FF0000"));
+    assert!(style.font.i);
+}
+
+#[test]
+fn undoing_a_format_gives_the_category_back_to_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    model
+        .update_range_style(&area(1, 1, 1, 1), "fill.color", "#FF0000")
+        .unwrap();
+    model.undo().unwrap();
+    assert_eq!(
+        model.get_cell_style(0, 1, 1).unwrap().fill.color,
+        color("#0000FF")
+    );
+
+    set_colored_fill(&mut model, "#00FF00");
+    assert_eq!(
+        model.get_cell_style(0, 1, 1).unwrap().fill.color,
+        color("#00FF00")
+    );
+}
+
+#[test]
+fn typed_input_keeps_the_named_style() {
+    let mut model = new_model_with_blue_style();
+    apply_colored(&mut model, 1, 1);
+    apply_colored(&mut model, 2, 1);
+    // A percentage changes the number format, an apostrophe the quote prefix
+    model.set_user_input(0, 1, 1, "10%").unwrap();
+    model.set_user_input(0, 2, 1, "'001").unwrap();
+
+    set_colored_fill(&mut model, "#00FF00");
+
+    let style = model.get_cell_style(0, 1, 1).unwrap();
+    assert_eq!(style.fill.color, color("#00FF00"));
+    assert_eq!(style.num_fmt, "#,##0%");
+    let style = model.get_cell_style(0, 2, 1).unwrap();
+    assert_eq!(style.fill.color, color("#00FF00"));
+    assert!(style.quote_prefix);
+}
+
+#[test]
+fn formatted_row_and_column_still_follow_their_named_style() {
+    let mut model = new_model_with_blue_style();
+    model.model.set_sheet_row_style(0, 3, "colored").unwrap();
+    model.model.set_sheet_column_style(0, 5, "colored").unwrap();
+    model
+        .update_range_style(&area(3, 1, LAST_COLUMN, 1), "font.b", "true")
+        .unwrap();
+    model
+        .update_range_style(&area(1, 5, 1, LAST_ROW), "font.b", "true")
+        .unwrap();
+
+    set_colored_fill(&mut model, "#00FF00");
+
+    // A cell in the row, and a cell in the column
+    for (row, column) in [(3, 2), (8, 5)] {
+        let style = model.get_cell_style(0, row, column).unwrap();
+        assert_eq!(style.fill.color, color("#00FF00"));
+        assert!(style.font.b);
+    }
+}
+
+#[test]
+fn cell_without_a_named_style_owns_what_it_changes() {
+    let mut model = new_empty_user_model();
+    model
+        .update_range_style(&area(1, 1, 1, 1), "font.b", "true")
+        .unwrap();
+
+    let styles = &model.model.workbook.styles;
+    let index = model.model.workbook.worksheet(0).unwrap().get_style(1, 1);
+    let cell_xf = &styles.cell_xfs[index as usize];
+    assert_eq!(cell_xf.xf_id, 0);
+    assert!(cell_xf.apply_font);
+    assert!(!cell_xf.apply_fill);
+
+    // Removing the format gives back the default style
+    model
+        .update_range_style(&area(1, 1, 1, 1), "font.b", "false")
+        .unwrap();
+    let index = model.model.workbook.worksheet(0).unwrap().get_style(1, 1);
+    assert_eq!(index, 0);
 }
