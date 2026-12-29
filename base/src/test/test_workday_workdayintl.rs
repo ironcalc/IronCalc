@@ -75,3 +75,17 @@ fn workday_ignores_empty_holiday_in_array() {
     assert_eq!(model._get_text("A2"), *"45685");
     assert_eq!(model._get_text("A3"), *"45685");
 }
+
+#[test]
+fn workday_whole_column_of_holidays() {
+    let mut model = new_empty_model();
+    model._set("B2", "45671");
+    model._set("B3", "45672");
+    model._set("B4", "45673");
+    model._set("C2", "=WORKDAY(DATE(2025,1,10),10,B:B)");
+    model._set("D2", "=WORKDAY.INTL(DATE(2025,1,10),10,,B:B)");
+    model.evaluate();
+
+    assert_eq!(model._get_text("C2"), "45686");
+    assert_eq!(model._get_text("D2"), "45686");
+}

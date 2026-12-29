@@ -1320,8 +1320,6 @@ fn get_function_args_signature(kind: &Function, arg_count: usize) -> Vec<Signatu
         Function::Days360 => args_signature_scalars(arg_count, 2, 1),
         Function::Weekday => args_signature_scalars(arg_count, 1, 1),
         Function::Weeknum => args_signature_scalars(arg_count, 1, 1),
-        Function::Workday => args_signature_scalars(arg_count, 2, 1),
-        Function::WorkdayIntl => args_signature_scalars(arg_count, 2, 2),
         Function::Yearfrac => args_signature_scalars(arg_count, 2, 1),
         Function::Isoweeknum => args_signature_scalars(arg_count, 1, 0),
         Function::Accrint => args_signature_scalars(arg_count, 6, 2),
@@ -1460,8 +1458,10 @@ fn get_function_args_signature(kind: &Function, arg_count: usize) -> Vec<Signatu
         Function::Rightb => args_signature_scalars(arg_count, 1, 1),
         Function::Searchb => args_signature_scalars(arg_count, 2, 1),
         Function::Geomean => vec![Signature::Vector; arg_count],
-        Function::Networkdays => args_signature_networkdays(arg_count),
-        Function::NetworkdaysIntl => args_signature_networkdays_intl(arg_count),
+        Function::Workday | Function::Networkdays => args_signature_networkdays(arg_count),
+        Function::WorkdayIntl | Function::NetworkdaysIntl => {
+            args_signature_networkdays_intl(arg_count)
+        }
         Function::Acot => args_signature_scalars(arg_count, 1, 0),
         Function::Acoth => args_signature_scalars(arg_count, 1, 0),
         Function::Cot => args_signature_scalars(arg_count, 1, 0),

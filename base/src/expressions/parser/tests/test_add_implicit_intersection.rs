@@ -66,6 +66,12 @@ fn simple_test() {
         ("ABS(A1:A10)", "ABS(@A1:A10)"),
         ("FALSE()", "FALSE()"),
         ("TRUE()", "TRUE()"),
+        // WORKDAY uses the whole holiday list, even inside another function.
+        ("WORKDAY(42429,6,A1:A9)", "WORKDAY(42429,6,A1:A9)"),
+        (
+            "IFERROR(WORKDAY.INTL(A1:A9,6,,B1:B9),0)",
+            "IFERROR(WORKDAY.INTL(@A1:A9,6,,B1:B9),0)",
+        ),
         // Defined names
         ("BADNMAE", "@BADNMAE"),
         // Logical
