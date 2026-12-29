@@ -1,4 +1,7 @@
+use std::collections::BTreeSet;
+
 use crate::{
+    constants::{LAST_COLUMN, LAST_ROW},
     types::{Style, StyleIncludes},
     user_model::history::Diff,
     UserModel,
@@ -116,34 +119,171 @@ impl<'a> UserModel<'a> {
         let range = self.sheet_view(sheet)?.range;
 
         let [row_start, column_start, row_end, column_end] = range;
-        for row in row_start..=row_end {
+        if row_start == 1 && row_end == LAST_ROW {
+            // Full columns
             for column in column_start..=column_end {
-                let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
-                let old_name = self.model.get_cell_named_style(sheet, row, column)?;
-                // Merge per cell: only the categories the style includes are
-                // stamped, the rest of the cell's formatting is kept.
-                let current_index = self.model.workbook.worksheet(sheet)?.get_style(row, column);
-                let style_index = self
-                    .model
-                    .workbook
-                    .styles
-                    .get_style_index_for_applied_style(name, current_index)?;
-                self.model.workbook.worksheet_mut(sheet)?.set_cell_style(
-                    row,
-                    column,
-                    style_index,
-                )?;
-                diff_list.push(Diff::ApplyNamedStyle {
-                    sheet,
-                    row,
-                    column,
-                    old_value: Box::new(old_value),
-                    name: name.to_string(),
-                });
-                self.push_named_style_diff(sheet, row, column, old_name, &mut diff_list)?;
+                self.apply_named_style_to_column(sheet, column, name, &mut diff_list)?;
+            }
+        } else if column_start == 1 && column_end == LAST_COLUMN {
+            // Full rows
+            for row in row_start..=row_end {
+                self.apply_named_style_to_row(sheet, row, name, &mut diff_list)?;
+            }
+        } else {
+            for row in row_start..=row_end {
+                for column in column_start..=column_end {
+                    self.apply_named_style_to_cell(sheet, row, column, name, &mut diff_list)?;
+                }
             }
         }
         self.push_diff_list(diff_list);
+        Ok(())
+    }
+
+    // Applies the named style to the cell: only the categories the style
+    // includes are stamped, the rest of the cell's formatting is kept.
+    fn apply_named_style_to_cell(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        name: &str,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
+        let old_name = self.model.get_cell_named_style(sheet, row, column)?;
+        self.model
+            .set_cell_style_by_name(sheet, row, column, name)?;
+        diff_list.push(Diff::ApplyNamedStyle {
+            sheet,
+            row,
+            column,
+            old_value: Box::new(old_value),
+            name: name.to_string(),
+        });
+        self.push_named_style_diff(sheet, row, column, old_name, diff_list)
+    }
+
+    // Applies the named style to the column and to the cells in it that have
+    // a style of their own
+    fn apply_named_style_to_column(
+        &mut self,
+        sheet: u32,
+        column: i32,
+        name: &str,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        // The cells with a style of their own: those that exist and those
+        // in a row with a style, that takes precedence over the column's
+        let worksheet = self.model.workbook.worksheet(sheet)?;
+        let mut rows: BTreeSet<i32> = worksheet
+            .rows
+            .iter()
+            .filter(|r| r.custom_format)
+            .map(|r| r.r)
+            .collect();
+        for row in worksheet.sheet_data.rows() {
+            if worksheet.cell(row, column).is_some() {
+                rows.insert(row);
+            }
+        }
+        for row in rows {
+            self.apply_named_style_to_cell(sheet, row, column, name, diff_list)?;
+        }
+
+        let old_value = self.model.get_column_style(sheet, column)?;
+        let old_name = self.model.get_column_named_style(sheet, column)?;
+        self.model.set_sheet_column_style(sheet, column, name)?;
+        let new_value = self
+            .model
+            .get_column_style(sheet, column)?
+            .unwrap_or_default();
+        diff_list.push(Diff::SetColumnStyle {
+            sheet,
+            column,
+            old_value: Box::new(old_value),
+            new_value: Box::new(new_value),
+        });
+        self.push_column_named_style_diff(sheet, column, old_name, diff_list)
+    }
+
+    // Applies the named style to the row and to the cells in it that have a
+    // style of their own
+    fn apply_named_style_to_row(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        name: &str,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        // The cells with a style of their own: those that exist and those
+        // in a column with a style, that the style of the row would hide.
+        // They go first, while they still show the style of their column.
+        let worksheet = self.model.workbook.worksheet(sheet)?;
+        let mut columns: BTreeSet<i32> = worksheet
+            .sheet_data
+            .columns_in_row(row)
+            .into_iter()
+            .collect();
+        for col in worksheet.cols.iter().filter(|col| col.style.is_some()) {
+            columns.extend(col.min..=col.max);
+        }
+        for column in columns {
+            self.apply_named_style_to_cell(sheet, row, column, name, diff_list)?;
+        }
+
+        let old_value = self.model.get_row_style(sheet, row)?;
+        let old_name = self.model.get_row_named_style(sheet, row)?;
+        self.model.set_sheet_row_style(sheet, row, name)?;
+        let new_value = self.model.get_row_style(sheet, row)?.unwrap_or_default();
+        diff_list.push(Diff::SetRowStyle {
+            sheet,
+            row,
+            old_value: Box::new(old_value),
+            new_value: Box::new(new_value),
+        });
+        self.push_row_named_style_diff(sheet, row, old_name, diff_list)
+    }
+
+    // Records that the named style of the column changed, if it is no
+    // longer `old_value`
+    pub(crate) fn push_column_named_style_diff(
+        &self,
+        sheet: u32,
+        column: i32,
+        old_value: String,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        let new_value = self.model.get_column_named_style(sheet, column)?;
+        if new_value != old_value {
+            diff_list.push(Diff::SetColumnNamedStyle {
+                sheet,
+                column,
+                old_value,
+                new_value,
+            });
+        }
+        Ok(())
+    }
+
+    // Records that the named style of the row changed, if it is no longer
+    // `old_value`
+    pub(crate) fn push_row_named_style_diff(
+        &self,
+        sheet: u32,
+        row: i32,
+        old_value: String,
+        diff_list: &mut Vec<Diff>,
+    ) -> Result<(), String> {
+        let new_value = self.model.get_row_named_style(sheet, row)?;
+        if new_value != old_value {
+            diff_list.push(Diff::SetRowNamedStyle {
+                sheet,
+                row,
+                old_value,
+                new_value,
+            });
+        }
         Ok(())
     }
 

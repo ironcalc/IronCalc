@@ -914,12 +914,14 @@ impl<'a> UserModel<'a> {
         diff_list: &mut Vec<Diff>,
     ) -> Result<(), String> {
         let old_value = self.model.get_column_style(sheet, column)?;
+        let old_named_style = self.model.get_column_named_style(sheet, column)?;
         self.model.delete_column_style(sheet, column)?;
         diff_list.push(Diff::DeleteColumnStyle {
             sheet,
             column,
             old_value: Box::new(old_value),
         });
+        self.push_column_named_style_diff(sheet, column, old_named_style, diff_list)?;
 
         let data_rows: Vec<i32> = self.model.workbook.worksheet(sheet)?.sheet_data.rows();
         let styled_rows = &self.model.workbook.worksheet(sheet)?.rows.clone();
@@ -998,12 +1000,14 @@ impl<'a> UserModel<'a> {
         diff_list: &mut Vec<Diff>,
     ) -> Result<(), String> {
         let old_value = self.model.get_row_style(sheet, row)?;
+        let old_named_style = self.model.get_row_named_style(sheet, row)?;
         self.model.delete_row_style(sheet, row)?;
         diff_list.push(Diff::DeleteRowStyle {
             sheet,
             row,
             old_value: Box::new(old_value),
         });
+        self.push_row_named_style_diff(sheet, row, old_named_style, diff_list)?;
 
         // Delete the formatting in all non empty cells
         let columns: Vec<i32> = self
