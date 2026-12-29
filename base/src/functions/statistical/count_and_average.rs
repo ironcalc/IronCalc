@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
+use crate::formatter::format::parse_date;
 use crate::number_format::parse_finite_number;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -367,15 +368,25 @@ impl<'a> Model<'a> {
         let mut result = 0.0;
         for arg in args {
             match self.evaluate_node_in_context(arg, cell) {
-                CalcResult::Number(_) => {
+                CalcResult::Number(_) | CalcResult::EmptyArg => {
                     result += 1.0;
                 }
                 CalcResult::Boolean(_) if !matches!(arg, Node::ReferenceKind { .. }) => {
                     result += 1.0;
                 }
                 CalcResult::String(s)
-                    if !matches!(arg, Node::ReferenceKind { .. })
-                        && parse_finite_number(&s).is_some() =>
+                    if match arg {
+                        Node::StringKind(_) | Node::OpConcatenateKind { .. } => {
+                            // a cast takes dates with dots in every locale, also "3.11.10"
+                            let is_foreign_date =
+                                !self.locale.dates.date_formats.short.contains('.')
+                                    && parse_date(s.trim(), self.locale, self.date_system())
+                                        .is_ok_and(|(_, format)| format.contains('.'));
+                            !is_foreign_date && self.cast_number(&s).is_some()
+                        }
+                        Node::ReferenceKind { .. } => false,
+                        _ => parse_finite_number(&s).is_some(),
+                    } =>
                 {
                     result += 1.0;
                 }
