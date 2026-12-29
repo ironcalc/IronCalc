@@ -461,6 +461,9 @@ impl<'a> UserModel<'a> {
             let mut progression_idx = 0;
             for row_ref in row_range.iter() {
                 let row = *row_ref;
+                if self.model.is_row_hidden(sheet, row)? {
+                    continue;
+                }
 
                 let old_value = saved_cse.get(&(row, column)).cloned().unwrap_or_else(|| {
                     self.model

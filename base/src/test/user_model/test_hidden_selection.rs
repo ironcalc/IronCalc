@@ -169,3 +169,129 @@ fn next_row_is_merged_with_a_previous_one() {
     model.undo().unwrap();
     assert!(!model.get_model().is_row_hidden(0, 2).unwrap());
 }
+
+#[test]
+fn clear_contents_and_all_skip_hidden_rows() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 2, 1, "r2").unwrap();
+    model.set_user_input(0, 3, 1, "hidden").unwrap();
+    model.set_user_input(0, 4, 1, "r4").unwrap();
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+
+    let range = Area {
+        sheet: 0,
+        row: 2,
+        column: 1,
+        width: 1,
+        height: 3,
+    };
+    model.range_clear_contents(&range).unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1), Ok(String::new()));
+    assert_eq!(
+        model.get_formatted_cell_value(0, 3, 1),
+        Ok("hidden".to_string())
+    );
+    assert_eq!(model.get_formatted_cell_value(0, 4, 1), Ok(String::new()));
+
+    model.undo().unwrap();
+    assert_eq!(
+        model.get_formatted_cell_value(0, 2, 1),
+        Ok("r2".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 3, 1),
+        Ok("hidden".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 4, 1),
+        Ok("r4".to_string())
+    );
+
+    model.range_clear_all(&range).unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 2, 1), Ok(String::new()));
+    assert_eq!(
+        model.get_formatted_cell_value(0, 3, 1),
+        Ok("hidden".to_string())
+    );
+    assert_eq!(model.get_formatted_cell_value(0, 4, 1), Ok(String::new()));
+}
+
+#[test]
+fn update_range_style_and_clear_formatting_skip_hidden_rows() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 2, 1, "r2").unwrap();
+    model.set_user_input(0, 3, 1, "hidden").unwrap();
+    model.set_user_input(0, 4, 1, "r4").unwrap();
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+
+    let range = Area {
+        sheet: 0,
+        row: 2,
+        column: 1,
+        width: 1,
+        height: 3,
+    };
+    model.update_range_style(&range, "font.b", "true").unwrap();
+    assert!(model.get_cell_style(0, 2, 1).unwrap().font.b);
+    assert!(!model.get_cell_style(0, 3, 1).unwrap().font.b);
+    assert!(model.get_cell_style(0, 4, 1).unwrap().font.b);
+
+    model.undo().unwrap();
+    assert!(!model.get_cell_style(0, 2, 1).unwrap().font.b);
+    assert!(!model.get_cell_style(0, 3, 1).unwrap().font.b);
+    assert!(!model.get_cell_style(0, 4, 1).unwrap().font.b);
+
+    // Formatting a hidden row while visible, then hiding it, should preserve it on clear_formatting.
+    model.set_rows_hidden(0, 3, 3, false).unwrap();
+    model.update_range_style(&range, "font.b", "true").unwrap();
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+    model.range_clear_formatting(&range).unwrap();
+    assert!(!model.get_cell_style(0, 2, 1).unwrap().font.b);
+    assert!(model.get_cell_style(0, 3, 1).unwrap().font.b);
+    assert!(!model.get_cell_style(0, 4, 1).unwrap().font.b);
+}
+
+#[test]
+fn auto_fill_rows_skips_hidden_rows() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "src").unwrap();
+    model.set_user_input(0, 2, 1, "old2").unwrap();
+    model.set_user_input(0, 3, 1, "hidden3").unwrap();
+    model.set_user_input(0, 4, 1, "old4").unwrap();
+    model.set_rows_hidden(0, 3, 3, true).unwrap();
+
+    let source = Area {
+        sheet: 0,
+        row: 1,
+        column: 1,
+        width: 1,
+        height: 1,
+    };
+    model.auto_fill_rows(&source, 4).unwrap();
+    assert_eq!(
+        model.get_formatted_cell_value(0, 2, 1),
+        Ok("src".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 3, 1),
+        Ok("hidden3".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 4, 1),
+        Ok("src".to_string())
+    );
+
+    model.undo().unwrap();
+    assert_eq!(
+        model.get_formatted_cell_value(0, 2, 1),
+        Ok("old2".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 3, 1),
+        Ok("hidden3".to_string())
+    );
+    assert_eq!(
+        model.get_formatted_cell_value(0, 4, 1),
+        Ok("old4".to_string())
+    );
+}

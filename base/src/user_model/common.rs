@@ -797,49 +797,88 @@ impl<'a> UserModel<'a> {
 
     /// Removes cells contents and style
     ///
+    fn visible_row_spans(
+        &self,
+        sheet: u32,
+        start_row: i32,
+        height: i32,
+    ) -> Result<Vec<(i32, i32)>, String> {
+        let mut spans = Vec::new();
+        let mut current: Option<(i32, i32)> = None;
+        for row in start_row..start_row + height {
+            if self.model.is_row_hidden(sheet, row)? {
+                if let Some(span) = current.take() {
+                    spans.push(span);
+                }
+            } else {
+                match current {
+                    Some((_, ref mut len)) => *len += 1,
+                    None => current = Some((row, 1)),
+                }
+            }
+        }
+        if let Some(span) = current {
+            spans.push(span);
+        }
+        Ok(spans)
+    }
+
     /// See also:
     /// * [Model::range_clear_all]
     pub fn range_clear_all(&mut self, range: &Area) -> Result<(), String> {
         let sheet = range.sheet;
-        // TODO: full rows/columns
-        let mut old_value = Vec::new();
-        let mut old_style = Vec::new();
-        let mut old_named_styles = Vec::new();
-
-        for row in range.row..range.row + range.height {
-            let mut data_row = Vec::new();
-            let mut style_row = Vec::new();
-            for column in range.column..range.column + range.width {
-                let named_style = self.model.get_cell_named_style(sheet, row, column)?;
-                old_named_styles.push((row, column, named_style));
-                let old_value = self
-                    .model
-                    .workbook
-                    .worksheet(sheet)?
-                    .cell(row, column)
-                    .map(Cow::into_owned);
-                data_row.push(old_value);
-                let old_style = self.model.get_style_for_cell(sheet, row, column)?;
-                style_row.push(old_style);
-            }
-            old_value.push(data_row);
-            old_style.push(style_row);
+        let spans = self.visible_row_spans(sheet, range.row, range.height)?;
+        if spans.is_empty() {
+            return Ok(());
         }
-        // Clearing the cells also removes their links: capture them for undo
-        let link_diffs = self.range_link_diffs(range)?;
-        self.model.range_clear_all(range)?;
-        let mut diff_list = vec![Diff::RangeClearAll {
-            sheet,
-            row: range.row,
-            column: range.column,
-            width: range.width,
-            height: range.height,
-            old_value,
-            old_style,
-        }];
-        diff_list.extend(link_diffs);
-        for (row, column, named_style) in old_named_styles {
-            self.push_named_style_diff(sheet, row, column, named_style, &mut diff_list)?;
+        let mut diff_list = Vec::new();
+        for (span_row, span_height) in spans {
+            let span = Area {
+                sheet,
+                row: span_row,
+                column: range.column,
+                width: range.width,
+                height: span_height,
+            };
+            let mut old_value = Vec::new();
+            let mut old_style = Vec::new();
+            let mut old_named_styles = Vec::new();
+
+            for row in span.row..span.row + span.height {
+                let mut data_row = Vec::new();
+                let mut style_row = Vec::new();
+                for column in span.column..span.column + span.width {
+                    let named_style = self.model.get_cell_named_style(sheet, row, column)?;
+                    old_named_styles.push((row, column, named_style));
+                    let old_cell = self
+                        .model
+                        .workbook
+                        .worksheet(sheet)?
+                        .cell(row, column)
+                        .map(Cow::into_owned);
+                    data_row.push(old_cell);
+                    let cell_style = self.model.get_style_for_cell(sheet, row, column)?;
+                    style_row.push(cell_style);
+                }
+                old_value.push(data_row);
+                old_style.push(style_row);
+            }
+            // Clearing the cells also removes their links: capture them for undo
+            let link_diffs = self.range_link_diffs(&span)?;
+            self.model.range_clear_all(&span)?;
+            diff_list.push(Diff::RangeClearAll {
+                sheet,
+                row: span.row,
+                column: span.column,
+                width: span.width,
+                height: span.height,
+                old_value,
+                old_style,
+            });
+            diff_list.extend(link_diffs);
+            for (row, column, named_style) in old_named_styles {
+                self.push_named_style_diff(sheet, row, column, named_style, &mut diff_list)?;
+            }
         }
 
         self.push_diff_list(diff_list);
@@ -853,33 +892,46 @@ impl<'a> UserModel<'a> {
     /// * [Model::range_clear_contents]
     pub fn range_clear_contents(&mut self, range: &Area) -> Result<(), String> {
         let sheet = range.sheet;
-        // TODO: full rows/columns
-        let mut old_value = Vec::new();
-        for row in range.row..range.row + range.height {
-            let mut data_row = Vec::new();
-            for column in range.column..range.column + range.width {
-                let old_value = self
-                    .model
-                    .workbook
-                    .worksheet(sheet)?
-                    .cell(row, column)
-                    .map(Cow::into_owned);
-                data_row.push(old_value);
-            }
-            old_value.push(data_row);
+        let spans = self.visible_row_spans(sheet, range.row, range.height)?;
+        if spans.is_empty() {
+            return Ok(());
         }
-        // Clearing the cells also removes their links: capture them for undo
-        let link_diffs = self.range_link_diffs(range)?;
-        self.model.range_clear_contents(range)?;
-        let mut diff_list = vec![Diff::RangeClearContents {
-            sheet,
-            row: range.row,
-            column: range.column,
-            width: range.width,
-            height: range.height,
-            old_value,
-        }];
-        diff_list.extend(link_diffs);
+        let mut diff_list = Vec::new();
+        for (span_row, span_height) in spans {
+            let span = Area {
+                sheet,
+                row: span_row,
+                column: range.column,
+                width: range.width,
+                height: span_height,
+            };
+            let mut old_value = Vec::new();
+            for row in span.row..span.row + span.height {
+                let mut data_row = Vec::new();
+                for column in span.column..span.column + span.width {
+                    let old_cell = self
+                        .model
+                        .workbook
+                        .worksheet(sheet)?
+                        .cell(row, column)
+                        .map(Cow::into_owned);
+                    data_row.push(old_cell);
+                }
+                old_value.push(data_row);
+            }
+            // Clearing the cells also removes their links: capture them for undo
+            let link_diffs = self.range_link_diffs(&span)?;
+            self.model.range_clear_contents(&span)?;
+            diff_list.push(Diff::RangeClearContents {
+                sheet,
+                row: span.row,
+                column: span.column,
+                width: span.width,
+                height: span.height,
+                old_value,
+            });
+            diff_list.extend(link_diffs);
+        }
         self.push_diff_list(diff_list);
         self.evaluate_if_not_paused();
         Ok(())
@@ -1063,12 +1115,18 @@ impl<'a> UserModel<'a> {
         }
         if range.column == 1 && range.width == LAST_COLUMN {
             for row in range.row..range.row + range.height {
+                if self.model.is_row_hidden(sheet, row)? {
+                    continue;
+                }
                 self.clear_row_formatting(sheet, row, &mut diff_list)?;
             }
             self.push_diff_list(diff_list);
             return Ok(());
         }
         for row in range.row..range.row + range.height {
+            if self.model.is_row_hidden(sheet, row)? {
+                continue;
+            }
             for column in range.column..range.column + range.width {
                 let old_named_style = self.model.get_cell_named_style(sheet, row, column)?;
                 if let Some(old_style) = self.model.get_cell_style_or_none(sheet, row, column)? {
@@ -1757,6 +1815,9 @@ impl<'a> UserModel<'a> {
             // Full rows
             let styled_columns = &self.model.workbook.worksheet(sheet)?.cols.clone();
             for row in range.row..range.row + range.height {
+                if self.model.is_row_hidden(sheet, row)? {
+                    continue;
+                }
                 // Now update style in all cells that are not empty
                 let columns: Vec<i32> = self
                     .model
@@ -1806,6 +1867,9 @@ impl<'a> UserModel<'a> {
             }
         } else {
             for row in range.row..range.row + range.height {
+                if self.model.is_row_hidden(sheet, row)? {
+                    continue;
+                }
                 for column in range.column..range.column + range.width {
                     self.update_single_cell_style(
                         sheet,
