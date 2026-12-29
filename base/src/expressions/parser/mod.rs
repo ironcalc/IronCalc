@@ -1338,8 +1338,13 @@ impl<'a> Parser<'a> {
                 };
 
                 // A parameter of the named function this is the body of.
-                // Matching is case-sensitive, like the evaluation.
-                if self.bound_names.contains(&name) {
+                // Matching is case-insensitive, like Excel and evaluation.
+                let name_upper = name.to_uppercase();
+                if self
+                    .bound_names
+                    .iter()
+                    .any(|b| b.to_uppercase() == name_upper)
+                {
                     return Ok(Node::NamedVariableKind { name, id: None });
                 }
 

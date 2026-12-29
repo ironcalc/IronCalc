@@ -809,10 +809,14 @@ impl<'a> Model<'a> {
         let mut unknown_functions: Vec<String> = Vec::new();
         visit_free_names(&mut node, &mut Vec::new(), &mut |free_name, name_use| {
             let free_name = free_name.as_str();
-            // Matching parameters is case-sensitive, like the evaluation
-            if parameter_names.contains(&free_name) {
-                if !used.iter().any(|n| n == free_name) {
-                    used.push(free_name.to_string());
+            let free_upper = free_name.to_uppercase();
+            // Matching parameters is case-insensitive, like Excel and evaluation
+            if parameter_names
+                .iter()
+                .any(|p| p.to_uppercase() == free_upper)
+            {
+                if !used.iter().any(|n| n == &free_upper) {
+                    used.push(free_upper);
                 }
                 return;
             }
@@ -861,7 +865,8 @@ impl<'a> Model<'a> {
                 .push(format!("\"{function}\" isn't a known function."));
         }
         for parameter in parameter_names {
-            if !parameter.trim().is_empty() && !used.iter().any(|n| n == parameter) {
+            let param_upper = parameter.to_uppercase();
+            if !parameter.trim().is_empty() && !used.iter().any(|n| n == &param_upper) {
                 check
                     .warnings
                     .push(format!("\"{parameter}\" isn't used in the formula."));

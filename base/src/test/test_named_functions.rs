@@ -827,13 +827,12 @@ fn check_parameters() {
         ]
     );
     assert!(check.formula.is_empty());
-    // The invalid ones are not used, the valid ones are
+    // The invalid ones are not used, the valid ones are (case-insensitive)
     assert_eq!(
         check.warnings,
         vec![
             "\"B2\" isn't used in the formula.".to_string(),
             "\"my arg\" isn't used in the formula.".to_string(),
-            "\"A\" isn't used in the formula.".to_string(),
             "\"vat\" isn't used in the formula.".to_string(),
         ]
     );
@@ -978,12 +977,9 @@ fn check_formula() {
     );
     assert!(!check.is_valid());
 
-    // Parameters are case-sensitive, like the evaluation
+    // Parameters are case-insensitive, like Excel and evaluation
     let check = model.check_named_function(&with("Revenue - cost"), None);
-    assert_eq!(
-        check.formula,
-        vec!["\"Revenue\" isn't an argument. Add it above or check the spelling.".to_string()]
-    );
+    assert_eq!(check, ok_check(2));
 
     // Functions: known, itself, a parameter used as a function, unknown
     let check = model.check_named_function(
@@ -1815,4 +1811,41 @@ fn lambda_defined_name_that_is_a_builtin_in_english() {
     model._set("A1", "=NOW(1)");
     model.evaluate();
     assert_eq!(model._get_text("A1"), *"8");
+}
+
+#[test]
+fn argument_names_are_case_insensitive() {
+    let mut model = new_empty_model();
+    let entry = NamedFunctionEntry::new("MIXED_CASE", "NET+Net")
+        .parameters(vec![NamedFunctionParameter::new("net")]);
+    let check = model.check_named_function(&entry, None);
+    assert!(check.is_valid(), "{check:?}");
+    assert!(check.warnings.is_empty(), "{check:?}");
+    model.new_named_function(entry).unwrap();
+
+    model._set("A1", "=MIXED_CASE(21)");
+    model._set("A2", "=LAMBDA(net, NET+Net)(21)");
+    model._set("A3", "=LAMBDA(x, LAMBDA(X, X*10)(3) + x)(2)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "42");
+    assert_eq!(model._get_text("A2"), "42");
+    assert_eq!(model._get_text("A3"), "32");
+}
+
+#[test]
+fn parameter_shadows_defined_name_case_insensitively() {
+    let mut model = new_empty_model();
+    model
+        .new_defined_name(DefinedNameEntry::new("Net", "100"))
+        .unwrap();
+    let entry = NamedFunctionEntry::new("ADD_ONE", "NET+1")
+        .parameters(vec![NamedFunctionParameter::new("net")]);
+    let check = model.check_named_function(&entry, None);
+    assert!(check.is_valid(), "{check:?}");
+    assert!(check.warnings.is_empty(), "{check:?}");
+    model.new_named_function(entry).unwrap();
+
+    model._set("A1", "=ADD_ONE(5)");
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "6");
 }
