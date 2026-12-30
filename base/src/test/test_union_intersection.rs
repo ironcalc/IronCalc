@@ -525,7 +525,7 @@ fn functions_of_a_list_of_references() {
     let mut model = model_with_grid();
     for (row, function) in [
         "SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S",
-        "STDEV.P", "VAR.S", "VAR.P",
+        "STDEV.P", "VAR.S", "VAR.P", "AVERAGEA",
     ]
     .iter()
     .enumerate()
@@ -545,7 +545,7 @@ fn functions_of_a_list_of_references() {
         );
     }
     model.evaluate();
-    for row in 1..=12 {
+    for row in 1..=13 {
         let union = model._get_text(&format!("G{row}"));
         assert!(!union.starts_with('#'), "G{row} is {union}");
         assert_eq!(union, model._get_text(&format!("H{row}")), "row {row}");
@@ -562,6 +562,7 @@ fn functions_of_a_list_of_references() {
     assert_eq!(model._get_text("G5"), "15");
     assert_eq!(model._get_text("G6"), "1");
     assert_eq!(model._get_text("G8"), "8");
+    assert_eq!(model._get_text("G13"), "8");
 }
 
 // A cell that is in two areas counts twice
