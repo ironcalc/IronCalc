@@ -204,7 +204,7 @@ pub(crate) fn visit_free_names(
 ///  * In `LET(name1, value1, [name2, value2, ...], body)` each name is bound
 ///    from its own value onwards.
 ///
-/// Matching is case-sensitive, mirroring evaluation (see
+/// Matching is case-insensitive, mirroring evaluation (see
 /// `assign_variable_ids`). The names bound are those found in the formula:
 /// renaming a declaration does not rename its uses.
 fn visit_names(
@@ -214,14 +214,16 @@ fn visit_names(
 ) {
     match node {
         Node::NamedVariableKind { name, .. } => {
-            if bound.contains(name) {
+            let name_upper = name.to_uppercase();
+            if bound.iter().any(|b| b.to_uppercase() == name_upper) {
                 visit(name, NameBinding::Bound);
             } else {
                 visit(name, NameBinding::Free(NameUse::Variable));
             }
         }
         Node::NamedFunctionKind { name, args, .. } => {
-            if bound.contains(name) {
+            let name_upper = name.to_uppercase();
+            if bound.iter().any(|b| b.to_uppercase() == name_upper) {
                 visit(name, NameBinding::Bound);
             } else {
                 visit(name, NameBinding::Free(NameUse::Call));
