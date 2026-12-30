@@ -4,7 +4,7 @@ use crate::{locale::Locale, number_format::parse_finite_number};
 use super::{
     dates::{calendar_year, serial_to_weekday, serial_to_ymd, ymd_to_serial},
     lexer::Compare,
-    parser::{ParsePart, Parser, TextToken},
+    parser::{Denominator, Digit, Fraction, NumberState, ParsePart, Parser, TextToken},
 };
 
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -60,6 +60,11 @@ impl Digits {
 
     fn is_zero(&self) -> bool {
         self.digits.is_empty()
+    }
+
+    fn to_f64(&self) -> f64 {
+        let digits: String = self.digits.iter().map(|d| char::from(b'0' + d)).collect();
+        parse_finite_number(&format!("0.{digits}0e{}", self.point)).unwrap_or(0.0)
     }
 
     /// Multiplies the number by 10^n
@@ -122,6 +127,95 @@ impl Digits {
             self.digits.get(index as usize).copied().unwrap_or(0)
         };
         char::from(b'0' + digit)
+    }
+}
+
+/// The fraction that Excel shows for `value` with a denominator up to
+/// `max_denominator`, as numerator and denominator.
+///
+/// It is the last convergent of the continued fraction of `value` that fits.
+/// That is not always the closest fraction: 0.3 is 1/3 in `?/?`, not 2/7.
+fn to_fraction(value: f64, max_denominator: f64) -> (f64, f64) {
+    let (mut p0, mut q0) = (0.0, 1.0);
+    let (mut p1, mut q1) = (1.0, 0.0);
+    let mut rest = value;
+    loop {
+        let a = rest.floor();
+        if q0 + a * q1 > max_denominator {
+            break;
+        }
+        (p0, p1) = (p1, p0 + a * p1);
+        (q0, q1) = (q1, q0 + a * q1);
+        if rest == a {
+            break;
+        }
+        rest = 1.0 / (rest - a);
+    }
+    (p1, q1)
+}
+
+/// A number split for a fraction format: 1.5 is 1 1/2 in `# ?/?` and 3/2 in `?/?`
+struct FractionParts {
+    integer: f64,
+    numerator: f64,
+    denominator: f64,
+}
+
+impl FractionParts {
+    fn new(value: f64, fraction: &Fraction, has_integer: bool) -> FractionParts {
+        let mut integer = if has_integer { value.trunc() } else { 0.0 };
+        let rest = value - integer;
+        let (mut numerator, denominator) = match fraction.denominator {
+            // Excel stops at 7 digits, even if there is room for more
+            Denominator::Digits(count) => to_fraction(rest, 10.0_f64.powi(count.min(7)) - 1.0),
+            Denominator::Fixed(denominator) => {
+                let denominator = denominator as f64;
+                ((rest * denominator).round(), denominator)
+            }
+        };
+        if has_integer && numerator == denominator {
+            // 0.99 is 1 in `# ?/?`
+            integer += 1.0;
+            numerator = 0.0;
+        }
+        FractionParts {
+            integer,
+            numerator,
+            denominator,
+        }
+    }
+}
+
+fn is_zero_in_fraction(token: &TextToken) -> bool {
+    matches!(token, TextToken::Digit(d) if d.kind == '0' && d.number.is_fraction())
+}
+
+/// The text of a digit token of the numerator or the denominator.
+///
+/// The numerator is aligned to the right and the denominator to the left, so
+/// that the slashes of a column are aligned.
+fn fraction_digit(digit: &Digit, number: &[char], digit_count: i32) -> String {
+    let missing = digit_count - number.len() as i32;
+    let blank = match digit.kind {
+        '0' => "0",
+        '?' => " ",
+        _ => "",
+    };
+    let is_left_aligned = digit.number == NumberState::Denominator && digit.kind != '0';
+    let index = if is_left_aligned {
+        digit.index
+    } else {
+        digit.index - missing
+    };
+    if missing < 0 && digit.index == 0 {
+        // More digits than tokens: the first one has the extra digits
+        number[..=index as usize].iter().collect()
+    } else if index < 0 {
+        blank.to_string()
+    } else {
+        number
+            .get(index as usize)
+            .map_or(blank.to_string(), char::to_string)
     }
 }
 
@@ -390,6 +484,7 @@ pub fn format_number(
                         text = format!("{text}{value}");
                     }
                     TextToken::Digit(_) => {}
+                    TextToken::FractionBar(_) => {}
                     TextToken::Period => {}
                     TextToken::Day => match date {
                         Some(date) => {
@@ -585,17 +680,42 @@ pub fn format_number(
                     exponent_part = format!("{}", exponent.abs()).chars().collect();
                     exponent_is_negative = exponent < 0;
                 }
-            } else {
+            } else if p.fraction.is_none() {
                 // p.precision is the number of digits _after_ the decimal point
                 number.round(p.precision);
             }
+            // digit count is the number of digit tokens ('0', '?' and '#') to the left of the decimal point
+            let digit_count = p.digit_count;
+            let has_integer = digit_count > 0;
+            let fraction = p
+                .fraction
+                .as_ref()
+                .map(|f| FractionParts::new(number.to_f64(), f, has_integer));
+            let mut numerator_part = vec![];
+            let mut denominator_part = vec![];
+            let mut is_zero = number.is_zero();
+            // A number without a fraction, like 5 in `# ?/?`, has spaces instead of
+            // it. With zeros, as in `# 0/0`, it is written: 5 0/1
+            let mut is_fraction_blank = false;
+            if let Some(f) = &fraction {
+                number = Digits::new(f.integer);
+                numerator_part = Digits::new(f.numerator).integer_part();
+                denominator_part = Digits::new(f.denominator).integer_part();
+                is_zero = f.integer == 0.0 && f.numerator == 0.0;
+                if f.numerator == 0.0 {
+                    numerator_part = vec!['0'];
+                    is_fraction_blank = has_integer && !tokens.iter().any(is_zero_in_fraction);
+                }
+            }
             let l_exp = exponent_part.len() as i32;
-            let int_part = number.integer_part();
+            let mut int_part = number.integer_part();
+            if fraction.is_some() && is_zero {
+                // Without a fraction to show, `# ?/?` shows the zero
+                int_part = vec!['0'];
+            }
             let fract_part = number.fractional_part();
             // ln is the number of digits of the integer part of the value
             let ln = int_part.len() as i32;
-            // digit count is the number of digit tokens ('0', '?' and '#') to the left of the decimal point
-            let digit_count = p.digit_count;
             // digit_index points to the digit index in value that we have already formatted
             let mut digit_index = 0;
 
@@ -603,8 +723,8 @@ pub fn format_number(
             let group_sizes = locale.numbers.decimal_formats.standard.to_owned();
             let group_separator = symbols.group.to_owned();
             let decimal_separator = symbols.decimal.to_owned();
-            // A negative number that rounds to zero shows no sign
-            let is_negative = value < 0.0 && !number.is_zero();
+            // A negative number that rounds to zero shows no sign, except in a fraction format
+            let is_negative = value < 0.0 && (!is_zero || fraction.is_some());
             let mut needs_period = false;
 
             for token in tokens {
@@ -633,6 +753,39 @@ pub fn format_number(
                         //     text = format!("{text}{decimal_separator}");
                         // }
                         needs_period = true;
+                    }
+                    TextToken::FractionBar(fixed) => {
+                        let bar = match fixed {
+                            Some(denominator) => format!("/{denominator}"),
+                            None => "/".to_string(),
+                        };
+                        if is_fraction_blank {
+                            text.push_str(&" ".repeat(bar.len()));
+                        } else {
+                            text.push_str(&bar);
+                        }
+                    }
+                    TextToken::Digit(digit) if digit.number.is_fraction() => {
+                        let is_numerator = digit.number == NumberState::Numerator;
+                        if is_numerator && digit.index == 0 && !has_integer && is_negative {
+                            text = format!("-{text}");
+                        }
+                        let number: &[char] = if is_fraction_blank {
+                            &[]
+                        } else if is_numerator {
+                            &numerator_part
+                        } else {
+                            &denominator_part
+                        };
+                        let digit_count = match &p.fraction {
+                            Some(f) if is_numerator => f.numerator_digit_count,
+                            Some(Fraction {
+                                denominator: Denominator::Digits(count),
+                                ..
+                            }) => *count,
+                            _ => 0,
+                        };
+                        text.push_str(&fraction_digit(digit, number, digit_count));
                     }
                     TextToken::Digit(digit) => {
                         if digit.number.is_integer() {

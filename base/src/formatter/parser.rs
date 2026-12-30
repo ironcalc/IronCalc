@@ -3,7 +3,21 @@ use super::lexer::{Compare, Lexer, Token};
 pub struct Digit {
     pub kind: char, // '#' | '?' | '0'
     pub index: i32,
-    pub number: NumberState, // 'i' | 'd' | 'e' (integer, decimal or exponent)
+    pub number: NumberState, // integer, decimal, exponent, numerator or denominator
+}
+
+/// The denominator of a fraction format
+pub enum Denominator {
+    /// The number of digit tokens it has: 2 in `# ??/??`
+    Digits(i32),
+    /// The denominator itself: 8 in `# ?/8`
+    Fixed(u32),
+}
+
+/// A fraction format, like `# ?/?`
+pub struct Fraction {
+    pub numerator_digit_count: i32,
+    pub denominator: Denominator,
 }
 
 pub enum TextToken {
@@ -15,6 +29,8 @@ pub enum TextToken {
     Raw,
     Digit(Digit),
     Period,
+    // The slash of a fraction, with the denominator if it is fixed
+    FractionBar(Option<u32>),
     // Dates
     Day,
     DayPadded,
@@ -57,6 +73,7 @@ pub struct NumberPart {
     pub scientific_minus: bool,
     pub exponent_digit_count: i32,
     pub currency: Option<char>,
+    pub fraction: Option<Fraction>,
 }
 
 pub struct DatePart {
@@ -86,6 +103,8 @@ pub enum NumberState {
     Integer,
     Decimal,
     Exponent,
+    Numerator,
+    Denominator,
 }
 
 impl NumberState {
@@ -99,6 +118,14 @@ impl NumberState {
 
     pub fn is_exponent(&self) -> bool {
         matches!(self, NumberState::Exponent)
+    }
+
+    pub fn is_fraction(&self) -> bool {
+        matches!(self, NumberState::Numerator | NumberState::Denominator)
+    }
+
+    pub fn is_denominator(&self) -> bool {
+        matches!(self, NumberState::Denominator)
     }
 }
 
@@ -119,6 +146,24 @@ impl ParsePart {
             ParsePart::General(..) => false,
         }
     }
+}
+
+/// Turns the digit tokens at the end of `tokens` into the numerator of a fraction.
+/// Returns how many there are.
+fn start_fraction(tokens: &mut [TextToken]) -> i32 {
+    let first = tokens
+        .iter()
+        .rposition(|t| !matches!(t, TextToken::Digit(_)))
+        .map_or(0, |i| i + 1);
+    let mut count = 0;
+    for token in &mut tokens[first..] {
+        if let TextToken::Digit(digit) = token {
+            digit.index = count;
+            digit.number = NumberState::Numerator;
+            count += 1;
+        }
+    }
+    count
 }
 
 // Numbers:
@@ -159,6 +204,7 @@ impl Parser {
         let mut number = NumberState::Integer;
         let mut index = 0;
         let mut currency = None;
+        let mut fraction: Option<Fraction> = None;
         let mut is_time = false;
 
         while token != Token::EOF && token != Token::Separator {
@@ -166,8 +212,15 @@ impl Parser {
             let token_is_digit = token.is_digit();
             is_number = is_number || token_is_digit;
             let next_token_is_digit = next_token.is_digit();
+            // Digits right after the slash are the denominator, others are not in the fraction
+            if number.is_denominator() && !token_is_digit {
+                number = NumberState::Integer;
+                index = digit_count;
+            }
             if token_is_digit {
-                if is_scientific {
+                if let (true, Some(f)) = (number.is_denominator(), fraction.as_mut()) {
+                    f.denominator = Denominator::Digits(index + 1);
+                } else if is_scientific {
                     exponent_digit_count += 1;
                 } else if found_decimal_dot {
                     precision += 1;
@@ -266,6 +319,35 @@ impl Parser {
                         number,
                     }));
                     index += 1;
+                }
+                Token::Literal('/')
+                    if last_token_is_digit
+                        && next_token_is_digit
+                        && number.is_integer()
+                        && fraction.is_none() =>
+                {
+                    let numerator_digit_count = start_fraction(&mut tokens);
+                    digit_count -= numerator_digit_count;
+                    fraction = Some(Fraction {
+                        numerator_digit_count,
+                        denominator: Denominator::Digits(0),
+                    });
+                    tokens.push(TextToken::FractionBar(None));
+                    number = NumberState::Denominator;
+                    index = 0;
+                }
+                Token::FixedDenominator(value) => {
+                    if !last_token_is_digit || !number.is_integer() || fraction.is_some() {
+                        return ParsePart::Error(ErrorPart {});
+                    }
+                    let numerator_digit_count = start_fraction(&mut tokens);
+                    digit_count -= numerator_digit_count;
+                    index = digit_count;
+                    fraction = Some(Fraction {
+                        numerator_digit_count,
+                        denominator: Denominator::Fixed(value),
+                    });
+                    tokens.push(TextToken::FractionBar(Some(value)));
                 }
                 Token::Literal(value) => {
                     if value == ':' {
@@ -463,6 +545,7 @@ impl Parser {
                 scientific_minus,
                 exponent_digit_count,
                 currency,
+                fraction,
             })
         }
     }

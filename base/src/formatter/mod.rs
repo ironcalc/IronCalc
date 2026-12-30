@@ -66,8 +66,6 @@ mod test;
 //  | $      234 |
 //  | $     1234 |
 // We can't do this easily in IronCalc
-//
-// 3.- You can use ?/? to format fractions in Excel (this is probably not too hard)
 
 // TOKENs
 // ======
@@ -83,6 +81,7 @@ mod test;
 // * % appears literal and multiplies number by 100
 // * , If it's in between digit characters it uses the thousand separator. If it is after the digit characters it multiplies by 1000
 // * Digit characters: 0, #, ?
+// * Fractions: digit characters on both sides of a slash (# ??/??), or a fixed denominator (# ?/8)
 // * ; Types formatter divider
 // * @ inserts raw text
 // * Scientific literals E+, E-, e+, e-

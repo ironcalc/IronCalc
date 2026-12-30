@@ -17,6 +17,7 @@ pub enum Token {
     Spacer(char),  // *X
     Ghost(char),   // _X
     Text(String),  // "Text"
+    FixedDenominator(u32), // /8, as in # ?/8
     Separator,     // ;
     Raw,           // @
     Percent,       // %
@@ -334,6 +335,20 @@ impl Lexer {
         let ch = self.read_next_char();
         match ch {
             Some(x) => match x {
+                '/' if matches!(self.peek_char(), Some('1'..='9')) => {
+                    let start = self.position;
+                    while matches!(self.peek_char(), Some(c) if c.is_ascii_digit()) {
+                        self.read_next_char();
+                    }
+                    let digits: String = self.chars[start..self.position].iter().collect();
+                    match digits.parse() {
+                        Ok(denominator) => Token::FixedDenominator(denominator),
+                        Err(_) => {
+                            self.set_error("Failed to parse denominator");
+                            Token::ILLEGAL
+                        }
+                    }
+                }
                 '$' | '€' | '(' | ')' | '/' | ':' | '+' | '-' | '^' | '\'' | '{' | '}' | '<'
                 | '=' | '!' | '~' | '>' | ' ' => Token::Literal(x),
                 '?' => Token::QuestionMark,
