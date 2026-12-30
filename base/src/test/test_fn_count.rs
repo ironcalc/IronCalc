@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::test::util::new_empty_model;
+use crate::Model;
 
 #[test]
 fn test_fn_count_arguments() {
@@ -15,6 +16,52 @@ fn test_fn_count_arguments() {
     assert_eq!(model._get_text("A2"), *"#ERROR!");
     assert_eq!(model._get_text("A3"), *"#ERROR!");
     assert_eq!(model._get_text("A4"), *"#ERROR!");
+}
+
+#[test]
+fn count_direct_arguments() {
+    let mut model = new_empty_model();
+    model._set("A1", "'11%");
+    model._set("A2", "'1,200");
+    model._set("B1", r#"=COUNT("11%","1,200")"#);
+    model._set("B2", r#"=COUNT("2024-01-31")"#);
+    model._set("B3", "=COUNT(2,,4)");
+    model._set("B4", "=COUNT(A1,A2,A3)");
+    model._set("B5", "=COUNT(A1:A3)");
+    model._set("B6", r#"=COUNT("TRUE",1)"#);
+    // formatted text in a cell is not a number, however the cell is reached
+    model._set("B7", "=COUNT(IF(TRUE,A1),INDEX(A1:A3,2))");
+    model._set("B8", r#"=COUNT("3.11.10")"#);
+    model._set("B9", r#"=COUNT("1"&"1%","1"&"x")"#);
+    model.evaluate();
+
+    assert_eq!(model._get_text("B1"), "2");
+    assert_eq!(model._get_text("B2"), "1");
+    assert_eq!(model._get_text("B3"), "3");
+    assert_eq!(model._get_text("B4"), "0");
+    assert_eq!(model._get_text("B5"), "0");
+    assert_eq!(model._get_text("B6"), "1");
+    assert_eq!(model._get_text("B7"), "0");
+    assert_eq!(model._get_text("B8"), "0");
+    assert_eq!(model._get_text("B9"), "1");
+}
+
+#[test]
+fn count_direct_text_follows_the_locale() {
+    for (locale, thousands, dotted_date) in [("es", "1", "0"), ("it", "1", "0"), ("de", "1", "1")] {
+        let mut model = Model::new_empty("model", locale, "UTC", "en").unwrap();
+        model._set("A1", r#"=COUNT("1.234.567,89")"#);
+        model._set("A2", r#"=COUNT("3.11.10")"#);
+        model.evaluate();
+        assert_eq!(model._get_text("A1"), thousands, "{locale}");
+        assert_eq!(model._get_text("A2"), dotted_date, "{locale}");
+    }
+
+    // the dot belongs to the month here
+    let mut model = Model::new_empty("model", "fr", "UTC", "en").unwrap();
+    model._set("A1", r#"=COUNT("15-janv.-2024";"15/déc./2024")"#);
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "2");
 }
 
 #[test]

@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
+use crate::formatter::format::parse_date;
 use crate::number_format::parse_finite_number;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -367,15 +368,29 @@ impl<'a> Model<'a> {
         let mut result = 0.0;
         for arg in args {
             match self.evaluate_node_in_context(arg, cell) {
-                CalcResult::Number(_) => {
+                CalcResult::Number(_) | CalcResult::EmptyArg => {
                     result += 1.0;
                 }
                 CalcResult::Boolean(_) if !matches!(arg, Node::ReferenceKind { .. }) => {
                     result += 1.0;
                 }
                 CalcResult::String(s)
-                    if !matches!(arg, Node::ReferenceKind { .. })
-                        && parse_finite_number(&s).is_some() =>
+                    if match arg {
+                        Node::StringKind(_) | Node::OpConcatenateKind { .. } => {
+                            // "3.11.10" is a date only where the locale writes dates with dots,
+                            // but `cast_number` reads it as one everywhere
+                            let locale_uses_dots =
+                                self.locale.dates.date_formats.short.contains('.');
+                            let is_date_with_dots = || {
+                                parse_date(s.trim(), self.locale, self.date_system())
+                                    .is_ok_and(|(_, format)| format.contains('.'))
+                            };
+                            (locale_uses_dots || !is_date_with_dots())
+                                && self.cast_number(&s).is_some()
+                        }
+                        Node::ReferenceKind { .. } => false,
+                        _ => parse_finite_number(&s).is_some(),
+                    } =>
                 {
                     result += 1.0;
                 }
