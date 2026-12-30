@@ -11,6 +11,7 @@ mod fn_textbefore;
 mod fn_textjoin;
 mod fn_textsplit;
 mod fn_unicode;
+mod fn_value;
 
 use crate::test::util::new_empty_model;
 
