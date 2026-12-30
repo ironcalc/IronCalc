@@ -3,7 +3,10 @@ use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
-    calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
+    calc_result::CalcResult,
+    expressions::parser::Node,
+    expressions::token::Error,
+    model::{Model, ParsedDefinedName},
     utils::ParsedReference,
 };
 
@@ -20,6 +23,33 @@ mod transpose;
 mod trimrange;
 mod wrapcols_wraprows;
 mod xmatch;
+
+/// Splits a sheet-qualified defined name reference like `Sheet2!Prices` or
+/// `'My Sheet'!Prices` into `(sheet_name, defined_name)`.
+fn split_sheet_qualified_name(input: &str) -> Option<(String, &str)> {
+    if let Some(rest) = input.strip_prefix('\'') {
+        let mut sheet = String::new();
+        let mut chars = rest.char_indices();
+        while let Some((idx, ch)) = chars.next() {
+            if ch == '\'' {
+                if let Some((_, '\'')) = chars.clone().next() {
+                    sheet.push('\'');
+                    chars.next();
+                } else {
+                    let after = &rest[idx + 1..];
+                    let name = after.strip_prefix('!')?;
+                    return (!name.is_empty()).then_some((sheet, name));
+                }
+            } else {
+                sheet.push(ch);
+            }
+        }
+        None
+    } else {
+        let (sheet, name) = input.split_once('!')?;
+        (!sheet.is_empty() && !name.is_empty()).then_some((sheet.to_string(), name))
+    }
+}
 
 /// Converts a single array element into a scalar [`CalcResult`].
 fn array_node_to_calc_result(node: &ArrayNode, cell: CellReferenceIndex) -> CalcResult {
@@ -1054,11 +1084,41 @@ impl<'a> Model<'a> {
                 right: reference,
             },
             Ok(ParsedReference::Range(left, right)) => CalcResult::Range { left, right },
-            Err(message) => CalcResult::Error {
-                error: Error::REF,
-                origin: cell,
-                message,
-            },
+            Err(message) => self
+                .resolve_indirect_defined_name(&ref_text, cell)
+                .unwrap_or(CalcResult::Error {
+                    error: Error::REF,
+                    origin: cell,
+                    message,
+                }),
+        }
+    }
+
+    fn resolve_indirect_defined_name(
+        &self,
+        ref_text: &str,
+        cell: CellReferenceIndex,
+    ) -> Option<CalcResult> {
+        let parsed = if let Some((sheet_part, name_part)) = split_sheet_qualified_name(ref_text) {
+            let sheet_index = self.get_sheet_index_by_name(&sheet_part)?;
+            self.get_parsed_defined_name(name_part, Some(sheet_index))
+                .ok()?
+                .or_else(|| self.get_parsed_defined_name(name_part, None).ok()?)?
+        } else {
+            self.get_parsed_defined_name(ref_text, Some(cell.sheet))
+                .ok()?
+                .or_else(|| self.get_parsed_defined_name(ref_text, None).ok()?)?
+        };
+        match parsed {
+            ParsedDefinedName::CellReference(reference) => Some(CalcResult::Range {
+                left: reference,
+                right: reference,
+            }),
+            ParsedDefinedName::RangeReference(range) => Some(CalcResult::Range {
+                left: range.left,
+                right: range.right,
+            }),
+            ParsedDefinedName::Formula(_) | ParsedDefinedName::InvalidDefinedNameFormula => None,
         }
     }
 
