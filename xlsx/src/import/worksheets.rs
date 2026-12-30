@@ -928,7 +928,7 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
     // read as a tree.
     let SheetDataXml {
         worksheet,
-        mut sheet_data,
+        sheet_data,
         rows,
         shared_formulas,
     } = read_sheet_data(
@@ -950,23 +950,8 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
 
     let merged_cells = load_merge_cells(ws)?;
 
-    // Covered cells of a merged range must not hold content (an engine
-    // invariant); Excel leaves them empty but third-party producers sometimes
-    // leave values behind, so we clear them here (keeping their styles).
-    for merged_cell in &merged_cells {
-        for row in merged_cell.row..=merged_cell.last_row() {
-            for column in merged_cell.column..=merged_cell.last_column() {
-                if row == merged_cell.row && column == merged_cell.column {
-                    continue;
-                }
-                if let Some(cell) = sheet_data.cell_mut(row, column) {
-                    *cell = Cell::EmptyCell {
-                        s: cell.get_style(),
-                    };
-                }
-            }
-        }
-    }
+    // Preserve covered cell values and formulas inside merged ranges because
+    // Excel keeps them and formulas may reference them directly.
 
     let links = load_hyperlinks(ws, &settings.hyperlink_rels)?;
 
