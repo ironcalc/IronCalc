@@ -12,7 +12,7 @@ pub struct Lexer {
 pub enum Token {
     Color(i32),              // [Red] or [Color 23]
     Condition(Compare, f64), // [<=100] (Comparator, number)
-    Currency(char),          // [$€] ($ currency symbol)
+    Currency(String),        // [$€] or [$kr-41D] ($ currency symbol)
     Literal(char), // €, $, (, ), /, :, +, -, ^, ', {, }, <, =, !, ~, > and space or escaped \X
     Spacer(char),  // *X
     Ghost(char),   // _X
@@ -355,7 +355,8 @@ impl Lexer {
                                 Token::ILLEGAL
                             }
                         } else if c == '$' {
-                            // currency: [$<symbol>] or [$<symbol>-<locale>]
+                            // currency: [$<symbol>], [$<symbol>-<locale>] or [$-<locale>]
+                            // The symbol is a text ("kr"), empty if there is only a locale
                             // IronCalc ignores the currency/locale modifiers for now
                             // They are of two types:
                             //  * BCP-47 locale tag (like [$€-fr-FR])
@@ -363,20 +364,21 @@ impl Lexer {
                             //      Like [$$-409] (=1033 for en-US) or
                             //           [$$-40C] (=1036 for fr-FR)
                             self.read_next_char();
-                            if let Some(currency) = self.read_next_char() {
-                                // ignore the locale part for now, just check if it ends with ']'
-                                if Some('-') == self.peek_char() {
-                                    self.read_next_char();
-
-                                    while let Some(c) = self.peek_char() {
+                            let mut symbol = String::new();
+                            while let Some(c) = self.read_next_char() {
+                                if c == ']' && !symbol.is_empty() {
+                                    return Token::Currency(symbol);
+                                } else if c == ']' {
+                                    break;
+                                } else if c == '-' {
+                                    // ignore the locale part for now, just check if it ends with ']'
+                                    while let Some(c) = self.read_next_char() {
                                         if c == ']' {
-                                            break;
+                                            return Token::Currency(symbol);
                                         }
-                                        self.read_next_char();
                                     }
-                                }
-                                if self.read_next_char() == Some(']') {
-                                    return Token::Currency(currency);
+                                } else {
+                                    symbol.push(c);
                                 }
                             }
                             self.set_error("Failed to parse currency");

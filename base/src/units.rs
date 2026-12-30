@@ -1,6 +1,9 @@
 use crate::{
     expressions::{parser::Node, token::OpProduct, types::CellReferenceIndex},
-    formatter::parser::{ParsePart, Parser},
+    formatter::{
+        format::currency_literal,
+        parser::{ParsePart, Parser},
+    },
     functions::Function,
     model::Model,
 };
@@ -54,25 +57,26 @@ fn get_units_from_format_string(num_fmt: &str) -> Option<Units> {
     // We only care about the first part (positive number)
     match parts {
         ParsePart::Number(part) => {
+            // The `$` of `[$kr-41D]` and `[$-409]` is not a dollar sign
+            let currency = match &part.currency {
+                Some(symbol) => Some(symbol.as_str()),
+                None => {
+                    let num_fmt = num_fmt.replace("[$-", "[");
+                    ["$", "€"].into_iter().find(|s| num_fmt.contains(s))
+                }
+            };
             if part.percent > 0 {
                 Some(Units::Percentage {
                     num_fmt: num_fmt.to_string(),
                     group_separator: part.use_thousands,
                     precision: part.precision,
                 })
-            } else if num_fmt.contains('$') {
+            } else if let Some(currency) = currency {
                 Some(Units::Currency {
                     num_fmt: num_fmt.to_string(),
                     group_separator: part.use_thousands,
                     precision: part.precision,
-                    currency: "$".to_string(),
-                })
-            } else if num_fmt.contains('€') {
-                Some(Units::Currency {
-                    num_fmt: num_fmt.to_string(),
-                    group_separator: part.use_thousands,
-                    precision: part.precision,
-                    currency: "€".to_string(),
+                    currency: currency.to_string(),
                 })
             } else {
                 Some(Units::Number {
@@ -218,7 +222,7 @@ impl<'a> Model<'a> {
                                     currency: currency.to_string(),
                                     group_separator: true,
                                     precision: 2,
-                                    num_fmt: format!("{currency}#,##0.00"),
+                                    num_fmt: format!("{}#,##0.00", currency_literal(currency)),
                                 })
                             }
                         }
@@ -243,7 +247,7 @@ impl<'a> Model<'a> {
                                     currency: currency.to_string(),
                                     group_separator: true,
                                     precision: 2,
-                                    num_fmt: format!("{currency}#,##0.00"),
+                                    num_fmt: format!("{}#,##0.00", currency_literal(currency)),
                                 })
                             }
                         }
