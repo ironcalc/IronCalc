@@ -6,6 +6,7 @@ use wasm_bindgen::{
 
 use ironcalc_base::{
     autofilters::types::AutoFilter,
+    cell::CellValue,
     cf_types::CfRuleInput,
     colors,
     expressions::{
@@ -799,6 +800,38 @@ impl Model {
         let area: Area =
             serde_wasm_bindgen::from_value(source_area).map_err(|e| to_js_error(e.to_string()))?;
         self.model.paint_format(&area).map_err(to_js_error)
+    }
+
+    /// Returns the raw computed value of a cell: `number`, `string`, `boolean`,
+    /// `{ error: string }` for error cells, or `null` for empty cells.
+    #[wasm_bindgen(
+        js_name = "getCellValue",
+        unchecked_return_type = "number | string | boolean | { error: string } | null"
+    )]
+    pub fn get_cell_value(&self, sheet: u32, row: i32, column: i32) -> Result<JsValue, JsError> {
+        #[derive(Serialize)]
+        struct ErrorValue {
+            error: String,
+        }
+        let cell_type = self
+            .model
+            .get_cell_type(sheet, row, column)
+            .map_err(to_js_error)?;
+        let value = self
+            .model
+            .get_cell_value(sheet, row, column)
+            .map_err(to_js_error)?;
+        if cell_type == CellType::ErrorValue {
+            if let CellValue::String(error) = value {
+                return serde_wasm_bindgen::to_value(&ErrorValue { error }).map_err(JsError::from);
+            }
+        }
+        Ok(match value {
+            CellValue::None => JsValue::NULL,
+            CellValue::Number(n) => JsValue::from_f64(n),
+            CellValue::String(s) => JsValue::from_str(&s),
+            CellValue::Boolean(b) => JsValue::from_bool(b),
+        })
     }
 
     #[wasm_bindgen(js_name = "getCellType")]
