@@ -1095,20 +1095,19 @@ impl<'a> Model<'a> {
     }
 
     fn resolve_indirect_defined_name(
-        &mut self,
+        &self,
         ref_text: &str,
         cell: CellReferenceIndex,
     ) -> Option<CalcResult> {
-        let trimmed = ref_text.trim();
-        let parsed = if let Some((sheet_part, name_part)) = split_sheet_qualified_name(trimmed) {
+        let parsed = if let Some((sheet_part, name_part)) = split_sheet_qualified_name(ref_text) {
             let sheet_index = self.get_sheet_index_by_name(&sheet_part)?;
             self.get_parsed_defined_name(name_part, Some(sheet_index))
                 .ok()?
                 .or_else(|| self.get_parsed_defined_name(name_part, None).ok()?)?
         } else {
-            self.get_parsed_defined_name(trimmed, Some(cell.sheet))
+            self.get_parsed_defined_name(ref_text, Some(cell.sheet))
                 .ok()?
-                .or_else(|| self.get_parsed_defined_name(trimmed, None).ok()?)?
+                .or_else(|| self.get_parsed_defined_name(ref_text, None).ok()?)?
         };
         match parsed {
             ParsedDefinedName::CellReference(reference) => Some(CalcResult::Range {
@@ -1119,11 +1118,7 @@ impl<'a> Model<'a> {
                 left: range.left,
                 right: range.right,
             }),
-            ParsedDefinedName::Formula(formula) => {
-                let result = self.evaluate_node_with_reference(&formula, cell);
-                matches!(result, CalcResult::Range { .. }).then_some(result)
-            }
-            ParsedDefinedName::InvalidDefinedNameFormula => None,
+            ParsedDefinedName::Formula(_) | ParsedDefinedName::InvalidDefinedNameFormula => None,
         }
     }
 

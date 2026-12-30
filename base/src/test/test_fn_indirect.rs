@@ -317,6 +317,9 @@ fn defined_names() {
     model
         .new_defined_name(DefinedNameEntry::new("ConstVal", "42"))
         .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("Loop", "INDIRECT(\"Loop\")"))
+        .unwrap();
 
     model._set("C1", "=SUM(INDIRECT(\"Prices\"))");
     model._set("C2", "=SUM(INDIRECT(B1))");
@@ -326,6 +329,8 @@ fn defined_names() {
     model._set("C6", "=SUM(INDIRECT(\"DynPrices\"))");
     model._set("C7", "=INDIRECT(\"ConstVal\")");
     model._set("C8", "=INDIRECT(\"UnknownName\")");
+    model._set("C9", "=SUM(INDIRECT(\" Prices \"))");
+    model._set("C10", "=SUM(INDIRECT(\"Loop\"))");
     model.evaluate();
 
     assert_eq!(model._get_text("C1"), "60");
@@ -333,7 +338,9 @@ fn defined_names() {
     assert_eq!(model._get_text("C3"), "60");
     assert_eq!(model._get_text("C4"), "60");
     assert_eq!(model._get_text("C5"), "300");
-    assert_eq!(model._get_text("C6"), "60");
+    assert_eq!(model._get_text("C6"), "#REF!");
     assert_eq!(model._get_text("C7"), "#REF!");
     assert_eq!(model._get_text("C8"), "#REF!");
+    assert_eq!(model._get_text("C9"), "#REF!");
+    assert_eq!(model._get_text("C10"), "#REF!");
 }
