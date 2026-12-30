@@ -746,6 +746,10 @@ fn test_move_grouped_arithmetic_and_comparisons() {
         ("A1+A2^A3", "B4+B5^B6"),
         ("(-A1)^A2", "-B4^B5"),
         ("-(A1^A2)", "-(B4^B5)"),
+        // a product after a minus
+        ("(-(A1*A2))^A3", "-(B4*B5)^B6"),
+        ("A1/(-(A2*A3))", "B4/(-(B5*B6))"),
+        ("-A1*A2", "-B4*B5"),
         ("A1^-A2", "B4^-B5"),
         ("SUM(A1:A3)^A2", "SUM(B4:B6)^B5"),
     ] {

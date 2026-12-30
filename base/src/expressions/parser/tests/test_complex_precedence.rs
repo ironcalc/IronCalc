@@ -125,3 +125,23 @@ fn preserves_comparisons_under_concatenation() {
     assert_formula_round_trip("(A1&A2)&A3", "A1&A2&A3");
     assert_formula_round_trip("(A1+A2)&A3", "A1+A2&A3");
 }
+
+#[test]
+fn powers_have_only_the_parentheses_they_need() {
+    assert_formula_round_trip("A1^A2^A3", "A1^A2^A3");
+    assert_formula_round_trip("(A1^A2)^A3", "A1^A2^A3");
+    assert_formula_round_trip("A1^(A2^A3)", "A1^(A2^A3)");
+    assert_formula_round_trip("SUM(A1:A3)^2", "SUM(A1:A3)^2");
+    assert_formula_round_trip("2^ABS(A1)", "2^ABS(A1)");
+    assert_formula_round_trip("(A1+A2)^2", "(A1+A2)^2");
+}
+
+#[test]
+fn preserves_products_under_a_minus() {
+    // The base of a power is written without parentheses: `-A1*B1^2` is another formula
+    assert_formula_round_trip("(-(A1*B1))^2", "-(A1*B1)^2");
+    assert_formula_round_trip("((-(A1*B1))^2)^2", "-(A1*B1)^2^2");
+    assert_formula_round_trip("C1/(-(A1*B1))", "C1/-(A1*B1)");
+    assert_formula_round_trip("-(A1/B1)", "-(A1/B1)");
+    assert_formula_round_trip("-A1*B1", "-A1*B1");
+}

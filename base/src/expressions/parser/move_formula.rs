@@ -486,10 +486,11 @@ fn to_string_moved(
             OpUnary::Minus => {
                 let x = to_string_moved(right, move_context, locale, language);
                 // What binds less than the minus needs its parentheses:
-                // `-(A1=B1)` is not `-A1=B1`
+                // `-(A1=B1)` is not `-A1=B1`, and `(-(A1*B1))^2` is not `-A1*B1^2`
                 let needs_parentheses = matches!(
                     **right,
                     OpPowerKind { .. }
+                        | OpProductKind { .. }
                         | OpSumKind { .. }
                         | OpConcatenateKind { .. }
                         | CompareKind { .. }
