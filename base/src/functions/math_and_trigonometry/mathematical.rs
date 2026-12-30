@@ -973,9 +973,9 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let value = self.evaluate_node_in_context(&args[0], cell);
+        let value = self.evaluate_one_value(&args[0], cell);
 
-        let multiple = self.evaluate_node_in_context(&args[1], cell);
+        let multiple = self.evaluate_one_value(&args[1], cell);
 
         // if either is empty => #N/A
         if matches!(value, CalcResult::EmptyArg) || matches!(multiple, CalcResult::EmptyArg) {

@@ -78,6 +78,20 @@ pub(crate) fn compare_values_blanks_last(left: &CalcResult, right: &CalcResult) 
     }
 }
 
+/// MATCH and LOOKUP read an empty lookup value (an empty cell or an omitted
+/// argument) as the number 0, in every match mode: `MATCH(,{-1,0,1})` is 2.
+/// SWITCH does the same with its expression and its cases. It does not match an
+/// empty cell in the lookup range, FALSE or empty text.
+///
+/// XLOOKUP and XMATCH do not follow this rule: for them an empty lookup value
+/// is a blank that only matches empty cells.
+pub(crate) fn blank_as_zero(value: CalcResult) -> CalcResult {
+    match value {
+        CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
+        value => value,
+    }
+}
+
 // ..., -2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE;
 pub(crate) fn compare_values(left: &CalcResult, right: &CalcResult) -> i32 {
     match (left, right) {

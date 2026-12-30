@@ -141,7 +141,7 @@ impl<'a> Model<'a> {
         cell: CellReferenceIndex,
     ) -> Result<ArrayNode, CalcResult> {
         if args.len() == 3 {
-            let v = self.evaluate_node_in_context(&args[2], cell);
+            let v = self.evaluate_one_value(&args[2], cell);
             Ok(match v {
                 CalcResult::Number(n) => ArrayNode::Number(n),
                 CalcResult::Boolean(b) => ArrayNode::Boolean(b),

@@ -279,6 +279,15 @@ impl<'a> Model<'a> {
         CalcResult::Array(output)
     }
 
+    /// The value IFS or SWITCH gives. One that is left out is 0, and not a left
+    /// out argument as with IF or CHOOSE.
+    fn evaluate_chosen_value(&mut self, node: &Node, cell: CellReferenceIndex) -> CalcResult {
+        match self.evaluate_node_in_context(node, cell) {
+            CalcResult::EmptyArg => CalcResult::Number(0.0),
+            result => result,
+        }
+    }
+
     /// =IFS(condition1, value, [condition, value]*)
     pub(crate) fn fn_ifs(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
         let args_count = args.len();
@@ -295,7 +304,7 @@ impl<'a> Model<'a> {
             match value {
                 Ok(b) => {
                     if b {
-                        return self.evaluate_node_in_context(&args[2 * case_index + 1], cell);
+                        return self.evaluate_chosen_value(&args[2 * case_index + 1], cell);
                     }
                 }
                 Err(s) => return s,

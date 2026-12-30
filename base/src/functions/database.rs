@@ -497,7 +497,7 @@ impl<'a> Model<'a> {
         field_arg: &Node,
         cell: CellReferenceIndex,
     ) -> Result<i32, CalcResult> {
-        let field_column_name = match self.evaluate_node_in_context(field_arg, cell) {
+        let field_column_name = match self.evaluate_one_value(field_arg, cell) {
             CalcResult::String(s) => s.to_lowercase(),
             CalcResult::Number(index) => {
                 let index = index.floor() as i32;

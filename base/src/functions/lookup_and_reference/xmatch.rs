@@ -154,7 +154,7 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
