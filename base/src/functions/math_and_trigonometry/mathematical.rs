@@ -818,6 +818,19 @@ impl<'a> Model<'a> {
         self.fn_ceiling(args, cell)
     }
 
+    /// The step of the CEILING and FLOOR functions that have a default for it. Excel uses 1 when it
+    /// is left out in any way, also in `CEILING.MATH(4.3,IF(TRUE,))`, but a blank cell is 0.
+    fn get_significance(
+        &mut self,
+        arg: Option<&Node>,
+        cell: CellReferenceIndex,
+    ) -> Result<f64, CalcResult> {
+        match arg.map(|node| self.evaluate_node_in_context(node, cell)) {
+            None | Some(CalcResult::EmptyArg) => Ok(1.0),
+            Some(result) => self.cast_to_number(result, cell).map(f64::abs),
+        }
+    }
+
     pub(crate) fn fn_ceiling_math(
         &mut self,
         args: &[Node],
@@ -831,13 +844,9 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 && !matches!(args[1], Node::EmptyArgKind) {
-            match self.get_number(&args[1], cell) {
-                Ok(f) => f.abs(),
-                Err(s) => return s,
-            }
-        } else {
-            1.0
+        let significance = match self.get_significance(args.get(1), cell) {
+            Ok(f) => f,
+            Err(s) => return s,
         };
         let mode = if arg_count > 2 {
             match self.get_number(&args[2], cell) {
@@ -876,13 +885,9 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 {
-            match self.get_number(&args[1], cell) {
-                Ok(f) => f.abs(),
-                Err(s) => return s,
-            }
-        } else {
-            1.0
+        let significance = match self.get_significance(args.get(1), cell) {
+            Ok(f) => f,
+            Err(s) => return s,
         };
         if significance == 0.0 {
             return CalcResult::Number(0.0);
@@ -907,13 +912,9 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 && !matches!(args[1], Node::EmptyArgKind) {
-            match self.get_number(&args[1], cell) {
-                Ok(f) => f,
-                Err(s) => return s,
-            }
-        } else {
-            1.0
+        let significance = match self.get_significance(args.get(1), cell) {
+            Ok(f) => f,
+            Err(s) => return s,
         };
         let mode = if arg_count > 2 {
             match self.get_number(&args[2], cell) {
@@ -926,7 +927,6 @@ impl<'a> Model<'a> {
         if significance == 0.0 {
             return CalcResult::Number(0.0);
         }
-        let significance = significance.abs();
         if value < 0.0 && mode != 0.0 {
             // Apply Excel precision to handle floating-point rounding errors
             let ratio = to_excel_precision(value / significance, EXCEL_PRECISION);
@@ -953,13 +953,9 @@ impl<'a> Model<'a> {
             Ok(f) => f,
             Err(s) => return s,
         };
-        let significance = if arg_count > 1 {
-            match self.get_number(&args[1], cell) {
-                Ok(f) => f.abs(),
-                Err(s) => return s,
-            }
-        } else {
-            1.0
+        let significance = match self.get_significance(args.get(1), cell) {
+            Ok(f) => f,
+            Err(s) => return s,
         };
         if significance == 0.0 {
             return CalcResult::Number(0.0);

@@ -86,3 +86,45 @@ fn omitted_significance_keeps_the_unit_step() {
     assert_eq!(model._get_text("A3"), "0");
     assert_eq!(model._get_text("A4"), "0");
 }
+
+#[test]
+fn omitted_significance_is_one_in_every_function() {
+    let mut model = new_empty_model();
+    for (row, (name, up, down)) in [
+        ("CEILING.MATH", "5", "-4"),
+        ("CEILING.PRECISE", "5", "-4"),
+        ("ISO.CEILING", "5", "-4"),
+        ("FLOOR.MATH", "4", "-5"),
+        ("FLOOR.PRECISE", "4", "-5"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let row = row + 1;
+        model._set(&format!("A{row}"), &format!("={name}(4.3,)"));
+        model._set(&format!("B{row}"), &format!("={name}(-4.3,)"));
+        model._set(&format!("C{row}"), &format!("={name}(4.3,IF(TRUE,))"));
+        model._set(
+            &format!("D{row}"),
+            &format!("=LAMBDA(x,[s],{name}(x,s))(4.3)"),
+        );
+        // zero and a blank cell are not left out
+        model._set(&format!("E{row}"), &format!("={name}(4.3,0)"));
+        model._set(&format!("F{row}"), &format!("={name}(4.3,Z1)"));
+        model.evaluate();
+        for (column, expected) in [
+            ("A", up),
+            ("B", down),
+            ("C", up),
+            ("D", up),
+            ("E", &"0"),
+            ("F", &"0"),
+        ] {
+            assert_eq!(
+                model._get_text(&format!("{column}{row}")),
+                **expected,
+                "{name} {column}"
+            );
+        }
+    }
+}
