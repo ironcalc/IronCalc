@@ -89,7 +89,7 @@ use super::token::OpUnary;
 use super::token::TableReference;
 use super::token::TokenType;
 use super::types::*;
-use super::utils::number_to_column;
+use super::utils::{is_valid_column, number_to_column};
 
 use token::OpCompare;
 
@@ -154,6 +154,33 @@ pub(crate) fn intersection_operand_needs_parentheses(node: &Node, is_right: bool
 /// `(A1 B1):C1` is not `A1 B1:C1`.
 pub(crate) fn range_operand_needs_parentheses(node: &Node) -> bool {
     matches!(node, Node::OpIntersectKind { .. })
+}
+
+/// The text of the range operator between two ends that are already written.
+///
+/// If the range starts at a cell of a sheet, a sheet of the right end that is
+/// named like a column needs quotes: `TBA!$D$10:'TBA'!D10`.
+pub(crate) fn join_range_ends(left: &Node, start: &str, end: &str) -> String {
+    let starts_in_sheet = matches!(
+        left,
+        Node::ReferenceKind {
+            sheet_name: Some(_),
+            ..
+        } | Node::RangeKind {
+            sheet_name: Some(_),
+            ..
+        }
+    );
+    match end.split_once('!') {
+        Some((sheet, reference))
+            if starts_in_sheet
+                && sheet.chars().all(|c| c.is_ascii_alphabetic())
+                && is_valid_column(&sheet.to_ascii_uppercase()) =>
+        {
+            format!("{start}:'{sheet}'!{reference}")
+        }
+        _ => format!("{start}:{end}"),
+    }
 }
 
 /// Comparisons, concatenation and arithmetic are left-associative, `^`

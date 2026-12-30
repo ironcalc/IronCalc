@@ -762,3 +762,35 @@ fn test_move_grouped_arithmetic_and_comparisons() {
         assert_eq!(parser.parse(&moved, &target), node, "{input}");
     }
 }
+
+// A sheet called like a column has quotes at the right end of a range
+#[test]
+fn a_moved_formula_keeps_the_quotes_of_a_sheet_like_a_column() {
+    let context = &CellReferenceRC {
+        sheet: "Sheet1".to_string(),
+        row: 1,
+        column: 1,
+    };
+    let worksheets = vec!["Sheet1".to_string(), "TBA".to_string()];
+    let mut parser = new_parser(worksheets, vec![], HashMap::new());
+    let node = parser.parse("SUM(TBA!$D$10:'TBA'!D12)", context);
+    let moved = move_formula(
+        &node,
+        &MoveContext {
+            source_sheet_name: "Sheet1",
+            row: 1,
+            column: 1,
+            area: &Area {
+                sheet: 0,
+                row: 1,
+                column: 1,
+                width: 1,
+                height: 1,
+            },
+            target_sheet_name: "Sheet1",
+            row_delta: 1,
+            column_delta: 0,
+        },
+    );
+    assert_eq!(moved, "SUM(TBA!$D$10:'TBA'!D12)");
+}

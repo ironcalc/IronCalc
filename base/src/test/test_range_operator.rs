@@ -101,3 +101,28 @@ fn incomplete_ranges_are_errors() {
         assert_eq!(model._get_formula("C1"), formula);
     }
 }
+
+// Excel writes `TBA!$D$10:'TBA'!D12`: without the quotes `TBA!$D$10:TBA` can be
+// read as a range that ends in the column TBA.
+#[test]
+fn a_sheet_named_like_a_column_is_quoted_at_the_end_of_a_range() {
+    for (sheet, typed, written) in [
+        ("TBA", "TBA!$D$10:'TBA'!D12", "TBA!$D$10:'TBA'!D12"),
+        ("TBA", "TBA!$D$10:TBA!D12", "TBA!$D$10:'TBA'!D12"),
+        ("xfd", "xfd!D10:xfd!E12", "xfd!D10:'xfd'!E12"),
+        ("TBA", "TBA!D10:D12", "TBA!D10:D12"),
+        // Not a column
+        ("XFE", "XFE!D10:XFE!E12", "XFE!D10:XFE!E12"),
+        ("Data", "Data!D10:Data!E12", "Data!D10:Data!E12"),
+    ] {
+        let mut model = new_empty_model();
+        model.add_sheet(sheet).unwrap();
+        for row in 10..=12 {
+            model._set(&format!("{sheet}!D{row}"), &row.to_string());
+        }
+        model._set("A1", &format!("=SUM({typed})"));
+        model.evaluate();
+        assert_eq!(model._get_formula("A1"), format!("=SUM({written})"));
+        assert_eq!(model._get_text("A1"), "33");
+    }
+}
