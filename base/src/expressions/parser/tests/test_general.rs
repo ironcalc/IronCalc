@@ -654,3 +654,33 @@ fn test_parser_sheet_name_any_case() {
     let t = parser.parse("Sheet3!A1", &cell_reference);
     assert!(matches!(t, Node::WrongReferenceKind { .. }), "{t:?}");
 }
+
+#[test]
+fn test_deeply_nested_formulas_return_parse_error() {
+    use crate::test::util::new_empty_model;
+
+    let cases = [
+        format!("={}1{}", "(".repeat(1600), ")".repeat(1600)),
+        format!("={}1{}", "ABS(".repeat(500), ")".repeat(500)),
+        format!("=1{}", "+1".repeat(2000)),
+    ];
+
+    for formula in cases {
+        let mut model = new_empty_model();
+        model._set("A1", &formula);
+        model.evaluate();
+        assert_eq!(model._get_text("A1"), "#ERROR!");
+        // The model remains usable after rejecting an over-deep formula.
+        model._set("A2", "1");
+        model.evaluate();
+        assert_eq!(model._get_text("A2"), "1");
+    }
+
+    // Valid nesting at Excel's 64-level limit still parses and evaluates normally.
+    let mut model = new_empty_model();
+    model._set("A1", &format!("={}1{}", "(".repeat(64), ")".repeat(64)));
+    model._set("A2", &format!("={}1{}", "ABS(".repeat(64), ")".repeat(64)));
+    model.evaluate();
+    assert_eq!(model._get_text("A1"), "1");
+    assert_eq!(model._get_text("A2"), "1");
+}

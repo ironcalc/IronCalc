@@ -12,12 +12,12 @@ impl<'a> Parser<'a> {
 
         if self.lexer.peek_token() == TokenType::RightParenthesis {
             self.lexer.advance_token();
-            return Err(ParseError {
+            return Err(Box::new(ParseError {
                 formula: self.lexer.get_formula(),
                 expecting: vec![ExpectedTokens::Other],
                 position: self.lexer.get_position() as usize,
                 message: "LAMBDA requires at least one argument (the body)".to_string(),
-            });
+            }));
         }
 
         let mut parameters = Vec::new();
@@ -43,12 +43,12 @@ impl<'a> Parser<'a> {
 
             if bracket_optional {
                 if let Err(err) = self.lexer.expect(TokenType::RightBracket) {
-                    return Err(ParseError {
+                    return Err(Box::new(ParseError {
                         formula: self.lexer.get_formula(),
                         expecting: vec![ExpectedTokens::Other],
                         position: err.position,
                         message: "Expected ']' after optional parameter name".to_string(),
-                    });
+                    }));
                 }
             }
 
@@ -72,24 +72,24 @@ impl<'a> Parser<'a> {
                         });
                     }
                     _ => {
-                        return Err(ParseError {
+                        return Err(Box::new(ParseError {
                             formula: self.lexer.get_formula(),
                             expecting: vec![ExpectedTokens::Other],
                             position: self.lexer.get_position() as usize,
                             message: "LAMBDA parameter must be a name".to_string(),
-                        });
+                        }));
                     }
                 }
             } else if next == TokenType::RightParenthesis {
                 self.lexer.advance_token(); // consume ')'
                 break expr;
             } else {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: self.lexer.get_position() as usize,
                     message: "Expected ',' or ')' in LAMBDA".to_string(),
-                });
+                }));
             }
         };
 
@@ -103,12 +103,12 @@ impl<'a> Parser<'a> {
             self.lexer.advance_token(); // consume '('
             let call_args = self.parse_function_args("LAMBDA")?;
             if let Err(err) = self.lexer.expect(TokenType::RightParenthesis) {
-                return Err(ParseError {
+                return Err(Box::new(ParseError {
                     formula: self.lexer.get_formula(),
                     expecting: vec![ExpectedTokens::Other],
                     position: err.position,
                     message: err.message,
-                });
+                }));
             }
             return Ok(Node::LambdaCallKind {
                 lambda: Box::new(def),
