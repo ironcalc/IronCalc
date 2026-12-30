@@ -8,7 +8,9 @@ use crate::{
 };
 
 use super::binary_search::{binary_search_on_array, LookupVector};
-use super::util::{compare_values, from_wildcard_to_regex, result_matches_regex, values_are_equal};
+use super::util::{
+    blank_as_zero, compare_values, from_wildcard_to_regex, result_matches_regex, values_are_equal,
+};
 
 mod address_areas;
 mod choosecols_chooserows;
@@ -131,19 +133,6 @@ impl LookupTable {
                 .collect::<Vec<_>>()
                 .into()),
         }
-    }
-}
-
-/// MATCH and LOOKUP read an empty lookup value (an empty cell or an omitted
-/// argument) as the number 0, in every match mode: `MATCH(,{-1,0,1})` is 2.
-/// It does not match an empty cell, FALSE or empty text.
-///
-/// XLOOKUP and XMATCH do not follow this rule: for them an empty lookup value
-/// is a blank that only matches empty cells.
-fn blank_lookup_value_as_zero(value: CalcResult) -> CalcResult {
-    match value {
-        CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
-        value => value,
     }
 }
 
@@ -472,7 +461,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
+        let target = blank_as_zero(self.evaluate_one_value(&args[0], cell));
         if target.is_error() {
             return target;
         }
@@ -572,7 +561,7 @@ impl<'a> Model<'a> {
         if args.len() > 4 || args.len() < 3 {
             return CalcResult::new_args_number_error(cell);
         }
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
@@ -642,7 +631,7 @@ impl<'a> Model<'a> {
         if args.len() > 4 || args.len() < 3 {
             return CalcResult::new_args_number_error(cell);
         }
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
@@ -722,7 +711,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
+        let target = blank_as_zero(self.evaluate_one_value(&args[0], cell));
         if target.is_error() {
             return target;
         }
@@ -946,7 +935,8 @@ impl<'a> Model<'a> {
         // The index argument may be a single number or an array/range. In the array
         // case we broadcast: each index element selects the matching value argument,
         // collapsed to a single scalar (the result has the shape of the index array).
-        match self.get_number_or_array(&args[0], cell) {
+        let index = self.evaluate_cell_or_array(&args[0], cell);
+        match self.cast_to_number_or_array(index, cell) {
             Ok(NumberOrArray::Number(index_num)) => {
                 let index_num = index_num as usize;
                 if index_num < 1 || index_num > (args.len() - 1) {

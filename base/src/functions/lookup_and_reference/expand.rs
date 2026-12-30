@@ -64,7 +64,7 @@ impl<'a> Model<'a> {
         }
 
         let pad = if args.len() == 4 {
-            let v = self.evaluate_node_in_context(&args[3], cell);
+            let v = self.evaluate_one_value(&args[3], cell);
             match v {
                 CalcResult::Number(n) => ArrayNode::Number(n),
                 CalcResult::Boolean(b) => ArrayNode::Boolean(b),

@@ -1278,7 +1278,7 @@ impl<'a> Model<'a> {
         if args.len() != 1 {
             return CalcResult::new_args_number_error(cell);
         }
-        match self.evaluate_node_in_context(&args[0], cell) {
+        match self.evaluate_one_value(&args[0], cell) {
             CalcResult::String(text) => {
                 let currencies = vec!["$", "€"];
                 if let Ok((value, _)) =
@@ -1323,7 +1323,7 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
         // FIXME: Implicit intersection
-        let result = self.evaluate_node_in_context(&args[0], cell);
+        let result = self.evaluate_one_value(&args[0], cell);
         match result {
             CalcResult::String(_) => result,
             error @ CalcResult::Error { .. } => error,

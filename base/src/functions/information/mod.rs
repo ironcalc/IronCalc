@@ -199,7 +199,7 @@ impl<'a> Model<'a> {
         if args.len() != 1 {
             return CalcResult::new_args_number_error(cell);
         }
-        match self.evaluate_node_in_context(&args[0], cell) {
+        match self.evaluate_one_value(&args[0], cell) {
             CalcResult::Error { error, .. } => {
                 match error {
                     Error::NULL => CalcResult::Number(1.0),
@@ -238,7 +238,7 @@ impl<'a> Model<'a> {
         if args.len() != 1 {
             return CalcResult::new_args_number_error(cell);
         }
-        match self.evaluate_node_in_context(&args[0], cell) {
+        match self.evaluate_cell_or_array(&args[0], cell) {
             CalcResult::String(_) => CalcResult::Number(2.0),
             CalcResult::Number(_) => CalcResult::Number(1.0),
             CalcResult::Boolean(_) => CalcResult::Number(4.0),
@@ -342,7 +342,7 @@ impl<'a> Model<'a> {
         if arg_count != 1 {
             return CalcResult::new_args_number_error(cell);
         }
-        let value = match self.evaluate_node_in_context(&args[0], cell) {
+        let value = match self.evaluate_one_value(&args[0], cell) {
             CalcResult::Number(n) => n,
             CalcResult::String(_) => 0.0,
             CalcResult::Boolean(f) => {
