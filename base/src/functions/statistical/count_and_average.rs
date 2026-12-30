@@ -377,12 +377,16 @@ impl<'a> Model<'a> {
                 CalcResult::String(s)
                     if match arg {
                         Node::StringKind(_) | Node::OpConcatenateKind { .. } => {
-                            // a cast takes dates with dots in every locale, also "3.11.10"
-                            let is_foreign_date =
-                                !self.locale.dates.date_formats.short.contains('.')
-                                    && parse_date(s.trim(), self.locale, self.date_system())
-                                        .is_ok_and(|(_, format)| format.contains('.'));
-                            !is_foreign_date && self.cast_number(&s).is_some()
+                            // "3.11.10" is a date only where the locale writes dates with dots,
+                            // but `cast_number` reads it as one everywhere
+                            let locale_uses_dots =
+                                self.locale.dates.date_formats.short.contains('.');
+                            let is_date_with_dots = || {
+                                parse_date(s.trim(), self.locale, self.date_system())
+                                    .is_ok_and(|(_, format)| format.contains('.'))
+                            };
+                            (locale_uses_dots || !is_date_with_dots())
+                                && self.cast_number(&s).is_some()
                         }
                         Node::ReferenceKind { .. } => false,
                         _ => parse_finite_number(&s).is_some(),
