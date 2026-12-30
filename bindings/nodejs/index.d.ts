@@ -887,7 +887,10 @@ export declare class UserModel {
    * to the cell. The whole operation is a single undo step.
    */
   setCellLink(sheet: number, row: number, column: number, link: Link, label?: string | undefined | null): void
-  /** Removes the link attached to the cell. It is not an error if the cell has no link. */
+  /**
+   * Removes the link attached to the cell. It is not an error if the cell has no link.
+   * The link style (underline + theme hyperlink color) is removed too, in the same undo step.
+   */
   deleteCellLink(sheet: number, row: number, column: number): void
   /** Returns all the links in the worksheet sorted by (row, column). */
   getLinks(sheet: number): Array<CellLink>

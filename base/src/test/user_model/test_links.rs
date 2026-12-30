@@ -135,7 +135,8 @@ fn updating_a_link_keeps_content_and_style() {
     let style = model.get_cell_style(0, 2, 2).unwrap();
     assert_eq!(style.font.color, Color::Rgb("#FF0000".to_string()));
 
-    // and so does deleting it
+    // deleting it keeps the content and the color the user chose, but
+    // removes the underline
     model.delete_cell_link(0, 2, 2).unwrap();
     assert_eq!(model.get_cell_link(0, 2, 2), Ok(None));
     assert_eq!(
@@ -144,7 +145,91 @@ fn updating_a_link_keeps_content_and_style() {
     );
     let style = model.get_cell_style(0, 2, 2).unwrap();
     assert_eq!(style.font.color, Color::Rgb("#FF0000".to_string()));
+    assert!(!style.font.u);
+}
+
+#[test]
+fn deleting_a_link_removes_the_link_style() {
+    let mut model = UserModel::from_model(new_empty_model());
+    let area = Area {
+        sheet: 0,
+        row: 2,
+        column: 2,
+        width: 1,
+        height: 1,
+    };
+    model.update_range_style(&area, "font.b", "true").unwrap();
+    model
+        .set_cell_link(0, 2, 2, example_link(), Some("IronCalc"))
+        .unwrap();
+
+    model.delete_cell_link(0, 2, 2).unwrap();
+
+    // the underline and the hyperlink color are gone, the rest stays
+    assert_eq!(model.get_cell_link(0, 2, 2), Ok(None));
+    assert_eq!(
+        model.get_formatted_cell_value(0, 2, 2),
+        Ok("IronCalc".to_string())
+    );
+    let style = model.get_cell_style(0, 2, 2).unwrap();
+    assert!(!style.font.u);
+    assert_eq!(style.font.color, Color::None);
+    assert!(style.font.b);
+
+    // a single undo step brings back the link and its style
+    model.undo().unwrap();
+    assert_eq!(model.get_cell_link(0, 2, 2), Ok(Some(example_link())));
+    let style = model.get_cell_style(0, 2, 2).unwrap();
     assert!(style.font.u);
+    assert_eq!(style.font.color, Color::Theme(10, 0.0));
+    assert!(style.font.b);
+
+    model.redo().unwrap();
+    assert_eq!(model.get_cell_link(0, 2, 2), Ok(None));
+    let style = model.get_cell_style(0, 2, 2).unwrap();
+    assert!(!style.font.u);
+    assert_eq!(style.font.color, Color::None);
+}
+
+#[test]
+fn deleting_a_link_removes_the_link_style_on_peers() {
+    let mut model = UserModel::from_model(new_empty_model());
+    let mut peer = UserModel::from_model(new_empty_model());
+    model
+        .set_cell_link(0, 2, 2, example_link(), Some("IronCalc"))
+        .unwrap();
+    model.delete_cell_link(0, 2, 2).unwrap();
+    peer.apply_external_diffs(&model.flush_send_queue())
+        .unwrap();
+
+    assert_eq!(peer.get_cell_link(0, 2, 2), Ok(None));
+    let style = peer.get_cell_style(0, 2, 2).unwrap();
+    assert!(!style.font.u);
+    assert_eq!(style.font.color, Color::None);
+}
+
+#[test]
+fn deleting_a_link_goes_back_to_the_named_style() {
+    let mut model = UserModel::from_model(new_empty_model());
+    model.set_selected_cell(2, 2).unwrap();
+    model.on_apply_named_style("Bad").unwrap();
+    let named_style = model.get_named_style("Bad").unwrap();
+    assert_ne!(named_style.font.color, Color::None);
+    model
+        .set_cell_link(0, 2, 2, example_link(), Some("IronCalc"))
+        .unwrap();
+    assert_eq!(
+        model.get_cell_style(0, 2, 2).unwrap().font.color,
+        Color::Theme(10, 0.0)
+    );
+
+    model.delete_cell_link(0, 2, 2).unwrap();
+
+    // the font color is the one of the named style of the cell
+    let style = model.get_cell_style(0, 2, 2).unwrap();
+    assert_eq!(style.font.color, named_style.font.color);
+    assert_eq!(style.font.u, named_style.font.u);
+    assert_eq!(style.fill, named_style.fill);
 }
 
 #[test]
