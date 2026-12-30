@@ -1080,7 +1080,7 @@ const Workbook = (
           clipboardId,
         });
         lastClipboardJson.current = clipboardJsonStr;
-        event.clipboardData.setData("text/plain", data.csv.trim());
+        event.clipboardData.setData("text/plain", data.csv);
         event.clipboardData.setData("application/json", clipboardJsonStr);
         event.preventDefault();
         event.stopPropagation();

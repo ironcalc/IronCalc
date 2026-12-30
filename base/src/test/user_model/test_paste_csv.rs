@@ -166,9 +166,10 @@ fn copy_paste_internal() {
     // Select A1:B2 and copy
     model.set_selected_range(1, 1, 2, 2).unwrap();
     let copy = model.copy_to_clipboard().unwrap();
+    // Keep the final tab for the empty B2 cell.
     assert_eq!(
         copy.csv,
-        "42\t127\n\"A season of faith\t \"\"perfection\"\"\""
+        "42\t127\n\"A season of faith\t \"\"perfection\"\"\"\t"
     );
     assert_eq!(copy.range, (1, 1, 2, 2));
 
@@ -208,4 +209,48 @@ fn copy_paste_internal() {
     // cell D4 must be bold
     let style_d4 = model.get_cell_style(0, 4, 4).unwrap();
     assert!(style_d4.font.b);
+}
+
+#[test]
+fn clipboard_text_preserves_edge_fields() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 2, "طلب 0007").unwrap();
+    model.set_user_input(0, 2, 1, "Paid").unwrap();
+    model.set_user_input(0, 2, 2, "Invoice 0008").unwrap();
+    model.set_selected_range(1, 1, 2, 2).unwrap();
+    let csv = model.copy_to_clipboard().unwrap().csv;
+    assert_eq!(csv, "\tطلب 0007\nPaid\tInvoice 0008");
+
+    model.set_selected_cell(6, 1).unwrap();
+    let area = Area {
+        sheet: 0,
+        row: 6,
+        column: 1,
+        width: 2,
+        height: 2,
+    };
+    model.paste_csv_string(&area, &csv).unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 6, 1).unwrap(), "");
+    assert_eq!(model.get_formatted_cell_value(0, 6, 2).unwrap(), "طلب 0007");
+    assert_eq!(model.get_formatted_cell_value(0, 7, 1).unwrap(), "Paid");
+    assert_eq!(
+        model.get_formatted_cell_value(0, 7, 2).unwrap(),
+        "Invoice 0008"
+    );
+}
+
+#[test]
+fn clipboard_text_preserves_final_blank_and_outer_spaces() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "  Ref").unwrap();
+    model.set_user_input(0, 1, 2, "Due").unwrap();
+    model.set_user_input(0, 2, 1, "Paid").unwrap();
+    model.set_selected_range(1, 1, 2, 2).unwrap();
+    assert_eq!(model.copy_to_clipboard().unwrap().csv, "  Ref\tDue\nPaid\t");
+
+    model.set_user_input(0, 2, 2, "done  ").unwrap();
+    assert_eq!(
+        model.copy_to_clipboard().unwrap().csv,
+        "  Ref\tDue\nPaid\tdone  "
+    );
 }
