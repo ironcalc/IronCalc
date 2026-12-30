@@ -121,13 +121,6 @@ impl<'a> Model<'a> {
                     right: r2,
                 },
             ) => {
-                if l1.sheet != l2.sheet {
-                    return Err(CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        "Ranges are in different sheets".to_string(),
-                    ));
-                }
                 let rows1 = r1.row - l1.row + 1;
                 let cols1 = r1.column - l1.column + 1;
                 let rows2 = r2.row - l2.row + 1;

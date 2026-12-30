@@ -165,6 +165,7 @@ mod test_mod_quotient;
 mod test_named_functions;
 mod test_networkdays;
 mod test_now;
+mod test_paired_ranges_on_two_sheets;
 mod test_percentage;
 mod test_range_evaluation;
 mod test_set_functions_error_handling;
