@@ -64,3 +64,34 @@ fn test_whole_columns() {
     assert_eq!(model._get_text("A8"), "9.333333333");
     assert_eq!(model._get_text("A9"), "TRUE");
 }
+
+// ── small values ─────────────────────────────────────────────────────────────
+
+// r has no unit: the same lengths in metres and in nanometres give the same r
+#[test]
+fn small_values() {
+    let mut model = new_empty_model();
+    let data = [("1", "2.1"), ("2", "3.9"), ("3", "6.2"), ("4", "7.8")];
+    for (index, (x, y)) in data.iter().enumerate() {
+        let row = index + 1;
+        model._set(&format!("A{row}"), x);
+        model._set(&format!("B{row}"), y);
+        model._set(&format!("C{row}"), &format!("{x}E-9"));
+        model._set(&format!("D{row}"), &format!("{y}E-9"));
+        model._set(&format!("E{row}"), "1E-9");
+    }
+    model._set("F1", "=PEARSON(A1:A4, B1:B4)");
+    model._set("F2", "=PEARSON(C1:C4, D1:D4)");
+    model._set("F3", "=PEARSON(C1:C4, B1:B4)");
+    model._set("F4", "=PEARSON(A1:A4, D1:D4)");
+    model._set("F5", "=CORREL(C1:C4, D1:D4)");
+    // All the values of a series are equal
+    model._set("F6", "=PEARSON(E1:E4, D1:D4)");
+    model._set("F7", "=PEARSON(C1:C4, E1:E4)");
+    model.evaluate();
+    for cell in ["F1", "F2", "F3", "F4", "F5"] {
+        assert_eq!(model._get_text(cell), *"0.99782833", "{cell}");
+    }
+    assert_eq!(model._get_text("F6"), *"#DIV/0!");
+    assert_eq!(model._get_text("F7"), *"#DIV/0!");
+}
