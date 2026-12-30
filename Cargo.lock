@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "ironcalc"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "bitcode",
  "chrono",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "ironcalc_base"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "bitcode",
  "chrono",
@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "ironcalc_nodejs"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "ironcalc",
  "napi",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "pyroncalc"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "bitcode",
  "ironcalc",
@@ -1022,7 +1022,7 @@ dependencies = [
 
 [[package]]
 name = "wasm"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "ironcalc",
  "ironcalc_base",

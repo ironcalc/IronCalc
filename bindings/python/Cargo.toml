@@ -1,6 +1,6 @@
 [package]
 name = "pyroncalc"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 
 
@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-xlsx = { package= "ironcalc", path = "../../xlsx", version = "0.9.1" }
+xlsx = { package= "ironcalc", path = "../../xlsx", version = "0.10.0" }
 pyo3 = { version = "0.29.0", features = ["extension-module"] }
 pythonize = "0.29.0"
 bitcode = "0.6.9"

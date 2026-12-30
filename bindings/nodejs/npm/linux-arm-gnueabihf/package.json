@@ -1,6 +1,6 @@
 {
   "name": "@ironcalc/nodejs-linux-arm-gnueabihf",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "os": [
     "linux"
   ],
