@@ -1563,6 +1563,7 @@ fn has_unquoted_numeric_placeholder(section: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests_text_locale {
     use crate::model::Model;
 
