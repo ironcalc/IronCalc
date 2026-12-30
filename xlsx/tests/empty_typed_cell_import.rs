@@ -2,8 +2,14 @@
 
 use std::io::{Cursor, Read, Write};
 
-use ironcalc::{export::save_xlsx_to_writer, import::load_from_xlsx_bytes_cached};
-use ironcalc_base::{types::Cell, Model};
+use ironcalc::{
+    export::save_xlsx_to_writer,
+    import::{load_from_xlsx, load_from_xlsx_bytes_cached},
+};
+use ironcalc_base::{
+    types::{Cell, Color},
+    Model,
+};
 
 // openpyxl writes a cell that only has a style with a type and no value,
 // <c r="B1" s="1" t="n"></c>. It was imported as the number 0 (issue #1692)
@@ -91,5 +97,38 @@ fn cells_of_an_array_formula_keep_their_anchor() {
         );
         model.evaluate();
         assert_eq!(model.get_formatted_cell_value(0, 1, 2).unwrap(), "2", "{t}");
+    }
+}
+
+// The file is created with openpyxl/empty_styled_cells.py
+#[test]
+fn openpyxl_cells_with_only_a_style_are_empty() {
+    let mut model =
+        load_from_xlsx("tests/openpyxl/empty_styled_cells.xlsx", "en", "UTC", "en").unwrap();
+    model.evaluate();
+
+    // B1:B3 have a style and no value
+    for row in 1..=3 {
+        let b = model.workbook.worksheet(0).unwrap().cell(row, 2).unwrap();
+        assert!(matches!(*b, Cell::EmptyCell { .. }), "B{row}: {b:?}");
+        assert_eq!(model.get_formatted_cell_value(0, row, 2).unwrap(), "");
+    }
+    assert!(model.get_style_for_cell(0, 1, 2).unwrap().font.b);
+    assert_eq!(model.get_style_for_cell(0, 2, 2).unwrap().num_fmt, "0.0%");
+    assert_eq!(
+        model.get_style_for_cell(0, 3, 2).unwrap().fill.color,
+        Color::Rgb("#FFFF00".to_string())
+    );
+
+    // B4 is a real 0
+    assert_eq!(model.get_formatted_cell_value(0, 4, 2).unwrap(), "0.0%");
+
+    // ISBLANK(B1), COUNT(B1:B4), COUNTA(B1:B4) and ISBLANK(B4)
+    for (row, expected) in [(1, "TRUE"), (2, "1"), (3, "1"), (4, "FALSE")] {
+        assert_eq!(
+            model.get_formatted_cell_value(0, row, 3).unwrap(),
+            expected,
+            "C{row}"
+        );
     }
 }
