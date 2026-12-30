@@ -698,7 +698,8 @@ impl<'a> Model<'a> {
                     right: right2,
                 },
             ) => {
-                if left1.row == right1.row
+                if left1.sheet == left2.sheet
+                    && left1.row == right1.row
                     && left1.column == right1.column
                     && left2.row == right2.row
                     && left2.column == right2.column
