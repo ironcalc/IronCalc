@@ -498,8 +498,8 @@ fn not_implemented(_args: &[Node]) -> StaticResult {
 fn static_analysis_xlookup(args: &[Node]) -> StaticResult {
     match args.get(2).map(run_static_analysis_on_node) {
         None | Some(StaticResult::Scalar) => StaticResult::Scalar,
-        // The dimensions of a range are differences: 0 for a single row or column
-        Some(StaticResult::Range(rows, columns)) if rows == 0 || columns == 0 => {
+        // A range's dimensions are its row and column counts: 1 for a single row or column
+        Some(StaticResult::Range(rows, columns)) if rows == 1 || columns == 1 => {
             StaticResult::Scalar
         }
         _ => StaticResult::Unknown,
