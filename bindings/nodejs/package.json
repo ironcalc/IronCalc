@@ -40,8 +40,8 @@
   },
   "license": "MIT OR Apache-2.0",
   "devDependencies": {
-    "@napi-rs/cli": "^3.3",
-    "ava": "^6.0.1",
+    "@napi-rs/cli": "^3.13.0",
+    "ava": "^8.6.1",
     "typedoc": "0.28.20",
     "typescript": "^6.0.3"
   },
@@ -60,5 +60,10 @@
     "test": "ava",
     "universal": "napi universalize",
     "version": "napi version"
+  },
+  "pnpm": {
+    "overrides": {
+      "tar": "^8.2.1"
+    }
   }
 }
