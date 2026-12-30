@@ -38,10 +38,9 @@ impl<'a> Model<'a> {
         // Pearson correlation:
         // r = Σ(x - x̄)(y - ȳ) / sqrt( Σ(x - x̄)² Σ(y - ȳ)² )
         let num = stats.sum_xy();
-        let denom_x = stats.sum_xx();
-        let denom_y = stats.sum_yy();
+        let denom = (stats.sum_xx() * stats.sum_yy()).sqrt();
 
-        if denom_x.abs() < 1e-15 || denom_y.abs() < 1e-15 {
+        if denom == 0.0 || !denom.is_finite() {
             // Zero variance in at least one series
             return CalcResult::new_error(
                 Error::DIV,
@@ -49,8 +48,6 @@ impl<'a> Model<'a> {
                 "PEARSON cannot be computed when one series has zero variance".to_string(),
             );
         }
-
-        let denom = (denom_x * denom_y).sqrt();
 
         CalcResult::Number(num / denom)
     }
