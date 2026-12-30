@@ -578,6 +578,7 @@ impl PyUserModel {
     }
 
     /// Removes the link attached to the cell. It is not an error if the cell has no link.
+    /// The link style (underline + theme hyperlink color) is removed too, in the same undo step.
     pub fn delete_cell_link(&mut self, sheet: u32, row: i32, column: i32) -> PyResult<()> {
         self.model
             .delete_cell_link(sheet, row, column)
