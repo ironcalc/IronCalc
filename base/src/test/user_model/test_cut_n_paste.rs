@@ -828,3 +828,55 @@ fn reenter_array_formula_over_its_own_range() {
     assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "={1,2,3}");
     assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "3");
 }
+
+#[test]
+fn cut_paste_overlapping_down_does_not_move_formula_twice() {
+    let mut model = new_empty_user_model();
+    // A1 = 1, A3 = =A1+1
+    model.set_user_input(0, 1, 1, "1").unwrap();
+    model.set_user_input(0, 3, 1, "=A1+1").unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 3, 1).unwrap(), "2");
+
+    // Cut A1:A3 and paste at A3 (overlapping onto A3)
+    model.set_selected_cell(1, 1).unwrap();
+    model.set_selected_range(1, 1, 3, 1).unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(3, 1).unwrap();
+    model
+        .paste_from_clipboard(0, (1, 1, 3, 1), &cp.data, true)
+        .unwrap();
+
+    // A3 should hold 1, and A5 should hold =A3+1 (evaluating to 2, not =A5+1 / #CIRC!)
+    assert_eq!(model.get_formatted_cell_value(0, 3, 1).unwrap(), "1");
+    assert_eq!(model.get_cell_content(0, 5, 1).unwrap(), "=A3+1");
+    assert_eq!(model.get_formatted_cell_value(0, 5, 1).unwrap(), "2");
+}
+
+#[test]
+fn cut_paste_overlapping_diagonal_updates_external_only_once() {
+    let mut model = new_empty_user_model();
+    // B2 = 10, C3 = =B2*2, external E1 = =B2+5
+    model.set_user_input(0, 2, 2, "10").unwrap();
+    model.set_user_input(0, 3, 3, "=B2*2").unwrap();
+    model.set_user_input(0, 1, 5, "=B2+5").unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 3, 3).unwrap(), "20");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 5).unwrap(), "15");
+
+    // Cut B2:C3 and paste at C3 (overlapping on C3)
+    model.set_selected_cell(2, 2).unwrap();
+    model.set_selected_range(2, 2, 3, 3).unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+    model.set_selected_cell(3, 3).unwrap();
+    model
+        .paste_from_clipboard(0, (2, 2, 3, 3), &cp.data, true)
+        .unwrap();
+
+    // Moved internal formula in D4 points to C3 (moved once)
+    assert_eq!(model.get_formatted_cell_value(0, 3, 3).unwrap(), "10");
+    assert_eq!(model.get_cell_content(0, 4, 4).unwrap(), "=C3*2");
+    assert_eq!(model.get_formatted_cell_value(0, 4, 4).unwrap(), "20");
+
+    // External observer in E1 also follows B2 -> C3
+    assert_eq!(model.get_cell_content(0, 1, 5).unwrap(), "=C3+5");
+    assert_eq!(model.get_formatted_cell_value(0, 1, 5).unwrap(), "15");
+}
