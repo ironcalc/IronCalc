@@ -1,4 +1,4 @@
-use crate::cast::{calc_result_to_array_node, NumberOrArray};
+use crate::cast::{calc_result_to_array_node, list_of_one, NumberOrArray};
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
@@ -375,7 +375,8 @@ impl<'a> Model<'a> {
             origin: cell,
             message: "Area out of range".to_string(),
         };
-        let array = match self.evaluate_node_or_union(&args[0], cell) {
+        // A reference stays a reference, also to a single cell
+        let array = match self.evaluate_reference_or_union(&args[0], cell) {
             // The area of the union that area_num picks is a range
             CalcResult::Union(areas) => match areas.get(area_num - 1) {
                 Some(area) => CalcResult::Range {
@@ -386,7 +387,7 @@ impl<'a> Model<'a> {
             },
             error @ CalcResult::Error { .. } => return error,
             _ if area_num != 1 => return area_out_of_range(),
-            other => other,
+            other => list_of_one(other),
         };
         match array {
             CalcResult::Range { left, right } => {
@@ -725,7 +726,7 @@ impl<'a> Model<'a> {
         if args.len() == 3 {
             // Vector form: search the lookup vector, return from the result
             // vector at the same position.
-            let value = self.evaluate_node_with_reference(&args[1], cell);
+            let value = list_of_one(self.evaluate_node_with_reference(&args[1], cell));
             let lookup_vector = match self.as_vector(value, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -734,7 +735,7 @@ impl<'a> Model<'a> {
                 Some(l) => l,
                 None => return not_found,
             };
-            let result = self.evaluate_node_with_reference(&args[2], cell);
+            let result = list_of_one(self.evaluate_node_with_reference(&args[2], cell));
             let result_vector = match self.as_vector(result, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -747,7 +748,7 @@ impl<'a> Model<'a> {
 
         // Array form (also covers a plain vector, where the first and last
         // row/column coincide).
-        let value = self.evaluate_node_with_reference(&args[1], cell);
+        let value = list_of_one(self.evaluate_node_with_reference(&args[1], cell));
         let table = match value {
             CalcResult::Range { left, right } => LookupTable::Range { left, right },
             CalcResult::Array(array) => LookupTable::Array(array),

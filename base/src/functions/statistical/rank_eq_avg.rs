@@ -10,7 +10,8 @@ impl<'a> Model<'a> {
         arg: &Node,
         cell: CellReferenceIndex,
     ) -> Result<Vec<f64>, CalcResult> {
-        let values = match self.evaluate_node_in_context(arg, cell) {
+        // A reference stays a reference, also to a single cell
+        let values = match self.evaluate_node_with_reference(arg, cell) {
             CalcResult::Array(array) => match self.values_from_array(array) {
                 Ok(v) => v,
                 Err(e) => {
@@ -22,17 +23,7 @@ impl<'a> Model<'a> {
                 }
             },
             CalcResult::Range { left, right } => self.values_from_used_range(left, right, cell)?,
-            CalcResult::Boolean(value) => {
-                if !matches!(arg, Node::ReferenceKind { .. }) {
-                    vec![Some(if value { 1.0 } else { 0.0 })]
-                } else {
-                    return Err(CalcResult::Error {
-                        error: Error::NUM,
-                        origin: cell,
-                        message: "Unsupported argument type".to_string(),
-                    });
-                }
-            }
+            CalcResult::Boolean(value) => vec![Some(if value { 1.0 } else { 0.0 })],
             _ => {
                 return Err(CalcResult::Error {
                     error: Error::NIMPL,

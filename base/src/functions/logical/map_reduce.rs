@@ -110,7 +110,8 @@ impl<'a> Model<'a> {
         }
 
         let (mut accumulator, start) = if has_initial {
-            let init = self.evaluate_node_in_context(&args[0], cell);
+            // A reference stays a reference, also to a single cell
+            let init = self.evaluate_node_with_reference(&args[0], cell);
             if init.is_error() {
                 return init;
             }

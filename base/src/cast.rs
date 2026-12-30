@@ -52,6 +52,17 @@ impl FromArrayNode for String {
     }
 }
 
+/// A single value where a list is wanted is a list of one: `INDEX(5,1)` is 5.
+pub(crate) fn list_of_one(result: CalcResult) -> CalcResult {
+    match result {
+        CalcResult::Number(_)
+        | CalcResult::String(_)
+        | CalcResult::Boolean(_)
+        | CalcResult::EmptyCell => CalcResult::Array(vec![vec![calc_result_to_array_node(result)]]),
+        list => list,
+    }
+}
+
 /// Collapses a scalar [`CalcResult`] into a single array element.
 /// Ranges, arrays and lambdas cannot be a single element, so they become `#VALUE!`.
 pub(crate) fn calc_result_to_array_node(result: CalcResult) -> ArrayNode {

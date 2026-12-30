@@ -1,3 +1,4 @@
+use crate::cast::list_of_one;
 use crate::expressions::types::CellReferenceIndex;
 
 use crate::{
@@ -107,8 +108,14 @@ impl<'a> Model<'a> {
         if args.len() != 2 {
             return Err(CalcResult::new_args_number_error(cell));
         }
-        let x_range = self.evaluate_node_in_context(&args[0], cell);
-        let y_range = self.evaluate_node_in_context(&args[1], cell);
+        // A reference stays a reference, also to a single cell. A single number is
+        // a list of one, but text or a boolean has no number to pair.
+        let mut list = |arg| match self.evaluate_node_with_reference(arg, cell) {
+            number @ CalcResult::Number(_) => list_of_one(number),
+            other => other,
+        };
+        let x_range = list(&args[0]);
+        let y_range = list(&args[1]);
 
         let result = match (x_range, y_range) {
             (
@@ -121,13 +128,6 @@ impl<'a> Model<'a> {
                     right: r2,
                 },
             ) => {
-                if l1.sheet != l2.sheet {
-                    return Err(CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        "Ranges are in different sheets".to_string(),
-                    ));
-                }
                 let rows1 = r1.row - l1.row + 1;
                 let cols1 = r1.column - l1.column + 1;
                 let rows2 = r2.row - l2.row + 1;

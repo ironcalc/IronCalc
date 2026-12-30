@@ -6,6 +6,7 @@ mod test_binary_search;
 mod test_ceiling_floor;
 mod test_cell;
 mod test_cell_clear_contents;
+mod test_chosen_reference;
 mod test_circular_references;
 mod test_column_width;
 mod test_criteria;

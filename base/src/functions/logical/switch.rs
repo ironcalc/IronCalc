@@ -1,3 +1,4 @@
+use super::EvaluateNode;
 use crate::{
     calc_result::CalcResult,
     expressions::{parser::Node, token::Error, types::CellReferenceIndex},
@@ -8,6 +9,16 @@ use crate::{
 impl<'a> Model<'a> {
     /// =SWITCH(expression, case1, value1, [case, value]*, [default])
     pub(crate) fn fn_switch(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        self.evaluate_switch(args, cell, Model::evaluate_node_in_context)
+    }
+
+    /// SWITCH, with `evaluate` for the value it chooses, see `evaluate_if`.
+    pub(crate) fn evaluate_switch(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        evaluate: EvaluateNode<'a>,
+    ) -> CalcResult {
         let args_count = args.len();
         if args_count < 3 {
             return CalcResult::new_args_number_error(cell);
@@ -27,13 +38,13 @@ impl<'a> Model<'a> {
                 return case;
             }
             if compare_values(&expr, &case) == 0 {
-                return self.evaluate_chosen_value(&args[2 * case_index + 2], cell);
+                return self.evaluate_chosen_value(&args[2 * case_index + 2], cell, evaluate);
             }
         }
         // None of the cases matched so we return the default
         // If there is an even number of args is the last one otherwise is #N/A
         if args_count.is_multiple_of(2) {
-            return self.evaluate_chosen_value(&args[args_count - 1], cell);
+            return self.evaluate_chosen_value(&args[args_count - 1], cell, evaluate);
         }
         CalcResult::Error {
             error: Error::NA,

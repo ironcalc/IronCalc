@@ -17,6 +17,9 @@ use crate::{
     model::Model,
 };
 
+/// `evaluate_node_in_context` or `evaluate_node_with_reference`
+type EvaluateNode<'a> = fn(&mut Model<'a>, &Node, CellReferenceIndex) -> CalcResult;
+
 // ── IF array helpers ──────────────────────────────────────────────────────────
 
 /// A branch argument to IF/IFERROR/IFNA: either a scalar (broadcast to all
@@ -110,11 +113,23 @@ impl<'a> Model<'a> {
     }
 
     pub(crate) fn fn_if(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        self.evaluate_if(args, cell, Model::evaluate_node_in_context)
+    }
+
+    /// IF, with `evaluate` for the branch that a single condition chooses.
+    /// `evaluate_node_with_reference` gives the reference itself if the branch
+    /// is one, as Excel does.
+    pub(crate) fn evaluate_if(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        evaluate: EvaluateNode<'a>,
+    ) -> CalcResult {
         if args.len() != 2 && args.len() != 3 {
             return CalcResult::new_args_number_error(cell);
         }
         let has_else = args.len() == 3;
-        let cond_result = self.evaluate_node_in_context(&args[0], cell);
+        let cond_result = self.evaluate_cell_or_array(&args[0], cell);
 
         // Normalize cond to a 2-D array, or take the scalar early-return path.
         let cond_array: Vec<Vec<ArrayNode>> = match cond_result {
@@ -129,9 +144,9 @@ impl<'a> Model<'a> {
                     Err(e) => return e,
                 };
                 return if b {
-                    self.evaluate_node_in_context(&args[1], cell)
+                    evaluate(self, &args[1], cell)
                 } else if has_else {
-                    self.evaluate_node_in_context(&args[2], cell)
+                    evaluate(self, &args[2], cell)
                 } else {
                     CalcResult::Boolean(false)
                 };
@@ -281,8 +296,13 @@ impl<'a> Model<'a> {
 
     /// The value IFS or SWITCH gives. One that is left out is 0, and not a left
     /// out argument as with IF or CHOOSE.
-    fn evaluate_chosen_value(&mut self, node: &Node, cell: CellReferenceIndex) -> CalcResult {
-        match self.evaluate_node_in_context(node, cell) {
+    fn evaluate_chosen_value(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+        evaluate: EvaluateNode<'a>,
+    ) -> CalcResult {
+        match evaluate(self, node, cell) {
             CalcResult::EmptyArg => CalcResult::Number(0.0),
             result => result,
         }
@@ -290,6 +310,16 @@ impl<'a> Model<'a> {
 
     /// =IFS(condition1, value, [condition, value]*)
     pub(crate) fn fn_ifs(&mut self, args: &[Node], cell: CellReferenceIndex) -> CalcResult {
+        self.evaluate_ifs(args, cell, Model::evaluate_node_in_context)
+    }
+
+    /// IFS, with `evaluate` for the value it chooses, see `evaluate_if`.
+    pub(crate) fn evaluate_ifs(
+        &mut self,
+        args: &[Node],
+        cell: CellReferenceIndex,
+        evaluate: EvaluateNode<'a>,
+    ) -> CalcResult {
         let args_count = args.len();
         if args_count < 2 {
             return CalcResult::new_args_number_error(cell);
@@ -304,7 +334,11 @@ impl<'a> Model<'a> {
             match value {
                 Ok(b) => {
                     if b {
-                        return self.evaluate_chosen_value(&args[2 * case_index + 1], cell);
+                        return self.evaluate_chosen_value(
+                            &args[2 * case_index + 1],
+                            cell,
+                            evaluate,
+                        );
                     }
                 }
                 Err(s) => return s,

@@ -438,6 +438,19 @@ impl<'a> Model<'a> {
                 kind: Function::Index,
                 args,
             } => self.index_reference(args, cell),
+            // IF, IFS and SWITCH hand on the reference they choose
+            Node::FunctionKind {
+                kind: Function::If,
+                args,
+            } => self.evaluate_if(args, cell, Model::evaluate_node_with_reference),
+            Node::FunctionKind {
+                kind: Function::Ifs,
+                args,
+            } => self.evaluate_ifs(args, cell, Model::evaluate_node_with_reference),
+            Node::FunctionKind {
+                kind: Function::Switch,
+                args,
+            } => self.evaluate_switch(args, cell, Model::evaluate_node_with_reference),
             // A defined name that stands for a reference is that reference,
             // to a single cell as well
             Node::DefinedNameKind { name, scope, .. } => {
@@ -684,6 +697,8 @@ impl<'a> Model<'a> {
         references_result(areas, cell)
     }
 
+    /// The range that `left:right` stands for: the smallest one that holds
+    /// both, in whatever order they are. `INDEX(A1:A3,3):A1` is `A1:A3`.
     fn get_range(&mut self, left: &Node, right: &Node, cell: CellReferenceIndex) -> CalcResult {
         let left_result = self.evaluate_node_with_reference(left, cell);
         let right_result = self.evaluate_node_with_reference(right, cell);
@@ -697,21 +712,21 @@ impl<'a> Model<'a> {
                     left: left2,
                     right: right2,
                 },
-            ) => {
-                if left1.row == right1.row
-                    && left1.column == right1.column
-                    && left2.row == right2.row
-                    && left2.column == right2.column
-                {
-                    return CalcResult::Range {
-                        left: left1,
-                        right: right2,
-                    };
-                }
-                CalcResult::Error {
-                    error: Error::VALUE,
-                    origin: cell,
-                    message: "Invalid range".to_string(),
+            ) if left1.sheet == left2.sheet
+                && left1.sheet == right1.sheet
+                && left2.sheet == right2.sheet =>
+            {
+                CalcResult::Range {
+                    left: CellReferenceIndex {
+                        sheet: left1.sheet,
+                        row: left1.row.min(left2.row),
+                        column: left1.column.min(left2.column),
+                    },
+                    right: CellReferenceIndex {
+                        sheet: left1.sheet,
+                        row: right1.row.max(right2.row),
+                        column: right1.column.max(right2.column),
+                    },
                 }
             }
             _ => CalcResult::Error {
