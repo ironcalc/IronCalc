@@ -536,6 +536,10 @@ impl Lexer {
                     }
                 }
                 'A' | 'a' => {
+                    // A lone `A` is shown as it is. `a/p` and `aaa` are codes we don't support yet
+                    if !matches!(self.peek_char(), Some('M' | 'm' | 'A' | 'a' | '/')) {
+                        return Token::Literal(x);
+                    }
                     if let Some('M') | Some('m') = self.peek_char() {
                         self.read_next_char();
                     } else {
@@ -572,6 +576,10 @@ impl Lexer {
                     }
                     Token::General
                 }
+                // Letters that are not part of any format code are shown as they are, as Excel does
+                'c' | 'f' | 'i' | 'j' | 'k' | 'l' | 'o' | 'p' | 'q' | 'r' | 't' | 'u' | 'v'
+                | 'w' | 'x' | 'z' | 'C' | 'F' | 'I' | 'J' | 'K' | 'L' | 'O' | 'P' | 'Q' | 'R'
+                | 'T' | 'U' | 'V' | 'W' | 'X' | 'Z' => Token::Literal(x),
                 _ => {
                     self.set_error(&format!("Unexpected character: {x}"));
                     Token::ILLEGAL
