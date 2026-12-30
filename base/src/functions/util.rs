@@ -1,6 +1,7 @@
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use regex_lite as regex;
 
+use crate::functions::collation::compare_texts;
 use crate::number_format::parse_finite_number;
 use crate::{
     calc_result::CalcResult,
@@ -95,9 +96,7 @@ pub(crate) fn compare_values(left: &CalcResult, right: &CalcResult) -> i32 {
         (CalcResult::Number(_value1), CalcResult::String(_value2)) => -1,
         (CalcResult::Number(_value1), CalcResult::Boolean(_value2)) => -1,
         (CalcResult::String(value1), CalcResult::String(value2)) => {
-            let value1 = value1.to_uppercase();
-            let value2 = value2.to_uppercase();
-            match value1.cmp(&value2) {
+            match compare_texts(value1, value2) {
                 std::cmp::Ordering::Less => -1,
                 std::cmp::Ordering::Equal => 0,
                 std::cmp::Ordering::Greater => 1,

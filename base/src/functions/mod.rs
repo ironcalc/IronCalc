@@ -8,6 +8,7 @@ use crate::{
 };
 
 pub(crate) mod binary_search;
+pub(crate) mod collation;
 mod database;
 pub(crate) mod date_and_time;
 mod engineering;

@@ -4,6 +4,7 @@ use crate::{
     autofilters::range::FilterRange,
     cell::CellValue,
     constants::{LAST_COLUMN, LAST_ROW},
+    functions::collation::compare_texts,
     types::{ArrayKind, Cell, CellType},
     Model,
 };
@@ -46,7 +47,7 @@ impl SortKey {
             (SortKey::Blank, _) => return Ordering::Greater,
             (_, SortKey::Blank) => return Ordering::Less,
             (SortKey::Number(a), SortKey::Number(b)) => a.total_cmp(b),
-            (SortKey::Text(a), SortKey::Text(b)) => a.cmp(b),
+            (SortKey::Text(a), SortKey::Text(b)) => compare_texts(a, b),
             (SortKey::Boolean(a), SortKey::Boolean(b)) => a.cmp(b),
             (a, b) => a.rank().cmp(&b.rank()),
         };
@@ -97,7 +98,7 @@ impl<'a> Model<'a> {
                         CellValue::None => SortKey::Blank,
                         CellValue::Number(v) => SortKey::Number(v),
                         CellValue::Boolean(v) => SortKey::Boolean(v),
-                        CellValue::String(v) => SortKey::Text(v.to_lowercase()),
+                        CellValue::String(v) => SortKey::Text(v),
                     }
                 }
                 None => SortKey::Blank,
