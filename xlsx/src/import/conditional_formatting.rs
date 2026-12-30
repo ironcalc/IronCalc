@@ -354,13 +354,28 @@ fn parse_x14_expression_rule(
             dxfs.push(dxf);
             id
         }
-        None => 0,
+        None => empty_dxf_id(dxfs),
     };
     Ok(CfRule::Formula {
         formula: format!("={formula}"),
         dxf_id,
         stop_if_true,
     })
+}
+
+/// Index in `dxfs` of a format that changes nothing, added if there is none yet.
+/// A rule with "No Format Set" in Excel has no format in the file. It can still
+/// matter: with "Stop If True" it keeps the rules below it from formatting a cell.
+fn empty_dxf_id(dxfs: &mut Vec<Dxf>) -> u32 {
+    let empty = Dxf::default();
+    let id = dxfs
+        .iter()
+        .position(|dxf| *dxf == empty)
+        .unwrap_or(dxfs.len());
+    if id == dxfs.len() {
+        dxfs.push(empty);
+    }
+    id as u32
 }
 
 fn parse_operator(s: &str) -> Result<ValueOperator, XlsxError> {
@@ -436,15 +451,21 @@ pub(super) fn load_conditional_formatting(
                 .unwrap_or("0")
                 .parse::<u32>()
                 .unwrap_or(0);
-            let dxf_id = cf_rule
-                .attribute("dxfId")
-                .and_then(|s| s.parse::<u32>().ok())
-                .unwrap_or(0);
             let stop_if_true = cf_rule.attribute("stopIfTrue") == Some("1");
 
             let cf_type = match cf_rule.attribute("type") {
                 Some(t) => t,
                 None => continue,
+            };
+
+            let dxf_id = match cf_rule
+                .attribute("dxfId")
+                .and_then(|s| s.parse::<u32>().ok())
+            {
+                Some(id) => id,
+                // These rules carry their colors and icons themselves
+                None if matches!(cf_type, "colorScale" | "dataBar" | "iconSet") => 0,
+                None => empty_dxf_id(dxfs),
             };
 
             let rule = match cf_type {
