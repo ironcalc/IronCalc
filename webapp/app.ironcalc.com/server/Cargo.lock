@@ -52,15 +52,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
 
 [[package]]
-name = "approx"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cab112f0a86d568ea0e627cc1d6be74a1e9cd55214684db5561995f6dad897c6"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "arrayvec"
 version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1001,7 +992,7 @@ checksum = "c8fae54786f62fb2918dcfae3d568594e50eb9b5c25bf04371af6fe7516452fb"
 
 [[package]]
 name = "ironcalc"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "bitcode",
  "chrono",
@@ -1009,32 +1000,31 @@ dependencies = [
  "itertools",
  "quick-xml",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
  "zip",
 ]
 
 [[package]]
 name = "ironcalc_base"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "bitcode",
  "chrono",
  "chrono-tz",
  "csv",
  "js-sys",
+ "libm",
  "rand 0.10.3",
  "regex",
  "regex-lite",
  "ryu",
  "serde",
- "statrs",
  "wasm-bindgen",
 ]
 
 [[package]]
 name = "ironcalc_server"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "ironcalc",
  "rand 0.8.6",
@@ -1268,7 +1258,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
- "libm",
 ]
 
 [[package]]
@@ -2057,17 +2046,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b8c4a4445d81357df8b1a650d0d0d6fbbbfe99d064aa5e02f3e4022061476d8"
 dependencies = [
  "loom",
-]
-
-[[package]]
-name = "statrs"
-version = "0.19.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1837f9a1bd13dabbdbb04489c39451482d3cdd35a6e1a0d0f3570dea2b8c8be"
-dependencies = [
- "approx",
- "num-traits",
- "thiserror 2.0.21",
 ]
 
 [[package]]
