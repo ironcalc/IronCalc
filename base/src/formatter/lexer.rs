@@ -536,32 +536,32 @@ impl Lexer {
                     }
                 }
                 'A' | 'a' => {
-                    if let Some('M') | Some('m') = self.peek_char() {
-                        self.read_next_char();
-                    } else {
-                        self.set_error("Unexpected character after 'A'");
+                    let saved = self.position;
+                    let remaining = &self.chars[saved..];
+                    let is_am_pm = remaining.len() >= 4
+                        && remaining[0].eq_ignore_ascii_case(&'m')
+                        && remaining[1] == '/'
+                        && remaining[2].eq_ignore_ascii_case(&'p')
+                        && remaining[3].eq_ignore_ascii_case(&'m');
+                    if is_am_pm {
+                        self.position += 4;
+                        return Token::AMPM;
+                    }
+                    let is_a_slash_p = remaining.len() >= 2
+                        && remaining[0] == '/'
+                        && remaining[1].eq_ignore_ascii_case(&'p');
+                    let is_aaa = remaining.len() >= 2
+                        && remaining[0].eq_ignore_ascii_case(&'a')
+                        && remaining[1].eq_ignore_ascii_case(&'a');
+                    if is_a_slash_p || is_aaa {
+                        self.set_error(&format!("Unexpected character after '{x}'"));
                         return Token::ILLEGAL;
                     }
-                    if let Some('/') = self.peek_char() {
-                        self.read_next_char();
-                    } else {
-                        self.set_error("Unexpected character after 'AM'");
-                        return Token::ILLEGAL;
-                    }
-                    if let Some('P') | Some('p') = self.peek_char() {
-                        self.read_next_char();
-                    } else {
-                        self.set_error("Unexpected character after 'AM'");
-                        return Token::ILLEGAL;
-                    }
-                    if let Some('M') | Some('m') = self.peek_char() {
-                        self.read_next_char();
-                    } else {
-                        self.set_error("Unexpected character after 'AMP'");
-                        return Token::ILLEGAL;
-                    }
-                    Token::AMPM
+                    Token::Literal(x)
                 }
+                'C' | 'c' | 'F' | 'f' | 'I' | 'i' | 'J' | 'j' | 'K' | 'k' | 'L' | 'l' | 'O'
+                | 'o' | 'P' | 'p' | 'Q' | 'q' | 'R' | 'r' | 'T' | 't' | 'U' | 'u' | 'V' | 'v'
+                | 'W' | 'w' | 'X' | 'x' | 'Z' | 'z' => Token::Literal(x),
                 'g' | 'G' => {
                     for c in "eneral".chars() {
                         let cc = self.read_next_char();
