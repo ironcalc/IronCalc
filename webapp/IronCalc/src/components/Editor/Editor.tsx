@@ -111,6 +111,9 @@ const Editor = (options: EditorOptions) => {
 
   useEffect(() => {
     setText(originalText);
+    // The text changed from the outside: start the formula helper afresh.
+    setHelperSelected(0);
+    setHelperDismissed(false);
     const textarea = textareaRef.current;
     // Only rewrite the textarea (and snap the caret to the end) when the value
     // changed from the OUTSIDE — a different cell selected, or a new edit
@@ -187,6 +190,8 @@ const Editor = (options: EditorOptions) => {
     workbookState.setActiveRanges(styledFormula.activeRanges);
     setText(cell.text);
     setCursor(textarea.selectionStart);
+    setHelperSelected(0);
+    setHelperDismissed(false);
 
     onTextUpdated();
 
@@ -250,18 +255,6 @@ const Editor = (options: EditorOptions) => {
   const completion = helperActive ? getCompletion(model, text, cursor) : null;
 
   const showHelper = helperAvailable && completion !== null;
-
-  // Reset the highlighted row whenever the formula or caret changes (typing,
-  // clicking); arrow-key navigation is preventDefaulted so it does not land
-  // here. Editing the text also clears a previous Escape dismissal.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on edit/caret
-  useEffect(() => {
-    setHelperSelected(0);
-  }, [text, cursor]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on text edit
-  useEffect(() => {
-    setHelperDismissed(false);
-  }, [text]);
 
   // Anchor the popup to the textarea, flipping above / right-aligning it when
   // it would overflow the viewport.
@@ -426,7 +419,12 @@ const Editor = (options: EditorOptions) => {
           }}
           onSelect={(event) => {
             // Track caret moves (arrows, clicks) so the helper follows along.
+            // The highlighted row is reset here and in onChange rather than in
+            // an effect keyed on the caret: an effect that sets state after
+            // every caret move makes React count each commit as a nested
+            // update, and fast Up/Down presses hit "Maximum update depth".
             setCursor(event.currentTarget.selectionStart);
+            setHelperSelected(0);
           }}
           onPaste={(event) => event.stopPropagation()}
           onCopy={(event) => event.stopPropagation()}
