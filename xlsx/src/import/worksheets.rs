@@ -474,6 +474,18 @@ pub(super) enum CellArrayKind {
     ArrayFormula(i32, i32),
 }
 
+fn parse_shared_string_index(cell_value: Option<&str>, table_len: usize) -> Option<i32> {
+    let raw = cell_value?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let si = raw.parse::<i32>().ok()?;
+    if si < 0 || (si as usize) >= table_len {
+        return None;
+    }
+    Some(si)
+}
+
 // FIXME
 #[allow(clippy::too_many_arguments)]
 pub(super) fn get_cell_from_excel(
@@ -554,9 +566,9 @@ pub(super) fn get_cell_from_excel(
                     }
                 }
             }
-            "s" => Cell::SharedString {
-                si: cell_value.unwrap_or("0").parse::<i32>().unwrap_or(0),
-                s: cell_style,
+            "s" => match parse_shared_string_index(cell_value, shared_strings.len()) {
+                Some(si) => Cell::SharedString { si, s: cell_style },
+                None => Cell::EmptyCell { s: cell_style },
             },
             "str" => {
                 let s = decode_xlsx_escapes(cell_value.unwrap_or(""));
@@ -1237,5 +1249,60 @@ mod tests {
         let default_state = parse_view(r#"<pane xSplit="3" ySplit="2"/>"#);
         assert_eq!(default_state.frozen_rows, 0);
         assert_eq!(default_state.frozen_columns, 0);
+    }
+
+    #[test]
+    fn shared_string_index_trims_and_rejects_invalid_indices() {
+        use super::{get_cell_from_excel, Cell, CellArrayKind, SharedStringTable};
+        let mut table = SharedStringTable::new(vec![
+            "Account".to_string(),
+            "Holder".to_string(),
+            "Mira".to_string(),
+        ]);
+
+        // Padded valid index selects entry 2 ("Mira"), not entry 0 ("Account").
+        assert_eq!(
+            get_cell_from_excel(
+                Some("2 "),
+                None,
+                "s",
+                0,
+                -1,
+                "Sheet1",
+                "B2",
+                &mut table,
+                None,
+                None,
+                CellArrayKind::None,
+            ),
+            Cell::SharedString { si: 2, s: 0 }
+        );
+
+        // Empty, non-numeric, negative, and out-of-bounds indices become empty cells.
+        for bad in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("abc"),
+            Some("-1"),
+            Some("3"),
+        ] {
+            assert_eq!(
+                get_cell_from_excel(
+                    bad,
+                    None,
+                    "s",
+                    0,
+                    -1,
+                    "Sheet1",
+                    "B2",
+                    &mut table,
+                    None,
+                    None,
+                    CellArrayKind::None,
+                ),
+                Cell::EmptyCell { s: 0 }
+            );
+        }
     }
 }

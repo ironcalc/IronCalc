@@ -35,6 +35,10 @@ impl SharedStringTable {
         i
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.strings.len()
+    }
+
     pub(crate) fn into_strings(self) -> Vec<String> {
         self.strings
     }
