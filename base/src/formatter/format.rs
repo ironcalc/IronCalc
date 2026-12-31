@@ -189,6 +189,15 @@ fn select_conditional_section(value: f64, parts: &[ParsePart]) -> Option<usize> 
     Some(if fallback < parts.len() { fallback } else { 0 })
 }
 
+/// The symbol of a currency as a text in a number format: `$` and `€` are
+/// literals, any other symbol goes between quotes: `"kr"`.
+pub(crate) fn currency_literal(symbol: &str) -> String {
+    if symbol == "$" || symbol == "€" {
+        return symbol.to_string();
+    }
+    format!("\"{}\"", symbol.replace('"', "\"\""))
+}
+
 pub fn format_number(
     value_original: f64,
     format: &str,
@@ -373,7 +382,7 @@ pub fn format_number(
                     TextToken::Literal(c) => {
                         text = format!("{text}{c}");
                     }
-                    TextToken::Text(t) => {
+                    TextToken::Text(t) | TextToken::Currency(t) => {
                         text = format!("{text}{t}");
                     }
                     TextToken::Ghost(_) => {
@@ -563,9 +572,6 @@ pub fn format_number(
         }
         ParsePart::Number(p) => {
             let mut text = "".to_string();
-            if let Some(c) = p.currency {
-                text = format!("{c}");
-            }
             let tokens = &p.tokens;
             // Each % multiplies the number by 100 and each trailing comma divides it by 1000
             let mut number = Digits::new(value);
@@ -612,7 +618,7 @@ pub fn format_number(
                     TextToken::Literal(c) => {
                         text = format!("{text}{c}");
                     }
-                    TextToken::Text(t) => {
+                    TextToken::Text(t) | TextToken::Currency(t) => {
                         text = format!("{text}{t}");
                     }
                     TextToken::Ghost(_) => {

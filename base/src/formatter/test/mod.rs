@@ -1,4 +1,5 @@
 mod test_condition;
+mod test_currency_symbol;
 mod test_dates;
 mod test_de_examples;
 mod test_en_examples;

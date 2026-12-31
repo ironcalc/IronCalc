@@ -9,6 +9,8 @@ pub struct Digit {
 pub enum TextToken {
     Literal(char),
     Text(String),
+    // The symbol in `[$kr-41D]`
+    Currency(String),
     Ghost(char),
     Spacer(char),
     // Text
@@ -56,7 +58,7 @@ pub struct NumberPart {
     pub is_scientific: bool,
     pub scientific_minus: bool,
     pub exponent_digit_count: i32,
-    pub currency: Option<char>,
+    pub currency: Option<String>, // the symbol in `[$kr-41D]`
 }
 
 pub struct DatePart {
@@ -177,7 +179,8 @@ impl Parser {
             }
             match token {
                 Token::General => {
-                    if tokens.is_empty() {
+                    // General shows no currency
+                    if tokens.iter().all(|t| matches!(t, TextToken::Currency(_))) {
                         return ParsePart::General(GeneralPart {});
                     } else {
                         return ParsePart::Error(ErrorPart {});
@@ -240,8 +243,12 @@ impl Parser {
                 Token::Condition(cmp, value) => {
                     condition = Some((cmp, value));
                 }
-                Token::Currency(c) => {
-                    currency = Some(c);
+                Token::Currency(symbol) => {
+                    // `[$-409]` sets a locale and has no symbol
+                    if !symbol.is_empty() {
+                        currency = Some(symbol.clone());
+                        tokens.push(TextToken::Currency(symbol));
+                    }
                 }
                 Token::QuestionMark => {
                     tokens.push(TextToken::Digit(Digit {
@@ -430,6 +437,7 @@ impl Parser {
                         t,
                         TextToken::Literal(_)
                             | TextToken::Text(_)
+                            | TextToken::Currency(_)
                             | TextToken::Ghost(_)
                             | TextToken::Spacer(_)
                     )
