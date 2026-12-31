@@ -182,3 +182,17 @@ fn copied_text_cell_stays_text() {
         .unwrap();
     assert_text(&model, 1, 3, "07034");
 }
+
+#[test]
+fn a_cleared_cell_has_no_quote_left() {
+    let mut model = new_empty_user_model();
+    model.set_user_input(0, 1, 1, "'07034").unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "'07034");
+
+    model.set_user_input(0, 1, 1, "").unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "");
+
+    // text typed after that is not quoted either
+    model.set_user_input(0, 1, 1, "hello").unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "hello");
+}

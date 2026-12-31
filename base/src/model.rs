@@ -3456,7 +3456,8 @@ impl<'a> Model<'a> {
             None => {
                 let style_index = cell.get_style();
                 let style = self.workbook.styles.get_style(style_index)?;
-                if style.quote_prefix {
+                // a cleared cell keeps its style, but there is no text left to quote
+                if style.quote_prefix && !matches!(cell.as_ref(), Cell::EmptyCell { .. }) {
                     Ok(format!(
                         "'{}",
                         cell.get_localized_text(
