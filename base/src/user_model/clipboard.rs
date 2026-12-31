@@ -1056,22 +1056,17 @@ impl<'a> UserModel<'a> {
         let mut last_column = area.column;
         for (row_data, &row) in records.iter().zip(&target_rows) {
             for (value, &column) in row_data.iter().zip(&target_columns) {
+                let value = self.keep_text_input(sheet, row, column, value)?;
                 let old_value = old_values.remove(&(row, column)).unwrap_or(None);
                 diff_list.push(Diff::SetCellValue {
                     sheet,
                     row,
                     column,
-                    new_value: value.to_string(),
+                    new_value: value.clone(),
                     old_value: Box::new(old_value),
                 });
                 // pasted URLs are auto-linked: capture the link and style diffs too
-                self.set_user_input_with_link_diffs(
-                    sheet,
-                    row,
-                    column,
-                    value.to_string(),
-                    &mut diff_list,
-                )?;
+                self.set_user_input_with_link_diffs(sheet, row, column, value, &mut diff_list)?;
                 last_column = last_column.max(column);
             }
             last_row = last_row.max(row);
