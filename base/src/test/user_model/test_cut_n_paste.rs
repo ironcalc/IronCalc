@@ -2,6 +2,7 @@
 use crate::types::Color;
 
 use crate::expressions::types::Area;
+use crate::model::DefinedNameEntry;
 use crate::test::user_model::util::new_empty_user_model;
 use crate::test::util::new_empty_model;
 use crate::UserModel;
@@ -827,4 +828,147 @@ fn reenter_array_formula_over_its_own_range() {
     model.undo().unwrap();
     assert_eq!(model.get_cell_content(0, 1, 1).unwrap(), "={1,2,3}");
     assert_eq!(model.get_formatted_cell_value(0, 1, 3).unwrap(), "3");
+}
+
+/// Cuts `range` (row1, column1, row2, column2) of the first sheet and pastes it
+/// at (row, column) of the second one
+fn cut_to_second_sheet(model: &mut UserModel, range: (i32, i32, i32, i32), row: i32, column: i32) {
+    model.set_selected_sheet(0).unwrap();
+    model.set_selected_cell(range.0, range.1).unwrap();
+    model
+        .set_selected_range(range.0, range.1, range.2, range.3)
+        .unwrap();
+    let cp = model.copy_to_clipboard().unwrap();
+    model.set_selected_sheet(1).unwrap();
+    model.set_selected_cell(row, column).unwrap();
+    model
+        .paste_from_clipboard(0, cp.range, &cp.data, true)
+        .unwrap();
+}
+
+#[test]
+fn cut_paste_to_another_sheet_updates_external_formulas() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    // H1:H2 is cut
+    model.set_user_input(0, 1, 8, "7").unwrap();
+    model.set_user_input(0, 2, 8, "8").unwrap();
+    // Readers in both sheets
+    model
+        .set_user_input(0, 1, 10, "=H1+$H$1+SUM(H1:H2)")
+        .unwrap();
+    model
+        .set_user_input(1, 1, 1, "=Sheet1!$H$1+SUM(Sheet1!H1:H2)")
+        .unwrap();
+    // Only part of the range moves: it is left alone
+    model.set_user_input(0, 2, 10, "=SUM(H1:H9)").unwrap();
+
+    // Paste in Sheet2!I4
+    cut_to_second_sheet(&mut model, (1, 8, 2, 8), 4, 9);
+
+    let check = |model: &UserModel| {
+        assert_eq!(
+            model.get_cell_content(0, 1, 10).unwrap(),
+            "=Sheet2!I4+Sheet2!$I$4+SUM(Sheet2!I4:I5)"
+        );
+        assert_eq!(model.get_formatted_cell_value(0, 1, 10).unwrap(), "29");
+        assert_eq!(
+            model.get_cell_content(1, 1, 1).unwrap(),
+            "=Sheet2!$I$4+SUM(Sheet2!I4:I5)"
+        );
+        assert_eq!(model.get_formatted_cell_value(1, 1, 1).unwrap(), "22");
+        assert_eq!(model.get_cell_content(0, 2, 10).unwrap(), "=SUM(H1:H9)");
+        assert_eq!(model.get_formatted_cell_value(0, 2, 10).unwrap(), "0");
+    };
+    check(&model);
+
+    model.undo().unwrap();
+    assert_eq!(
+        model.get_cell_content(0, 1, 10).unwrap(),
+        "=H1+$H$1+SUM(H1:H2)"
+    );
+    assert_eq!(model.get_formatted_cell_value(0, 1, 10).unwrap(), "29");
+    assert_eq!(
+        model.get_cell_content(1, 1, 1).unwrap(),
+        "=Sheet1!$H$1+SUM(Sheet1!H1:H2)"
+    );
+    assert_eq!(model.get_formatted_cell_value(1, 1, 1).unwrap(), "22");
+
+    model.redo().unwrap();
+    check(&model);
+}
+
+#[test]
+fn cut_paste_to_another_sheet_moves_formulas() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model.set_user_input(0, 2, 2, "5").unwrap();
+    // H1:H3 is cut
+    model.set_user_input(0, 1, 8, "7").unwrap();
+    model.set_user_input(0, 2, 8, "=B2*H1").unwrap();
+    model.set_user_input(0, 3, 8, "=Sheet1!H1+1").unwrap();
+
+    // Paste in Sheet2!I4
+    cut_to_second_sheet(&mut model, (1, 8, 3, 8), 4, 9);
+
+    // B2 stayed behind, H1 moved along
+    assert_eq!(model.get_cell_content(1, 5, 9).unwrap(), "=Sheet1!B2*I4");
+    assert_eq!(model.get_formatted_cell_value(1, 5, 9).unwrap(), "35");
+    assert_eq!(model.get_cell_content(1, 6, 9).unwrap(), "=Sheet2!I4+1");
+    assert_eq!(model.get_formatted_cell_value(1, 6, 9).unwrap(), "8");
+}
+
+#[test]
+fn cut_paste_to_the_same_address_of_another_sheet() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model.rename_sheet(1, "Other sheet").unwrap();
+    model.set_user_input(0, 1, 8, "7").unwrap();
+    model.set_user_input(0, 1, 10, "=H1").unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("seven", "Sheet1!$H$1"))
+        .unwrap();
+    model.set_user_input(0, 2, 10, "=seven").unwrap();
+
+    // The cell doesn't change row or column, only sheet
+    cut_to_second_sheet(&mut model, (1, 8, 1, 8), 1, 8);
+
+    assert_eq!(
+        model.get_cell_content(0, 1, 10).unwrap(),
+        "='Other sheet'!H1"
+    );
+    assert_eq!(model.get_formatted_cell_value(0, 1, 10).unwrap(), "7");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 10).unwrap(), "7");
+
+    model.undo().unwrap();
+    assert_eq!(model.get_cell_content(0, 1, 10).unwrap(), "=H1");
+    assert_eq!(model.get_formatted_cell_value(0, 2, 10).unwrap(), "7");
+}
+
+#[test]
+fn cut_paste_to_another_sheet_updates_defined_names() {
+    let mut model = new_empty_user_model();
+    model.new_sheet().unwrap();
+    model.set_user_input(0, 1, 8, "7").unwrap();
+    model.set_user_input(0, 2, 8, "8").unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("cell", "Sheet1!$H$1"))
+        .unwrap();
+    model
+        .new_defined_name(DefinedNameEntry::new("range", "Sheet1!$H$1:$H$2"))
+        .unwrap();
+    model.set_user_input(0, 1, 10, "=cell+SUM(range)").unwrap();
+
+    cut_to_second_sheet(&mut model, (1, 8, 2, 8), 4, 9);
+
+    let formulas: Vec<String> = model
+        .get_defined_name_list()
+        .iter()
+        .map(|n| n.formula.clone())
+        .collect();
+    assert!(formulas.contains(&"Sheet2!$I$4".to_string()));
+    assert!(formulas.contains(&"Sheet2!$I$4:$I$5".to_string()));
+    assert_eq!(model.get_formatted_cell_value(0, 1, 10).unwrap(), "22");
+    model.undo().unwrap();
+    assert_eq!(model.get_formatted_cell_value(0, 1, 10).unwrap(), "22");
 }
