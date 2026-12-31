@@ -795,5 +795,40 @@ fn test_column_move_right_two_updates_intermediate_refs_by_one() {
     assert_eq!(model._get_formula("E5"), "=SUM($I3:$J7)");
 }
 
+#[test]
+fn test_move_column_formula_does_not_create_temporary_style() {
+    let mut model = new_empty_model();
+    model._set("A1", "2");
+
+    let mut currency = model.get_style_for_cell(0, 1, 1).unwrap();
+    currency.num_fmt = "$#,##0.00".to_string();
+    model.set_cell_style(0, 1, 1, &currency).unwrap();
+    model._set("B1", "=A1");
+
+    // The destination row has a different explicit style. Before restoring
+    // the moved cell's style, formula input would infer a currency variant of
+    // this row style and leave that unused variant in the workbook.
+    let mut bold = model.get_style_for_cell(0, 1, 1).unwrap();
+    bold.font.b = true;
+    bold.num_fmt = "General".to_string();
+    model.set_cell_style(0, 1, 100, &bold).unwrap();
+    let bold_index = model.get_cell_style_index(0, 1, 100).unwrap();
+    model
+        .workbook
+        .worksheet_mut(0)
+        .unwrap()
+        .set_row_style(1, bold_index)
+        .unwrap();
+
+    let formula_style = model.get_cell_style_index(0, 1, 2).unwrap();
+    assert_eq!(model.get_cell_style_index(0, 1, 3).unwrap(), bold_index);
+    let styles_before = model.workbook.styles.cell_xfs.len();
+    model.move_columns_action(0, 2, 1, 1).unwrap();
+
+    assert_eq!(model.workbook.styles.cell_xfs.len(), styles_before);
+    assert_eq!(model.get_cell_style_index(0, 1, 3).unwrap(), formula_style);
+    assert_eq!(model._get_formula("C1"), "=A1");
+}
+
 // A  B  C  D  E  F  G   H  I  J   K   L   M   N   O   P   Q   R
 // 1  2  3  4  5  6  7   8  9  10  11  12  13  14  15  16  17  18
