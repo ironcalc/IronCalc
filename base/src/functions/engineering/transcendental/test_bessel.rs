@@ -8,7 +8,6 @@ use super::{
 };
 
 const EPS: f64 = 1e-13;
-const EPS_LOW: f64 = 1e-6;
 
 // Known values computed with Arb via Nemo.jl in Julia
 // You can also use Mathematica
@@ -20,14 +19,6 @@ fn numbers_are_close(a: f64, b: f64) -> bool {
         return true;
     }
     (a - b).abs() / ((a * a + b * b).sqrt()) < EPS
-}
-
-fn numbers_are_somewhat_close(a: f64, b: f64) -> bool {
-    if a == b {
-        // avoid underflow if a = b = 0.0
-        return true;
-    }
-    (a - b).abs() / ((a * a + b * b).sqrt()) < EPS_LOW
 }
 
 #[test]
@@ -153,17 +144,25 @@ fn bessel_in_known_values() {
         (7, 0.2, 1.986608521182497e-11),
         (7, 0.0, 0.0),
         (0, -0.5, 1.0634833707413236),
-        // worse case scenario
         (0, 3.7499, 9.118167894541882),
         (0, 3.7501, 9.119723897590003),
+        (1, -0.5, -0.2578943053908963),
+        (2, 100.0, 1.0523843193243106e+42),
+        (4, 10.0, 1226.4905377594916),
+        (25, 20.0, 23.894126417395185),
+        (3, -3.7501, -2.4794025130357746),
+        (0, 300.0, 4.475847367935052e+128),
+        (2, 1e-60, 1.25e-121),
     ];
     for (n, value, known) in cases {
         let f = bessel_i(n, value);
         assert!(
-            numbers_are_somewhat_close(f, known),
+            numbers_are_close(f, known),
             "Got: {f}, expected: {known} for in({n}, {value})"
         );
     }
+    assert!(bessel_i(0, 714.0).is_infinite());
+    assert!(bessel_i(-1, 1.0).is_nan());
 }
 
 #[test]
@@ -172,12 +171,46 @@ fn bessel_kn_known_values() {
         (1, 0.5, 1.656441120003301),
         (0, 0.5, 0.9244190712276659),
         (3, 0.5, 62.05790952993026),
+        (0, 1e-10, 23.14178244559887),
+        (1, 1e-10, 10000000000.0),
+        (0, 1.9999, 0.11390786025689362),
+        (0, 2.0001, 0.1138798870804414),
+        (1, 1.9999, 0.13988426583169103),
+        (1, 2.0001, 0.13984750046881145),
+        (2, 20.0, 6.329543612292228e-10),
+        (10, 5.0, 9.75856282917781),
+        (0, 100.0, 4.656628229175902e-45),
+        (1, 300.0, 3.7298958583323724e-132),
     ];
     for (n, value, known) in cases {
         let f = bessel_k(n, value);
         assert!(
-            numbers_are_somewhat_close(f, known),
+            numbers_are_close(f, known),
             "Got: {f}, expected: {known} for kn({n}, {value})"
         );
+    }
+}
+
+// These used to take seconds or never end
+#[test]
+fn bessel_in_non_finite_terms() {
+    assert!(bessel_i(i32::MAX, 1e300).is_infinite());
+    assert!(bessel_i(i32::MAX, f64::INFINITY).is_infinite());
+    assert!(bessel_i(i32::MAX, f64::NAN).is_nan());
+}
+
+#[test]
+fn bessel_kn_huge_order() {
+    assert!(bessel_k(i32::MAX, 1.0).is_infinite());
+    // K_0 and K_1 underflow, and so does the recurrence
+    assert_eq!(bessel_k(i32::MAX, 800.0), 0.0);
+}
+
+#[test]
+fn bessel_kn_non_finite_arguments() {
+    for n in [0, 1, 5] {
+        assert_eq!(bessel_k(n, f64::INFINITY), 0.0);
+        assert!(bessel_k(n, f64::NEG_INFINITY).is_nan());
+        assert!(bessel_k(n, f64::NAN).is_nan());
     }
 }

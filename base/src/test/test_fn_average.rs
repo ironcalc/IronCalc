@@ -71,3 +71,26 @@ fn whole_column_sees_a_spill_beyond_the_used_area() {
     assert_eq!(model._get_text("B1"), "3");
     assert!(model.evaluation.restarts_in_last_evaluation >= 1);
 }
+
+// ── arrays ───────────────────────────────────────────────────────────────────
+
+// A boolean inside an array is ignored, like in a range. Typed directly as an
+// argument it counts as 1 or 0, and MAXA and MINA always count it.
+#[test]
+fn booleans_in_arrays_are_ignored() {
+    let mut model = new_empty_model();
+    model._set("A1", "=MEDIAN({FALSE,20,30})");
+    model._set("A2", "=AVERAGE({FALSE,20,30})");
+    model._set("A3", "=MEDIAN(FALSE,20,30)");
+    model._set("A4", "=MAXA({FALSE,-5})");
+    model._set("A5", "=GEOMEAN({FALSE,2,8})");
+    model._set("A6", "=HARMEAN({FALSE,2,6})");
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), *"25");
+    assert_eq!(model._get_text("A2"), *"25");
+    assert_eq!(model._get_text("A3"), *"20");
+    assert_eq!(model._get_text("A4"), *"0");
+    assert_eq!(model._get_text("A5"), *"4");
+    assert_eq!(model._get_text("A6"), *"3");
+}

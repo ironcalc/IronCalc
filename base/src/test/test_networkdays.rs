@@ -321,6 +321,24 @@ fn networkdays_handles_empty_holiday_ranges() {
 }
 
 #[test]
+fn networkdays_ignores_empty_holiday_cell() {
+    let mut model = new_empty_model();
+
+    model._set(
+        "A1",
+        &format!("=NETWORKDAYS({JAN_1_2023},{JAN_10_2023},B1)"),
+    );
+    model._set(
+        "A2",
+        &format!("=NETWORKDAYS.INTL({JAN_1_2023},{JAN_10_2023},1,B1)"),
+    );
+    model.evaluate();
+
+    assert_eq!(model._get_text("A1"), "7");
+    assert_eq!(model._get_text("A2"), "7");
+}
+
+#[test]
 fn networkdays_handles_minimum_valid_dates() {
     let mut model = new_empty_model();
 

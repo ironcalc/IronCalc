@@ -28,8 +28,8 @@ impl UserModel<'_> {
     /// If `label` is given it becomes the content of the cell (the displayed text of
     /// the link). When the cell did not have a link before, the link style (underline
     /// and the theme hyperlink color) is applied to the cell. The style is ordinary
-    /// cell formatting: it can be changed afterwards and deleting the link does not
-    /// remove it.
+    /// cell formatting: it can be changed afterwards. Deleting the link with
+    /// [`UserModel::delete_cell_link`] removes it.
     ///
     /// The whole operation is a single entry in the undo/redo history.
     pub fn set_cell_link(
@@ -111,20 +111,51 @@ impl UserModel<'_> {
     }
 
     /// Removes the link attached to cell (`row`, `column`). It is not an error if the
-    /// cell has no link. The cell content and the cell style are left untouched.
+    /// cell has no link. The cell content is left untouched.
+    ///
+    /// The link style is removed with the link: the underline, and the font color if
+    /// it is still the theme hyperlink color, go back to those of the named style of
+    /// the cell. The rest of the formatting is kept.
+    ///
+    /// The whole operation is a single entry in the undo/redo history.
     pub fn delete_cell_link(&mut self, sheet: u32, row: i32, column: i32) -> Result<(), String> {
         let old_value = self.model.get_cell_link(sheet, row, column)?;
         if old_value.is_none() {
             return Ok(());
         }
         self.model.delete_cell_link(sheet, row, column)?;
-        self.push_diff_list(vec![Diff::SetCellLink {
+        let mut diff_list = vec![Diff::SetCellLink {
             sheet,
             row,
             column,
             old_value: Box::new(old_value),
             new_value: Box::new(None),
-        }]);
+        }];
+
+        let link_color = Color::Theme(THEME_COLOR_HYPERLINK, 0.0);
+        let mut style = self.model.get_style_for_cell(sheet, row, column)?;
+        if style.font.u || style.font.color == link_color {
+            let named_style_name = self.model.get_cell_named_style(sheet, row, column)?;
+            let base_font = self.model.get_named_style(&named_style_name)?.font;
+            let old_style = self.model.get_cell_style_or_none(sheet, row, column)?;
+            let old_font = style.font.clone();
+            style.font.u = base_font.u;
+            if style.font.color == link_color {
+                style.font.color = base_font.color;
+            }
+            if style.font != old_font {
+                self.model.set_cell_style(sheet, row, column, &style)?;
+                diff_list.push(Diff::SetCellStyle {
+                    sheet,
+                    row,
+                    column,
+                    old_value: Box::new(old_style),
+                    new_value: Box::new(style),
+                });
+            }
+        }
+
+        self.push_diff_list(diff_list);
         Ok(())
     }
 }

@@ -330,3 +330,19 @@ test('number format colors', (t) => {
   // The first section sets no color
   t.deepEqual(model.getFormattedCell(0, 2, 1), { text: "42.10" });
 });
+
+test('format painter carries the named style', (t) => {
+  const model = new UserModel("Workbook1");
+  const style = model.getCellStyle(0, 1, 1);
+  style.fill.color = "#0000FF";
+  model.createNamedStyle("Blue", style);
+  model.setSelectedCell(1, 1);
+  model.onApplyNamedStyle("Blue");
+  model.setSelectedCell(1, 3);
+  model.paintFormat(0, 1, 1, 1, 1);
+  t.is(model.getCellStyle(0, 1, 3).fill.color, "#0000FF");
+
+  style.fill.color = "#00FF00";
+  model.updateNamedStyle("Blue", "Blue", style);
+  t.is(model.getCellStyle(0, 1, 3).fill.color, "#00FF00");
+});

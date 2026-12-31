@@ -6,6 +6,7 @@ use ironcalc_base::types::{DefinedName, SheetState};
 use crate::error::XlsxError;
 
 use super::{
+    shared_strings::decode_xlsx_escapes,
     util::get_attribute,
     worksheets::{Sheet, WorkbookXML},
 };
@@ -80,7 +81,7 @@ pub(super) fn load_workbook<R: Read + std::io::Seek>(
         };
         // `hidden` is an xsd:boolean: "1"/"true" or "0"/"false", default false
         let hidden = matches!(node.attribute("hidden"), Some("1") | Some("true"));
-        let comment = node.attribute("comment").unwrap_or("").to_string();
+        let comment = decode_xlsx_escapes(node.attribute("comment").unwrap_or(""));
         defined_names.push(DefinedName {
             name,
             formula,

@@ -63,3 +63,18 @@ def test_named_style_includes(um):
     includes = um.get_named_style_includes("Full")
     # all categories are included by default
     assert all(includes.values())
+
+
+def test_format_painter_carries_the_named_style(um):
+    style = um.get_cell_style(0, 1, 1)
+    style["fill"]["color"] = "#0000FF"
+    um.create_named_style("Blue", style)
+    um.set_selected_cell(1, 1)
+    um.on_apply_named_style("Blue")
+    um.set_selected_cell(1, 3)
+    um.paint_format(0, 1, 1, 1, 1)
+    assert um.get_cell_style(0, 1, 3)["fill"]["color"] == "#0000FF"
+
+    style["fill"]["color"] = "#00FF00"
+    um.update_named_style("Blue", "Blue", style)
+    assert um.get_cell_style(0, 1, 3)["fill"]["color"] == "#00FF00"

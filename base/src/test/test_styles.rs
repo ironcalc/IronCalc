@@ -298,7 +298,7 @@ fn test_apply_named_style_without_representative() {
     styles.cell_styles.push(CellStyles {
         name: "imported bold".to_string(),
         xf_id,
-        builtin_id: 0,
+        builtin_id: None,
     });
 
     // No representative yet

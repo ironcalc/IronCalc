@@ -1,6 +1,6 @@
 {
   "name": "@ironcalc/workbook",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "sideEffects": [
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
-    "@napi-rs/canvas": "^1.0.7",
+    "@napi-rs/canvas": "1.0.13",
     "@storybook/react": "^10.6.1",
     "@storybook/react-vite": "^10.6.1",
     "@types/react": "^19.3.0",
@@ -75,5 +75,10 @@
   },
   "allowScripts": {
     "esbuild": false
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^15.0.20"
+    }
   }
 }

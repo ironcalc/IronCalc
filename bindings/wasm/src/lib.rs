@@ -791,14 +791,14 @@ impl Model {
         serde_wasm_bindgen::to_value(&style).map_err(|e| to_js_error(e.to_string()))
     }
 
-    #[wasm_bindgen(js_name = "onPasteStyles")]
-    pub fn on_paste_styles(
+    #[wasm_bindgen(js_name = "paintFormat")]
+    pub fn paint_format(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "CellStyle[][]")] styles: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Area")] source_area: JsValue,
     ) -> Result<(), JsError> {
-        let styles: &Vec<Vec<Style>> =
-            &serde_wasm_bindgen::from_value(styles).map_err(|e| to_js_error(e.to_string()))?;
-        self.model.on_paste_styles(styles).map_err(to_js_error)
+        let area: Area =
+            serde_wasm_bindgen::from_value(source_area).map_err(|e| to_js_error(e.to_string()))?;
+        self.model.paint_format(&area).map_err(to_js_error)
     }
 
     #[wasm_bindgen(js_name = "getCellType")]
@@ -932,6 +932,7 @@ impl Model {
     }
 
     /// Removes the link attached to the cell. It is not an error if the cell has no link.
+    /// The link style (underline + theme hyperlink color) is removed too, in the same undo step.
     #[wasm_bindgen(js_name = "deleteCellLink")]
     pub fn delete_cell_link(&mut self, sheet: u32, row: i32, column: i32) -> Result<(), JsError> {
         self.model

@@ -177,11 +177,11 @@ pub(crate) fn from_wildcard_to_regex(
     // 8. Put back the '\\~\\~'  as '\\~'
     let reg = &reg.replace("??", "\\~");
 
-    // And we have a valid Perl regex! (As Kim Kardashian said before me: "I know, right?")
+    // Excel wildcards also match line breaks inside a cell.
     if exact {
-        return regex::Regex::new(&format!("^{reg}$"));
+        return regex::Regex::new(&format!("(?s)^{reg}$"));
     }
-    regex::Regex::new(reg)
+    regex::Regex::new(&format!("(?s){reg}"))
 }
 
 // NUMBERS ///
@@ -296,7 +296,7 @@ fn result_is_less_or_equal_than_string(calc_result: &CalcResult, target: &str) -
     match calc_result {
         CalcResult::String(s) => {
             let lower_case = &s.to_lowercase();
-            target.cmp(lower_case) == std::cmp::Ordering::Less || lower_case == target
+            target.cmp(lower_case) == std::cmp::Ordering::Greater || lower_case == target
         }
         _ => false,
     }
@@ -313,7 +313,7 @@ fn result_is_greater_or_equal_than_string(calc_result: &CalcResult, target: &str
     match calc_result {
         CalcResult::String(s) => {
             let lower_case = &s.to_lowercase();
-            target.cmp(lower_case) == std::cmp::Ordering::Greater || lower_case == target
+            target.cmp(lower_case) == std::cmp::Ordering::Less || lower_case == target
         }
         _ => false,
     }
@@ -339,18 +339,8 @@ fn result_is_not_equal_to_error(calc_result: &CalcResult, target: &str) -> bool 
 // EMPTY ///
 //*******///
 
-// Note that these two are not inverse of each other.
-// In particular, you can never match an empty cell.
-
 fn result_is_not_equal_to_empty(calc_result: &CalcResult) -> bool {
     !matches!(calc_result, CalcResult::EmptyCell)
-}
-
-fn result_is_equal_to_empty(calc_result: &CalcResult) -> bool {
-    match calc_result {
-        CalcResult::Number(f) => (f - 0.0).abs() < f64::EPSILON,
-        _ => false,
-    }
 }
 
 /// This returns a function (closure) of signature fn(&CalcResult) -> bool
@@ -369,6 +359,9 @@ pub(crate) fn build_criteria<'a>(
     date_system: DateSystem,
 ) -> Box<dyn Fn(&CalcResult) -> bool + 'a> {
     match value {
+        // A bare "=" matches only empty cells. An empty string also matches
+        // formulas that return empty text.
+        CalcResult::String(s) if s == "=" => Box::new(|x| matches!(x, CalcResult::EmptyCell)),
         CalcResult::String(s) => {
             if let Some(v) = s.strip_prefix("<=") {
                 // TODO: I am not implementing <= ERROR or <= BOOLEAN
@@ -469,6 +462,9 @@ pub(crate) fn build_criteria<'a>(
         CalcResult::Array(_) | CalcResult::Lambda(_) | CalcResult::Union(_) => {
             Box::new(move |_x| false)
         }
-        CalcResult::EmptyCell | CalcResult::EmptyArg => Box::new(result_is_equal_to_empty),
+        // A reference to a blank criterion means numeric zero, including "0".
+        CalcResult::EmptyCell | CalcResult::EmptyArg => {
+            build_criteria(&CalcResult::Number(0.0), locale, date_system)
+        }
     }
 }

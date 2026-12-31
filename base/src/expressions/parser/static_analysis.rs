@@ -739,15 +739,17 @@ fn args_signature_sheet(arg_count: usize) -> Vec<Signature> {
     }
 }
 
+// The value looked up by HLOOKUP, VLOOKUP, LOOKUP and MATCH is a scalar: a legacy formula
+// intersects a range given there with its own row or column, as in `MATCH(@A1:A3,B1:B3,0)`.
 fn args_signature_hlookup(arg_count: usize) -> Vec<Signature> {
     if arg_count == 3 {
-        vec![Signature::Vector, Signature::Vector, Signature::Scalar]
+        vec![Signature::Scalar, Signature::Vector, Signature::Scalar]
     } else if arg_count == 4 {
         vec![
-            Signature::Vector,
-            Signature::Vector,
             Signature::Scalar,
             Signature::Vector,
+            Signature::Scalar,
+            Signature::Scalar,
         ]
     } else {
         vec![Signature::Error; arg_count]
@@ -773,9 +775,9 @@ fn args_signature_index(arg_count: usize) -> Vec<Signature> {
 
 fn args_signature_lookup(arg_count: usize) -> Vec<Signature> {
     if arg_count == 2 {
-        vec![Signature::Vector, Signature::Vector]
+        vec![Signature::Scalar, Signature::Vector]
     } else if arg_count == 3 {
-        vec![Signature::Vector, Signature::Vector, Signature::Vector]
+        vec![Signature::Scalar, Signature::Vector, Signature::Vector]
     } else {
         vec![Signature::Error; arg_count]
     }
@@ -783,9 +785,9 @@ fn args_signature_lookup(arg_count: usize) -> Vec<Signature> {
 
 fn args_signature_match(arg_count: usize) -> Vec<Signature> {
     if arg_count == 2 {
-        vec![Signature::Vector, Signature::Vector]
+        vec![Signature::Scalar, Signature::Vector]
     } else if arg_count == 3 {
-        vec![Signature::Vector, Signature::Vector, Signature::Scalar]
+        vec![Signature::Scalar, Signature::Vector, Signature::Scalar]
     } else {
         vec![Signature::Error; arg_count]
     }
@@ -1152,6 +1154,15 @@ fn args_signature_wrapcols(arg_count: usize) -> Vec<Signature> {
 // are expected to be scalars or vectors (array/ranges).
 // Sets signature::Error to all arguments if the number of arguments is incorrect.
 fn get_function_args_signature(kind: &Function, arg_count: usize) -> Vec<Signature> {
+    let signature = function_signature(kind, arg_count);
+    // Some functions give the signature of their parameters whatever `arg_count` is
+    if signature.len() < arg_count {
+        return vec![Signature::Error; arg_count];
+    }
+    signature
+}
+
+fn function_signature(kind: &Function, arg_count: usize) -> Vec<Signature> {
     match kind {
         Function::And => vec![Signature::Vector; arg_count],
         Function::False => args_signature_no_args(arg_count),
@@ -1318,8 +1329,6 @@ fn get_function_args_signature(kind: &Function, arg_count: usize) -> Vec<Signatu
         Function::Days360 => args_signature_scalars(arg_count, 2, 1),
         Function::Weekday => args_signature_scalars(arg_count, 1, 1),
         Function::Weeknum => args_signature_scalars(arg_count, 1, 1),
-        Function::Workday => args_signature_scalars(arg_count, 2, 1),
-        Function::WorkdayIntl => args_signature_scalars(arg_count, 2, 2),
         Function::Yearfrac => args_signature_scalars(arg_count, 2, 1),
         Function::Isoweeknum => args_signature_scalars(arg_count, 1, 0),
         Function::Accrint => args_signature_scalars(arg_count, 6, 2),
@@ -1458,8 +1467,10 @@ fn get_function_args_signature(kind: &Function, arg_count: usize) -> Vec<Signatu
         Function::Rightb => args_signature_scalars(arg_count, 1, 1),
         Function::Searchb => args_signature_scalars(arg_count, 2, 1),
         Function::Geomean => vec![Signature::Vector; arg_count],
-        Function::Networkdays => args_signature_networkdays(arg_count),
-        Function::NetworkdaysIntl => args_signature_networkdays_intl(arg_count),
+        Function::Workday | Function::Networkdays => args_signature_networkdays(arg_count),
+        Function::WorkdayIntl | Function::NetworkdaysIntl => {
+            args_signature_networkdays_intl(arg_count)
+        }
         Function::Acot => args_signature_scalars(arg_count, 1, 0),
         Function::Acoth => args_signature_scalars(arg_count, 1, 0),
         Function::Cot => args_signature_scalars(arg_count, 1, 0),

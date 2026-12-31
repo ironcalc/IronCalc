@@ -114,7 +114,10 @@ fn collect_xlsx(
         parts.push(sanitize_name(stem));
         let fn_suffix = parts.join("_");
 
-        let file_path = format!("{}/{}", cfg_dir, rel.to_string_lossy());
+        // The path goes in a string of the generated code, where the "\\" of
+        // Windows would be an escape
+        let rel_path = rel.to_string_lossy().replace('\\', "/");
+        let file_path = format!("{cfg_dir}/{rel_path}");
         results.push((fn_suffix, file_path));
     }
 }

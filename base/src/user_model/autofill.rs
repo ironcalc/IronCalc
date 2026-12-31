@@ -10,7 +10,7 @@ use crate::{
     },
     model::CellStructure,
     types::MergedCell,
-    user_model::sequence_detector::detect_progression,
+    user_model::{sequence_detector::detect_progression, visible_cells::expand_runs},
     UserModel,
 };
 
@@ -19,6 +19,8 @@ use crate::user_model::history::Diff;
 const PARTIAL_MERGE_ERROR: &str =
     "Cannot auto-fill: a merged cell partially overlaps the fill area";
 const CUT_MERGE_ERROR: &str = "Cannot auto-fill: the fill size must fit whole merged cells";
+const HIDDEN_MERGE_ERROR: &str =
+    "Cannot auto-fill: there are merged cells and hidden cells in the fill area";
 
 // How the merged cells of the sheet interact with a fill:
 // the merges of the source are tiled into the fill target, and the merges
@@ -189,6 +191,27 @@ impl<'a> UserModel<'a> {
         })
     }
 
+    // A fill with hidden cells, in the source or in the target, skips them. The
+    // merged cells of the source can not be tiled then, so we do not fill if
+    // there are any, in the source or in the target.
+    fn check_no_merges_in_fill(
+        &self,
+        sheet: u32,
+        source: (i32, i32, i32, i32),
+        target: (i32, i32, i32, i32),
+    ) -> Result<(), String> {
+        let merged_cells = &self.model.workbook.worksheet(sheet)?.merged_cells;
+        for (row1, column1, row2, column2) in [source, target] {
+            if merged_cells
+                .iter()
+                .any(|m| m.intersects(row1, column1, column2 - column1 + 1, row2 - row1 + 1))
+            {
+                return Err(HIDDEN_MERGE_ERROR.to_string());
+            }
+        }
+        Ok(())
+    }
+
     // Removes the merges the fill target replaces, with its diff. Pushed
     // before the cell diffs so a forward replay writes on unmerged cells.
     fn apply_fill_merge_removal(
@@ -267,6 +290,10 @@ impl<'a> UserModel<'a> {
             .model
             .get_style_for_cell(sheet, source_row, source_column)?;
         self.model.set_cell_style(sheet, row, column, &new_style)?;
+        let named_style = self
+            .model
+            .get_cell_named_style(sheet, source_row, source_column)?;
+        self.set_cell_named_style(sheet, row, column, &named_style, diff_list)?;
         diff_list.push(Diff::SetCellStyle {
             sheet,
             row,
@@ -277,8 +304,9 @@ impl<'a> UserModel<'a> {
 
         self.fill_cell_link(sheet, source_row, source_column, row, column, diff_list)
     }
-    /// Scans the fill target rectangle (`row_start..=row_end`, `col_start..=col_end`) for
-    /// CSE array formulas and prepares them for overwriting:
+    /// Scans the fill target rectangles (`(row_start, row_end, col_start, col_end)`) for
+    /// CSE array formulas and prepares them for overwriting. There are several rectangles
+    /// if the fill skips hidden cells, and an array formula has to be in one of them:
     ///
     /// * A CSE formula **completely** inside the rectangle is cleared; its original cell
     ///   values are returned keyed by `(row, col)` so the caller can emit correct undo diffs.
@@ -286,42 +314,41 @@ impl<'a> UserModel<'a> {
     fn collect_and_clear_cse_in_fill_target(
         &mut self,
         sheet: u32,
-        row_start: i32,
-        row_end: i32,
-        col_start: i32,
-        col_end: i32,
+        rectangles: &[(i32, i32, i32, i32)],
     ) -> Result<HashMap<(i32, i32), Option<crate::types::Cell>>, String> {
         // First pass: validate all affected CSE anchors without mutating the worksheet.
         // An error here leaves the sheet untouched.
         let mut anchors: Vec<(i32, i32, i32, i32)> = Vec::new();
         let mut handled: Vec<(i32, i32)> = Vec::new();
-        for row in row_start..=row_end {
-            for col in col_start..=col_end {
-                let (ar, ac, w, h) = match self.model.get_cell_structure(sheet, row, col)? {
-                    CellStructure::ArrayFormula { range: (w, h) } if w > 1 || h > 1 => {
-                        (row, col, w, h)
+        for &(row_start, row_end, col_start, col_end) in rectangles {
+            for row in row_start..=row_end {
+                for col in col_start..=col_end {
+                    let (ar, ac, w, h) = match self.model.get_cell_structure(sheet, row, col)? {
+                        CellStructure::ArrayFormula { range: (w, h) } if w > 1 || h > 1 => {
+                            (row, col, w, h)
+                        }
+                        CellStructure::SpillArray {
+                            anchor: (ar, ac),
+                            range: (w, h),
+                        } => (ar, ac, w, h),
+                        _ => continue,
+                    };
+                    if handled.contains(&(ar, ac)) {
+                        continue;
                     }
-                    CellStructure::SpillArray {
-                        anchor: (ar, ac),
-                        range: (w, h),
-                    } => (ar, ac, w, h),
-                    _ => continue,
-                };
-                if handled.contains(&(ar, ac)) {
-                    continue;
+                    handled.push((ar, ac));
+                    let completely_covered = ar >= row_start
+                        && ar + h - 1 <= row_end
+                        && ac >= col_start
+                        && ac + w - 1 <= col_end;
+                    if !completely_covered {
+                        return Err(
+                            "Cannot autofill: selection partially overlaps an array formula"
+                                .to_string(),
+                        );
+                    }
+                    anchors.push((ar, ac, w, h));
                 }
-                handled.push((ar, ac));
-                let completely_covered = ar >= row_start
-                    && ar + h - 1 <= row_end
-                    && ac >= col_start
-                    && ac + w - 1 <= col_end;
-                if !completely_covered {
-                    return Err(
-                        "Cannot autofill: selection partially overlaps an array formula"
-                            .to_string(),
-                    );
-                }
-                anchors.push((ar, ac, w, h));
             }
         }
 
@@ -388,20 +415,16 @@ impl<'a> UserModel<'a> {
             return Err(format!("Invalid row: '{to_row}'"));
         }
 
-        // anchor_row is the first row that repeats in each case.
-        let anchor_row;
         let sign;
         // this is the range of rows we are going to fill
         let row_range: Vec<i32>;
 
         if to_row > last_row {
             // we go downwards, we start from `row1 + height1` to `to_row`,
-            anchor_row = row1;
             sign = 1;
             row_range = (last_row + 1..=to_row).collect();
         } else if to_row < row1 {
             // we go upwards, starting from `row1 - 1` all the way to `to_row`
-            anchor_row = last_row;
             sign = -1;
             row_range = (to_row..row1).rev().collect();
         } else {
@@ -411,6 +434,42 @@ impl<'a> UserModel<'a> {
         // Fill target: rows in row_range, all source columns.
         let fill_row_start = if sign < 0 { to_row } else { last_row + 1 };
         let fill_row_end = if sign < 0 { row1 - 1 } else { to_row };
+
+        // Hidden cells are not filled and are not part of the source: the visible
+        // cells are filled as if the hidden ones were not there.
+        let column_runs = self.visible_columns(sheet, column1, last_column)?;
+        let source_columns = expand_runs(&column_runs);
+        // The rows of the source, starting with the first that repeats
+        let mut source_rows = expand_runs(&self.visible_rows(sheet, row1, last_row)?);
+        let target_runs = self.visible_rows(sheet, fill_row_start, fill_row_end)?;
+        let visible_row_range: Vec<i32> = row_range
+            .iter()
+            .copied()
+            .filter(|row| {
+                target_runs
+                    .iter()
+                    .any(|(first, last)| first <= row && row <= last)
+            })
+            .collect();
+        if source_rows.is_empty() || source_columns.is_empty() || visible_row_range.is_empty() {
+            // Nothing to fill, or nothing to fill it with
+            return Ok(());
+        }
+        let has_hidden_cells = source_rows.len() != height as usize
+            || source_columns.len() != width as usize
+            || visible_row_range.len() != row_range.len();
+        if has_hidden_cells {
+            self.check_no_merges_in_fill(
+                sheet,
+                (row1, column1, last_row, last_column),
+                (fill_row_start, column1, fill_row_end, last_column),
+            )?;
+        }
+        let row_range = visible_row_range;
+        if sign < 0 {
+            source_rows.reverse();
+        }
+        let source_count = source_rows.len();
 
         // The merged cells of the source are tiled into the fill target and
         // replace the merges already there; a merge partially overlapping the
@@ -423,39 +482,32 @@ impl<'a> UserModel<'a> {
         )?;
         self.apply_fill_merge_removal(sheet, &plan, &mut diff_list)?;
 
-        let saved_cse = self.collect_and_clear_cse_in_fill_target(
-            sheet,
-            fill_row_start,
-            fill_row_end,
-            column1,
-            last_column,
-        )?;
+        let mut fill_rectangles = Vec::new();
+        for &(first_row, last_row) in &target_runs {
+            for &(first_column, last_column) in &column_runs {
+                fill_rectangles.push((first_row, last_row, first_column, last_column));
+            }
+        }
+        let saved_cse = self.collect_and_clear_cse_in_fill_target(sheet, &fill_rectangles)?;
 
-        for column in column1..=last_column {
-            let mut index = 0;
+        for &column in &source_columns {
             let locale = &self.model.locale;
             // covered cells hold no content: the progression is detected over
             // the rest and lands on the non-covered cells of the target
-            let values = if sign < 0 {
-                (row1..=last_row)
-                    .rev()
-                    .filter(|row| !plan.covered_source.contains(&(*row, column)))
-                    .map(|row| self.get_cell_content(sheet, row, column))
-                    .collect::<Result<Vec<_>, _>>()?
-            } else {
-                (row1..=last_row)
-                    .filter(|row| !plan.covered_source.contains(&(*row, column)))
-                    .map(|row| self.get_cell_content(sheet, row, column))
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-            let case_seed = self.get_cell_content(sheet, row1, column)?;
+            let values = source_rows
+                .iter()
+                .filter(|row| !plan.covered_source.contains(&(**row, column)))
+                .map(|row| self.get_cell_content(sheet, *row, column))
+                .collect::<Result<Vec<_>, _>>()?;
+            let first_source_row = source_rows.iter().copied().min().unwrap_or(row1);
+            let case_seed = self.get_cell_content(sheet, first_source_row, column)?;
             let possible_progression = if values.is_empty() {
                 None
             } else {
                 detect_progression(&values, locale, &case_seed)
             };
             let mut progression_idx = 0;
-            for row_ref in row_range.iter() {
+            for (index, row_ref) in row_range.iter().enumerate() {
                 let row = *row_ref;
 
                 let old_value = saved_cse.get(&(row, column)).cloned().unwrap_or_else(|| {
@@ -466,7 +518,7 @@ impl<'a> UserModel<'a> {
                         .and_then(|ws| ws.cell(row, column).map(Cow::into_owned))
                 });
 
-                let source_row = anchor_row + index;
+                let source_row = source_rows[index % source_count];
 
                 if plan.covered_source.contains(&(source_row, column)) {
                     // the target cell is covered by a tiled merge
@@ -477,7 +529,6 @@ impl<'a> UserModel<'a> {
                         old_value,
                         &mut diff_list,
                     )?;
-                    index = (index + sign) % source_area.height;
                     continue;
                 }
 
@@ -500,6 +551,8 @@ impl<'a> UserModel<'a> {
                 // Compute the new style and set it
                 let new_style = self.model.get_style_for_cell(sheet, source_row, column)?;
                 self.model.set_cell_style(sheet, row, column, &new_style)?;
+                let named_style = self.model.get_cell_named_style(sheet, source_row, column)?;
+                self.set_cell_named_style(sheet, row, column, &named_style, &mut diff_list)?;
 
                 // Add the diffs
                 diff_list.push(Diff::SetCellStyle {
@@ -518,8 +571,6 @@ impl<'a> UserModel<'a> {
                 });
 
                 self.fill_cell_link(sheet, source_row, column, row, column, &mut diff_list)?;
-
-                index = (index + sign) % source_area.height;
             }
         }
         self.apply_fill_merge_creation(sheet, &plan, &mut diff_list)?;
@@ -567,20 +618,16 @@ impl<'a> UserModel<'a> {
             return Err(format!("Invalid column: '{to_column}'"));
         }
 
-        // anchor_column is the first column that repeats in each case.
-        let anchor_column;
         let sign;
         // this is the range of columns we are going to fill
         let column_range: Vec<i32>;
 
         if to_column > last_column {
             // we go right, we start from `last_column + 1` to `to_column`,
-            anchor_column = column1;
             sign = 1;
             column_range = (last_column + 1..to_column + 1).collect();
         } else if to_column < column1 {
             // we go left, starting from `column1 - 1` all the way to `to_column`
-            anchor_column = last_column;
             sign = -1;
             column_range = (to_column..column1).rev().collect();
         } else {
@@ -590,6 +637,42 @@ impl<'a> UserModel<'a> {
         // Fill target: all source rows, columns in column_range.
         let fill_col_start = if sign < 0 { to_column } else { last_column + 1 };
         let fill_col_end = if sign < 0 { column1 - 1 } else { to_column };
+
+        // Hidden cells are not filled and are not part of the source: the visible
+        // cells are filled as if the hidden ones were not there.
+        let row_runs = self.visible_rows(sheet, row1, last_row)?;
+        let source_rows = expand_runs(&row_runs);
+        // The columns of the source, starting with the first that repeats
+        let mut source_columns = expand_runs(&self.visible_columns(sheet, column1, last_column)?);
+        let target_runs = self.visible_columns(sheet, fill_col_start, fill_col_end)?;
+        let visible_column_range: Vec<i32> = column_range
+            .iter()
+            .copied()
+            .filter(|column| {
+                target_runs
+                    .iter()
+                    .any(|(first, last)| first <= column && column <= last)
+            })
+            .collect();
+        if source_rows.is_empty() || source_columns.is_empty() || visible_column_range.is_empty() {
+            // Nothing to fill, or nothing to fill it with
+            return Ok(());
+        }
+        let has_hidden_cells = source_rows.len() != height as usize
+            || source_columns.len() != width as usize
+            || visible_column_range.len() != column_range.len();
+        if has_hidden_cells {
+            self.check_no_merges_in_fill(
+                sheet,
+                (row1, column1, last_row, last_column),
+                (row1, fill_col_start, last_row, fill_col_end),
+            )?;
+        }
+        let column_range = visible_column_range;
+        if sign < 0 {
+            source_columns.reverse();
+        }
+        let source_count = source_columns.len();
 
         // The merged cells of the source are tiled into the fill target and
         // replace the merges already there; a merge partially overlapping the
@@ -602,39 +685,32 @@ impl<'a> UserModel<'a> {
         )?;
         self.apply_fill_merge_removal(sheet, &plan, &mut diff_list)?;
 
-        let saved_cse = self.collect_and_clear_cse_in_fill_target(
-            sheet,
-            row1,
-            last_row,
-            fill_col_start,
-            fill_col_end,
-        )?;
+        let mut fill_rectangles = Vec::new();
+        for &(first_row, last_row) in &row_runs {
+            for &(first_column, last_column) in &target_runs {
+                fill_rectangles.push((first_row, last_row, first_column, last_column));
+            }
+        }
+        let saved_cse = self.collect_and_clear_cse_in_fill_target(sheet, &fill_rectangles)?;
 
-        for row in row1..=last_row {
-            let mut index = 0;
+        for &row in &source_rows {
             let locale = &self.model.locale;
             // covered cells hold no content: the progression is detected over
             // the rest and lands on the non-covered cells of the target
-            let values = if sign < 0 {
-                (column1..=last_column)
-                    .rev()
-                    .filter(|column| !plan.covered_source.contains(&(row, *column)))
-                    .map(|column| self.get_cell_content(sheet, row, column))
-                    .collect::<Result<Vec<_>, _>>()?
-            } else {
-                (column1..=last_column)
-                    .filter(|column| !plan.covered_source.contains(&(row, *column)))
-                    .map(|column| self.get_cell_content(sheet, row, column))
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-            let case_seed = self.get_cell_content(sheet, row, column1)?;
+            let values = source_columns
+                .iter()
+                .filter(|column| !plan.covered_source.contains(&(row, **column)))
+                .map(|column| self.get_cell_content(sheet, row, *column))
+                .collect::<Result<Vec<_>, _>>()?;
+            let first_source_column = source_columns.iter().copied().min().unwrap_or(column1);
+            let case_seed = self.get_cell_content(sheet, row, first_source_column)?;
             let possible_progression = if values.is_empty() {
                 None
             } else {
                 detect_progression(&values, locale, &case_seed)
             };
             let mut progression_idx = 0;
-            for column_ref in column_range.iter() {
+            for (index, column_ref) in column_range.iter().enumerate() {
                 let column = *column_ref;
 
                 // Save value and style first
@@ -646,7 +722,7 @@ impl<'a> UserModel<'a> {
                         .and_then(|ws| ws.cell(row, column).map(Cow::into_owned))
                 });
 
-                let source_column = anchor_column + index;
+                let source_column = source_columns[index % source_count];
 
                 if plan.covered_source.contains(&(row, source_column)) {
                     // the target cell is covered by a tiled merge
@@ -657,7 +733,6 @@ impl<'a> UserModel<'a> {
                         old_value,
                         &mut diff_list,
                     )?;
-                    index = (index + sign) % source_area.width;
                     continue;
                 }
 
@@ -681,6 +756,8 @@ impl<'a> UserModel<'a> {
                 // Compute the new style and set it
 
                 self.model.set_cell_style(sheet, row, column, &new_style)?;
+                let named_style = self.model.get_cell_named_style(sheet, row, source_column)?;
+                self.set_cell_named_style(sheet, row, column, &named_style, &mut diff_list)?;
 
                 // Add the diffs
                 diff_list.push(Diff::SetCellStyle {
@@ -700,8 +777,6 @@ impl<'a> UserModel<'a> {
                 });
 
                 self.fill_cell_link(sheet, row, source_column, row, column, &mut diff_list)?;
-
-                index = (index + sign) % source_area.width;
             }
         }
         self.apply_fill_merge_creation(sheet, &plan, &mut diff_list)?;

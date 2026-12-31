@@ -16,8 +16,12 @@ permissions:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    # x86 stays on ubuntu-24.04: on newer runners the 32-bit manylinux2014
+    # container cannot resolve host names, so yum fails
+    # (https://github.com/PyO3/maturin-action/issues/484)
+    runs-on: ${{ matrix.target == 'x86' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     strategy:
+      fail-fast: false
       matrix:
         target: [x86_64, x86, aarch64, armv7, s390x, ppc64le]
     steps:

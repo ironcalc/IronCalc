@@ -4,10 +4,47 @@ use crate::{
 };
 
 use super::{
-    border_utils::is_max_border, common::BorderType, history::Diff, BorderArea, UserModel,
+    border_utils::is_max_border, common::BorderType, history::Diff, visible_cells::expand_runs,
+    BorderArea, UserModel,
 };
 
+// The side of a cell
+enum Side {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
 impl<'a> UserModel<'a> {
+    // The closest visible row above `row`, if there is one
+    fn visible_row_before(&self, sheet: u32, row: i32) -> Result<Option<i32>, String> {
+        let hidden = self.hidden_rows(sheet)?;
+        Ok((1..row).rev().find(|r| !hidden.contains(r)))
+    }
+
+    // The closest visible row below `row`, if there is one
+    fn visible_row_after(&self, sheet: u32, row: i32) -> Result<Option<i32>, String> {
+        let hidden = self.hidden_rows(sheet)?;
+        Ok((row + 1..=LAST_ROW).find(|r| !hidden.contains(r)))
+    }
+
+    // The closest visible column to the left of `column`, if there is one
+    fn visible_column_before(&self, sheet: u32, column: i32) -> Result<Option<i32>, String> {
+        Ok(self
+            .visible_columns(sheet, 1, column - 1)?
+            .last()
+            .map(|&(_, last)| last))
+    }
+
+    // The closest visible column to the right of `column`, if there is one
+    fn visible_column_after(&self, sheet: u32, column: i32) -> Result<Option<i32>, String> {
+        Ok(self
+            .visible_columns(sheet, column + 1, LAST_COLUMN)?
+            .first()
+            .map(|&(first, _)| first))
+    }
+
     fn update_single_cell_border(
         &mut self,
         border_area: &BorderArea,
@@ -19,10 +56,9 @@ impl<'a> UserModel<'a> {
         let (first_row, first_column, last_row, last_column) = range;
 
         let old_value = self.model.get_cell_style_or_none(sheet, row, column)?;
-        let mut new_value = match &old_value {
-            Some(value) => value.clone(),
-            None => Default::default(),
-        };
+        // A cell without a style of its own shows the one of its row or
+        // column: the border goes on top of that
+        let mut new_value = self.model.get_style_for_cell(sheet, row, column)?;
         match border_area.r#type {
             BorderType::All => {
                 new_value.border.top = Some(border_area.item.clone());
@@ -120,7 +156,14 @@ impl<'a> UserModel<'a> {
         border_area: &BorderArea,
     ) -> Result<(), String> {
         let mut diff_list = Vec::new();
-        for row in first_row..=last_row {
+        // The border goes around the visible rows, hidden rows are left as they are
+        let rows = expand_runs(&self.visible_rows(sheet, first_row, last_row)?);
+        let (first_row, last_row) = match (rows.first(), rows.last()) {
+            (Some(&first), Some(&last)) => (first, last),
+            _ => return Ok(()),
+        };
+        let hidden_columns = self.hidden_columns(sheet)?;
+        for row in rows {
             let old_value = self.model.get_row_style(sheet, row)?;
             let mut new_value = match &old_value {
                 Some(value) => value.clone(),
@@ -194,12 +237,19 @@ impl<'a> UserModel<'a> {
                 .sheet_data
                 .columns_in_row(row);
             for column in columns {
+                if hidden_columns.contains(&column) {
+                    continue;
+                }
                 self.update_single_cell_border(
                     border_area,
                     (sheet, row, column),
                     (first_row, 1, last_row, LAST_COLUMN),
                     &mut diff_list,
                 )?;
+            }
+            // The cells in hidden columns keep their style
+            for &column in &hidden_columns {
+                self.pin_cell_style(sheet, row, column, &mut diff_list)?;
             }
 
             self.model.set_row_style(sheet, row, &new_value)?;
@@ -227,7 +277,13 @@ impl<'a> UserModel<'a> {
         // NB: This is too much, this is all the rows that have values
         let data_rows: Vec<i32> = self.model.workbook.worksheet(sheet)?.sheet_data.rows();
         let styled_rows = &self.model.workbook.worksheet(sheet)?.rows.clone();
-        for column in first_column..=last_column {
+        // The border goes around the visible columns, hidden columns are left as they are
+        let columns = expand_runs(&self.visible_columns(sheet, first_column, last_column)?);
+        let (first_column, last_column) = match (columns.first(), columns.last()) {
+            (Some(&first), Some(&last)) => (first, last),
+            _ => return Ok(()),
+        };
+        for column in columns {
             let old_value = self.model.get_column_style(sheet, column)?;
             let mut new_value = match &old_value {
                 Some(value) => value.clone(),
@@ -294,6 +350,9 @@ impl<'a> UserModel<'a> {
             }
             // We need to go through each non empty cell in the column
             for &row in &data_rows {
+                if self.model.workbook.worksheet(sheet)?.is_row_hidden(row)? {
+                    continue;
+                }
                 if self
                     .model
                     .workbook
@@ -313,6 +372,11 @@ impl<'a> UserModel<'a> {
             // We also need to overwrite those that have a row style
             for row_s in styled_rows.iter() {
                 let row = row_s.r;
+                if row_s.hidden {
+                    // The cells in hidden rows keep their style
+                    self.pin_cell_style(sheet, row, column, &mut diff_list)?;
+                    continue;
+                }
                 self.update_single_cell_border(
                     border_area,
                     (sheet, row, column),
@@ -358,9 +422,19 @@ impl<'a> UserModel<'a> {
             self.set_rows_with_border(sheet, first_row, last_row, border_area)?;
             return Ok(());
         }
+        // The visible cells are bordered as if the hidden ones were not there: the
+        // border goes around them and the neighbours are the closest visible cells.
+        // Hidden cells are left as they are.
+        let rows = expand_runs(&self.visible_rows(sheet, first_row, last_row)?);
+        let columns = expand_runs(&self.visible_columns(sheet, first_column, last_column)?);
+        let (first_row, last_row, first_column, last_column) =
+            match (rows.first(), rows.last(), columns.first(), columns.last()) {
+                (Some(&r1), Some(&r2), Some(&c1), Some(&c2)) => (r1, r2, c1, c2),
+                _ => return Ok(()),
+            };
         let mut diff_list = Vec::new();
-        for row in first_row..=last_row {
-            for column in first_column..=last_column {
+        for &row in &rows {
+            for &column in &columns {
                 self.update_single_cell_border(
                     border_area,
                     (sheet, row, column),
@@ -370,129 +444,58 @@ impl<'a> UserModel<'a> {
             }
         }
 
+        let border_type = &border_area.r#type;
+        let all_sides = [BorderType::All, BorderType::None, BorderType::Outer];
+        // The four sides: the neighbour cells and the border of them that touches the area
+        let mut neighbours = Vec::new();
         // bottom of the cells above the first
-        if first_row > 1
-            && [
-                BorderType::All,
-                BorderType::None,
-                BorderType::Outer,
-                BorderType::Top,
-            ]
-            .contains(&border_area.r#type)
-        {
-            let row = first_row - 1;
-            for column in first_column..=last_column {
-                let old_value = self.model.get_style_for_cell(sheet, row, column)?;
-                if is_max_border(Some(&border_area.item), old_value.border.bottom.as_ref()) {
-                    let mut style = old_value.clone();
-                    if border_area.r#type == BorderType::None {
-                        style.border.bottom = None;
-                    } else {
-                        style.border.bottom = Some(border_area.item.clone());
-                    }
-                    self.model.set_cell_style(sheet, row, column, &style)?;
-                    diff_list.push(Diff::SetCellStyle {
-                        sheet,
-                        row,
-                        column,
-                        old_value: Box::new(Some(old_value)),
-                        new_value: Box::new(style),
-                    });
-                }
+        if all_sides.contains(border_type) || *border_type == BorderType::Top {
+            if let Some(row) = self.visible_row_before(sheet, first_row)? {
+                neighbours.extend(columns.iter().map(|&column| (row, column, Side::Bottom)));
             }
         }
         // Cells to the right
-        if last_column < LAST_COLUMN
-            && [
-                BorderType::All,
-                BorderType::None,
-                BorderType::Outer,
-                BorderType::Right,
-            ]
-            .contains(&border_area.r#type)
-        {
-            let column = last_column + 1;
-            for row in first_row..=last_row {
-                let old_value = self.model.get_style_for_cell(sheet, row, column)?;
-                // If the border in the adjacent cell is "heavier" we change it
-                if is_max_border(Some(&border_area.item), old_value.border.left.as_ref()) {
-                    let mut style = old_value.clone();
-                    if border_area.r#type == BorderType::None {
-                        style.border.left = None;
-                    } else {
-                        style.border.left = Some(border_area.item.clone());
-                    }
-                    self.model.set_cell_style(sheet, row, column, &style)?;
-                    diff_list.push(Diff::SetCellStyle {
-                        sheet,
-                        row,
-                        column,
-                        old_value: Box::new(Some(old_value)),
-                        new_value: Box::new(style),
-                    });
-                }
+        if all_sides.contains(border_type) || *border_type == BorderType::Right {
+            if let Some(column) = self.visible_column_after(sheet, last_column)? {
+                neighbours.extend(rows.iter().map(|&row| (row, column, Side::Left)));
             }
         }
         // Cells below
-        if last_row < LAST_ROW
-            && [
-                BorderType::All,
-                BorderType::None,
-                BorderType::Outer,
-                BorderType::Bottom,
-            ]
-            .contains(&border_area.r#type)
-        {
-            let row = last_row + 1;
-            for column in first_column..=last_column {
-                let old_value = self.model.get_style_for_cell(sheet, row, column)?;
-                if is_max_border(Some(&border_area.item), old_value.border.top.as_ref()) {
-                    let mut style = old_value.clone();
-                    if border_area.r#type == BorderType::None {
-                        style.border.top = None;
-                    } else {
-                        style.border.top = Some(border_area.item.clone());
-                    }
-                    self.model.set_cell_style(sheet, row, column, &style)?;
-                    diff_list.push(Diff::SetCellStyle {
-                        sheet,
-                        row,
-                        column,
-                        old_value: Box::new(Some(old_value)),
-                        new_value: Box::new(style),
-                    });
-                }
+        if all_sides.contains(border_type) || *border_type == BorderType::Bottom {
+            if let Some(row) = self.visible_row_after(sheet, last_row)? {
+                neighbours.extend(columns.iter().map(|&column| (row, column, Side::Top)));
             }
         }
         // Cells to the left
-        if first_column > 1
-            && [
-                BorderType::All,
-                BorderType::None,
-                BorderType::Outer,
-                BorderType::Left,
-            ]
-            .contains(&border_area.r#type)
-        {
-            let column = first_column - 1;
-            for row in first_row..=last_row {
-                let old_value = self.model.get_style_for_cell(sheet, row, column)?;
-                if is_max_border(Some(&border_area.item), old_value.border.right.as_ref()) {
-                    let mut style = old_value.clone();
-                    if border_area.r#type == BorderType::None {
-                        style.border.right = None;
-                    } else {
-                        style.border.right = Some(border_area.item.clone());
-                    }
-                    self.model.set_cell_style(sheet, row, column, &style)?;
-                    diff_list.push(Diff::SetCellStyle {
-                        sheet,
-                        row,
-                        column,
-                        old_value: Box::new(Some(old_value)),
-                        new_value: Box::new(style),
-                    });
-                }
+        if all_sides.contains(border_type) || *border_type == BorderType::Left {
+            if let Some(column) = self.visible_column_before(sheet, first_column)? {
+                neighbours.extend(rows.iter().map(|&row| (row, column, Side::Right)));
+            }
+        }
+        for (row, column, side) in neighbours {
+            let old_value = self.model.get_style_for_cell(sheet, row, column)?;
+            let mut style = old_value.clone();
+            let border = match side {
+                Side::Top => &mut style.border.top,
+                Side::Right => &mut style.border.right,
+                Side::Bottom => &mut style.border.bottom,
+                Side::Left => &mut style.border.left,
+            };
+            // If the border in the adjacent cell is "heavier" we change it
+            if is_max_border(Some(&border_area.item), border.as_ref()) {
+                *border = if border_area.r#type == BorderType::None {
+                    None
+                } else {
+                    Some(border_area.item.clone())
+                };
+                self.model.set_cell_style(sheet, row, column, &style)?;
+                diff_list.push(Diff::SetCellStyle {
+                    sheet,
+                    row,
+                    column,
+                    old_value: Box::new(Some(old_value)),
+                    new_value: Box::new(style),
+                });
             }
         }
 

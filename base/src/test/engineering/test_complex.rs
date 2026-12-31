@@ -167,3 +167,47 @@ fn fn_power() {
     assert_eq!(model._get_text("A3"), "TRUE");
     assert_eq!(model._get_text("A3"), "TRUE");
 }
+
+#[test]
+fn result_not_finite_is_num_error() {
+    let mut model = new_empty_model();
+    let formulas = [
+        // There is no value at 0
+        r#"=IMCOT("0")"#,
+        r#"=IMCSC("0")"#,
+        r#"=IMCSCH("0")"#,
+        r#"=IMLN("0")"#,
+        r#"=IMLOG10("0")"#,
+        r#"=IMLOG2("0")"#,
+        r#"=IMPOWER("0", -1)"#,
+        // An empty cell is 0
+        "=IMLN(Z1)",
+        // The result is too big
+        r#"=IMEXP("1000+i")"#,
+        r#"=IMSINH("1000+i")"#,
+        r#"=IMCOSH("1000+i")"#,
+        r#"=IMSIN("1+1000i")"#,
+        r#"=IMCOS("1+1000i")"#,
+        r#"=IMPRODUCT("1E+200", "1E+200")"#,
+        r#"=IMDIV("1E+200", "1E-150")"#,
+        r#"=IMSUM("1.7E+308", "1.7E+308")"#,
+        r#"=IMSUB("1.7E+308", "-1.7E+308")"#,
+        // Only the imaginary part is too big
+        r#"=IMSUM("1+1.7E+308i", "1+1.7E+308i")"#,
+    ];
+    for (i, formula) in formulas.iter().enumerate() {
+        model._set(&format!("A{}", i + 1), formula);
+    }
+    model._set("B1", r#"=IFERROR(IMCSC("0"), "no value")"#);
+
+    model.evaluate();
+
+    for (i, formula) in formulas.iter().enumerate() {
+        assert_eq!(
+            model._get_text(&format!("A{}", i + 1)),
+            *"#NUM!",
+            "{formula}"
+        );
+    }
+    assert_eq!(model._get_text("B1"), "no value");
+}

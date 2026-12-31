@@ -611,29 +611,18 @@ impl<'a> Model<'a> {
     ) -> bool {
         let (c_left, c_right) = criteria;
 
-        // Read criteria headers (first row of criteria range)
-        // Map header name (lowercased) -> db column (if exists)
-        let mut crit_cols: Vec<i32> = Vec::new();
-        let mut header_count = 0;
-        // We cover the criteria table:
-        //  headerA | headerB | ...
-        //  critA1  | critA2  | ...
-        //  critB1  | critB2  | ...
-        //  ...
+        // For each criteria column, the database column with the same label (if any).
+        let mut crit_cols: Vec<(i32, Option<i32>)> = Vec::new();
         for column in c_left.column..=c_right.column {
             let cell = CellReferenceIndex {
                 sheet: c_left.sheet,
                 row: c_left.row,
                 column,
             };
-            let criteria_header = self.evaluate_cell(cell);
-            if let Ok(s) = self.cast_to_string(criteria_header, cell) {
-                // Non-empty string header. If the header is non string we skip it
-                header_count += 1;
+            let label = self.evaluate_cell(cell);
+            let mut db_col = None;
+            if let Ok(s) = self.cast_to_string(label, cell) {
                 let wanted = s.to_lowercase();
-
-                // Find corresponding Database column
-                let mut found = false;
                 for db_column in db_left.column..=db_right.column {
                     let db_header = self.evaluate_cell(CellReferenceIndex {
                         sheet: db_left.sheet,
@@ -642,87 +631,49 @@ impl<'a> Model<'a> {
                     });
                     if let Ok(hs) = self.cast_to_string(db_header, cell) {
                         if hs.to_lowercase() == wanted {
-                            crit_cols.push(db_column);
-                            found = true;
+                            db_col = Some(db_column);
                             break;
                         }
                     }
                 }
-                if !found {
-                    // that means the criteria column has no matching DB column
-                    // If the criteria condition is empty then we remove this condition
-                    // otherwise this condition can never be satisfied
-                    // We evaluate all criteria rows to see if any is non-empty
-                    let mut has_non_empty = false;
-                    for r in (c_left.row + 1)..=c_right.row {
-                        let ccell = self.evaluate_cell(CellReferenceIndex {
-                            sheet: c_left.sheet,
-                            row: r,
-                            column,
-                        });
-                        if !matches!(ccell, CalcResult::EmptyCell | CalcResult::EmptyArg) {
-                            has_non_empty = true;
-                            break;
-                        }
-                    }
-                    if has_non_empty {
-                        // This criteria column can never be satisfied
-                        header_count -= 1;
-                    }
-                }
-            };
-        }
-
-        if c_right.row <= c_left.row {
-            // If no criteria rows (only headers), everything matches
-            return true;
-        }
-
-        if header_count == 0 {
-            // If there are not "String" headers, nothing matches
-            // NB: There might be String headers that do not match any DB columns,
-            // in that case everything matches.
-            return false;
+            }
+            crit_cols.push((column, db_col));
         }
 
         // Evaluate each criteria row (OR)
         for r in (c_left.row + 1)..=c_right.row {
-            // AND across columns for this criteria row
             let mut and_ok = true;
-
-            for (offset, db_col) in crit_cols.iter().enumerate() {
-                // Criteria cell
+            for &(column, db_col) in &crit_cols {
                 let ccell = self.evaluate_cell(CellReferenceIndex {
                     sheet: c_left.sheet,
                     row: r,
-                    column: c_left.column + offset as i32,
+                    column,
                 });
-
-                // Empty criteria cell -> ignored
+                // An empty condition always holds
                 if matches!(ccell, CalcResult::EmptyCell | CalcResult::EmptyArg) {
                     continue;
                 }
-
-                // Database value for this row/column
+                // A condition under a label that is not in the database never holds,
+                // so this row fails. Another row can still match.
+                // Excel also accepts a formula there, which is not supported.
+                let Some(db_col) = db_col else {
+                    and_ok = false;
+                    break;
+                };
                 let db_val = self.evaluate_cell(CellReferenceIndex {
                     sheet: db_left.sheet,
                     row,
-                    column: *db_col,
+                    column: db_col,
                 });
-
                 if !self.criteria_cell_matches(&db_val, &ccell) {
                     and_ok = false;
                     break;
                 }
             }
-
             if and_ok {
-                // This criteria row satisfied (OR)
                 return true;
             }
         }
-
-        // none matched
         false
     }
 
