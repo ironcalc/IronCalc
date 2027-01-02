@@ -64,7 +64,7 @@ impl<'a> Model<'a> {
         let mean = sum / n;
 
         // x argument (hypothesized population mean)
-        let x_value = match self.evaluate_node_in_context(&args[1], cell) {
+        let x_value = match self.evaluate_one_value(&args[1], cell) {
             CalcResult::Number(v) => v,
             error @ CalcResult::Error { .. } => return error,
             _ => {
@@ -79,7 +79,7 @@ impl<'a> Model<'a> {
         // Optional sigma
         let mut sigma: Option<f64> = None;
         if args.len() == 3 {
-            match self.evaluate_node_in_context(&args[2], cell) {
+            match self.evaluate_one_value(&args[2], cell) {
                 CalcResult::Number(v) => {
                     if v == 0.0 {
                         return CalcResult::new_error(

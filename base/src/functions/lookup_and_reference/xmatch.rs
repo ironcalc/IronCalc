@@ -3,6 +3,7 @@ use regex::Regex;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use regex_lite::Regex;
 
+use crate::cast::list_of_one;
 use crate::expressions::types::CellReferenceIndex;
 use crate::{
     calc_result::CalcResult, expressions::parser::Node, expressions::token::Error, model::Model,
@@ -154,7 +155,7 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
@@ -205,62 +206,64 @@ impl<'a> Model<'a> {
         // Materialise `lookup_array` into a one-dimensional vector of values.
         // It may be a range reference or an in-formula array constant `{…}`;
         // either way it must be a single row or single column.
-        let array: Vec<CalcResult> = match self.evaluate_node_in_context(&args[1], cell) {
-            CalcResult::Range { left, right } => {
-                let is_col_vec = left.column == right.column;
-                let is_row_vec = left.row == right.row;
-                if !is_col_vec && !is_row_vec {
-                    return CalcResult::new_error(
-                        Error::VALUE,
-                        cell,
-                        "lookup_array must be a single row or column".to_string(),
-                    );
-                }
-
-                // Honour entire-column/row references: clamp to worksheet used range.
-                let mut row2 = right.row;
-                let mut col2 = right.column;
-                match self.clip_to_used_area(left.sheet, left.row, left.column, row2, col2) {
-                    Ok((r, c)) => {
-                        row2 = r;
-                        col2 = c;
+        // A reference stays a reference, also to a single cell.
+        let array: Vec<CalcResult> =
+            match list_of_one(self.evaluate_node_with_reference(&args[1], cell)) {
+                CalcResult::Range { left, right } => {
+                    let is_col_vec = left.column == right.column;
+                    let is_row_vec = left.row == right.row;
+                    if !is_col_vec && !is_row_vec {
+                        return CalcResult::new_error(
+                            Error::VALUE,
+                            cell,
+                            "lookup_array must be a single row or column".to_string(),
+                        );
                     }
-                    Err(message) => return CalcResult::new_error(Error::ERROR, cell, message),
+
+                    // Honour entire-column/row references: clamp to worksheet used range.
+                    let mut row2 = right.row;
+                    let mut col2 = right.column;
+                    match self.clip_to_used_area(left.sheet, left.row, left.column, row2, col2) {
+                        Ok((r, c)) => {
+                            row2 = r;
+                            col2 = c;
+                        }
+                        Err(message) => return CalcResult::new_error(Error::ERROR, cell, message),
+                    }
+                    let right = CellReferenceIndex {
+                        sheet: right.sheet,
+                        row: row2,
+                        column: col2,
+                    };
+                    self.prepare_array(&left, &right, is_col_vec)
                 }
-                let right = CellReferenceIndex {
-                    sheet: right.sheet,
-                    row: row2,
-                    column: col2,
-                };
-                self.prepare_array(&left, &right, is_col_vec)
-            }
-            CalcResult::Array(rows) => {
-                // An array constant must be a single row or single column.
-                let n_rows = rows.len();
-                let n_cols = rows.first().map(|r| r.len()).unwrap_or(0);
-                let is_row_vec = n_rows == 1;
-                let is_col_vec = n_cols == 1;
-                if n_rows == 0 || n_cols == 0 || (!is_row_vec && !is_col_vec) {
+                CalcResult::Array(rows) => {
+                    // An array constant must be a single row or single column.
+                    let n_rows = rows.len();
+                    let n_cols = rows.first().map(|r| r.len()).unwrap_or(0);
+                    let is_row_vec = n_rows == 1;
+                    let is_col_vec = n_cols == 1;
+                    if n_rows == 0 || n_cols == 0 || (!is_row_vec && !is_col_vec) {
+                        return CalcResult::new_error(
+                            Error::VALUE,
+                            cell,
+                            "lookup_array must be a single row or column".to_string(),
+                        );
+                    }
+                    rows.iter()
+                        .flatten()
+                        .map(|node| super::array_node_to_calc_result(node, cell))
+                        .collect()
+                }
+                error @ CalcResult::Error { .. } => return error,
+                _ => {
                     return CalcResult::new_error(
                         Error::VALUE,
                         cell,
-                        "lookup_array must be a single row or column".to_string(),
-                    );
+                        "lookup_array must be a range or array".to_string(),
+                    )
                 }
-                rows.iter()
-                    .flatten()
-                    .map(|node| super::array_node_to_calc_result(node, cell))
-                    .collect()
-            }
-            error @ CalcResult::Error { .. } => return error,
-            _ => {
-                return CalcResult::new_error(
-                    Error::VALUE,
-                    cell,
-                    "lookup_array must be a range or array".to_string(),
-                )
-            }
-        };
+            };
 
         match search_mode {
             SearchMode::FirstToLast | SearchMode::LastToFirst => {

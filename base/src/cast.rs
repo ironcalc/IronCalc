@@ -52,6 +52,17 @@ impl FromArrayNode for String {
     }
 }
 
+/// A single value where a list is wanted is a list of one: `INDEX(5,1)` is 5.
+pub(crate) fn list_of_one(result: CalcResult) -> CalcResult {
+    match result {
+        CalcResult::Number(_)
+        | CalcResult::String(_)
+        | CalcResult::Boolean(_)
+        | CalcResult::EmptyCell => CalcResult::Array(vec![vec![calc_result_to_array_node(result)]]),
+        list => list,
+    }
+}
+
 /// Collapses a scalar [`CalcResult`] into a single array element.
 /// Ranges, arrays and lambdas cannot be a single element, so they become `#VALUE!`.
 pub(crate) fn calc_result_to_array_node(result: CalcResult) -> ArrayNode {
@@ -125,12 +136,49 @@ impl<'a> Model<'a> {
             }
         }
     }
+
+    /// Evaluates a node to a value, an array or a range of several cells. A
+    /// reference to one cell, from INDIRECT or OFFSET for instance, is the
+    /// value of that cell.
+    pub(crate) fn evaluate_cell_or_array(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        match self.evaluate_node_in_context(node, cell) {
+            CalcResult::Range { left, right } if left == right => self.evaluate_cell(left),
+            result => result,
+        }
+    }
+
+    /// Like `evaluate_cell_or_array`, for an argument that is read as one value:
+    /// an array of one element, as `">"&INDIRECT("A1")` gives, is that element.
+    pub(crate) fn evaluate_one_value(
+        &mut self,
+        node: &Node,
+        cell: CellReferenceIndex,
+    ) -> CalcResult {
+        match self.evaluate_cell_or_array(node, cell) {
+            range @ CalcResult::Range { .. } => range,
+            result => self.dereference(result, cell),
+        }
+    }
+
     pub(crate) fn get_number_or_array(
         &mut self,
         node: &Node,
         cell: CellReferenceIndex,
     ) -> Result<NumberOrArray, CalcResult> {
-        match self.evaluate_node_in_context(node, cell) {
+        let result = self.evaluate_node_in_context(node, cell);
+        self.cast_to_number_or_array(result, cell)
+    }
+
+    pub(crate) fn cast_to_number_or_array(
+        &mut self,
+        result: CalcResult,
+        cell: CellReferenceIndex,
+    ) -> Result<NumberOrArray, CalcResult> {
+        match result {
             CalcResult::Number(f) => Ok(NumberOrArray::Number(f)),
             CalcResult::String(s) => match self.cast_number(&s) {
                 Some(f) => Ok(NumberOrArray::Number(f)),

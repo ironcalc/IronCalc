@@ -1,4 +1,4 @@
-use crate::cast::{calc_result_to_array_node, NumberOrArray};
+use crate::cast::{calc_result_to_array_node, list_of_one, NumberOrArray};
 use crate::constants::{LAST_COLUMN, LAST_ROW};
 use crate::expressions::parser::ArrayNode;
 use crate::expressions::types::CellReferenceIndex;
@@ -8,7 +8,9 @@ use crate::{
 };
 
 use super::binary_search::{binary_search_on_array, LookupVector};
-use super::util::{compare_values, from_wildcard_to_regex, result_matches_regex, values_are_equal};
+use super::util::{
+    blank_as_zero, compare_values, from_wildcard_to_regex, result_matches_regex, values_are_equal,
+};
 
 mod address_areas;
 mod choosecols_chooserows;
@@ -131,19 +133,6 @@ impl LookupTable {
                 .collect::<Vec<_>>()
                 .into()),
         }
-    }
-}
-
-/// MATCH and LOOKUP read an empty lookup value (an empty cell or an omitted
-/// argument) as the number 0, in every match mode: `MATCH(,{-1,0,1})` is 2.
-/// It does not match an empty cell, FALSE or empty text.
-///
-/// XLOOKUP and XMATCH do not follow this rule: for them an empty lookup value
-/// is a blank that only matches empty cells.
-fn blank_lookup_value_as_zero(value: CalcResult) -> CalcResult {
-    match value {
-        CalcResult::EmptyCell | CalcResult::EmptyArg => CalcResult::Number(0.0),
-        value => value,
     }
 }
 
@@ -386,7 +375,8 @@ impl<'a> Model<'a> {
             origin: cell,
             message: "Area out of range".to_string(),
         };
-        let array = match self.evaluate_node_or_union(&args[0], cell) {
+        // A reference stays a reference, also to a single cell
+        let array = match self.evaluate_reference_or_union(&args[0], cell) {
             // The area of the union that area_num picks is a range
             CalcResult::Union(areas) => match areas.get(area_num - 1) {
                 Some(area) => CalcResult::Range {
@@ -397,7 +387,7 @@ impl<'a> Model<'a> {
             },
             error @ CalcResult::Error { .. } => return error,
             _ if area_num != 1 => return area_out_of_range(),
-            other => other,
+            other => list_of_one(other),
         };
         match array {
             CalcResult::Range { left, right } => {
@@ -472,7 +462,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
+        let target = blank_as_zero(self.evaluate_one_value(&args[0], cell));
         if target.is_error() {
             return target;
         }
@@ -572,7 +562,7 @@ impl<'a> Model<'a> {
         if args.len() > 4 || args.len() < 3 {
             return CalcResult::new_args_number_error(cell);
         }
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
@@ -642,7 +632,7 @@ impl<'a> Model<'a> {
         if args.len() > 4 || args.len() < 3 {
             return CalcResult::new_args_number_error(cell);
         }
-        let lookup_value = self.evaluate_node_in_context(&args[0], cell);
+        let lookup_value = self.evaluate_one_value(&args[0], cell);
         if lookup_value.is_error() {
             return lookup_value;
         }
@@ -722,7 +712,7 @@ impl<'a> Model<'a> {
         if args.len() > 3 || args.len() < 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        let target = blank_lookup_value_as_zero(self.evaluate_node_in_context(&args[0], cell));
+        let target = blank_as_zero(self.evaluate_one_value(&args[0], cell));
         if target.is_error() {
             return target;
         }
@@ -736,7 +726,7 @@ impl<'a> Model<'a> {
         if args.len() == 3 {
             // Vector form: search the lookup vector, return from the result
             // vector at the same position.
-            let value = self.evaluate_node_with_reference(&args[1], cell);
+            let value = list_of_one(self.evaluate_node_with_reference(&args[1], cell));
             let lookup_vector = match self.as_vector(value, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -745,7 +735,7 @@ impl<'a> Model<'a> {
                 Some(l) => l,
                 None => return not_found,
             };
-            let result = self.evaluate_node_with_reference(&args[2], cell);
+            let result = list_of_one(self.evaluate_node_with_reference(&args[2], cell));
             let result_vector = match self.as_vector(result, cell) {
                 Ok(values) => values,
                 Err(error) => return error,
@@ -758,7 +748,7 @@ impl<'a> Model<'a> {
 
         // Array form (also covers a plain vector, where the first and last
         // row/column coincide).
-        let value = self.evaluate_node_with_reference(&args[1], cell);
+        let value = list_of_one(self.evaluate_node_with_reference(&args[1], cell));
         let table = match value {
             CalcResult::Range { left, right } => LookupTable::Range { left, right },
             CalcResult::Array(array) => LookupTable::Array(array),
@@ -946,7 +936,8 @@ impl<'a> Model<'a> {
         // The index argument may be a single number or an array/range. In the array
         // case we broadcast: each index element selects the matching value argument,
         // collapsed to a single scalar (the result has the shape of the index array).
-        match self.get_number_or_array(&args[0], cell) {
+        let index = self.evaluate_cell_or_array(&args[0], cell);
+        match self.cast_to_number_or_array(index, cell) {
             Ok(NumberOrArray::Number(index_num)) => {
                 let index_num = index_num as usize;
                 if index_num < 1 || index_num > (args.len() - 1) {

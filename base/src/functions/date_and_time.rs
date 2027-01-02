@@ -1192,7 +1192,7 @@ impl<'a> Model<'a> {
             None => return Ok(weekend),
         };
 
-        match self.evaluate_node_in_context(node_ref, cell) {
+        match self.evaluate_one_value(node_ref, cell) {
             CalcResult::Number(n) => {
                 let code = n.trunc() as i32;
                 if (n - n.trunc()).abs() > f64::EPSILON {
@@ -1471,7 +1471,7 @@ impl<'a> Model<'a> {
         if args.len() != 1 {
             return CalcResult::new_args_number_error(cell);
         }
-        match self.evaluate_node_in_context(&args[0], cell) {
+        match self.evaluate_one_value(&args[0], cell) {
             CalcResult::String(s) => match parse_datevalue_text(&s, self.date_system()) {
                 Ok(n) => CalcResult::Number(n as f64),
                 Err(error) => CalcResult::Error {

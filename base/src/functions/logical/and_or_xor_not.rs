@@ -92,7 +92,8 @@ impl<'a> Model<'a> {
 
         let mut result = None;
         for arg in args {
-            match self.evaluate_node_in_context(arg, cell) {
+            // A reference stays a reference, also to a single cell
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Boolean(value) => result = Some(fold_fn(result, value)),
                 CalcResult::Number(value) => result = Some(fold_fn(result, value != 0.0)),
                 CalcResult::Range { left, right } => {
@@ -137,10 +138,8 @@ impl<'a> Model<'a> {
                 // Strings are ignored unless they are "TRUE" or "FALSE" (case insensitive). EXCEPT if the string value
                 // comes from a reference, in which case it is always ignored regardless of its value.
                 CalcResult::String(..) => {
-                    if !matches!(arg, Node::ReferenceKind { .. }) {
-                        if let Ok(f) = self.get_boolean(arg, cell) {
-                            result = Some(fold_fn(result, f));
-                        }
+                    if let Ok(f) = self.get_boolean(arg, cell) {
+                        result = Some(fold_fn(result, f));
                     }
                 }
                 // References to empty cells are ignored. If all args are ignored the result is #VALUE!

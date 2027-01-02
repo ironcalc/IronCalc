@@ -346,32 +346,9 @@ impl<'a> Model<'a> {
 
         let mut result = 0.0;
         for arg in args {
-            // Handle reference special case. Behaviour of a reference is equivalent to a range of one cell.
-            let arg = match arg {
-                Node::ReferenceKind {
-                    column,
-                    absolute_column,
-                    row,
-                    absolute_row,
-                    sheet_index,
-                    sheet_name,
-                } => &Node::RangeKind {
-                    sheet_name: sheet_name.clone(),
-                    sheet_index: *sheet_index,
-                    absolute_row1: *absolute_row,
-                    absolute_column1: *absolute_column,
-                    row1: *row,
-                    column1: *column,
-                    absolute_row2: *absolute_row,
-                    absolute_column2: *absolute_column,
-                    row2: *row,
-                    column2: *column,
-                },
-                _ => arg,
-            };
-
-            // SUM takes a union of references, `SUM((A1:A3,C1:C3))`
-            match self.evaluate_node_or_union(arg, cell) {
+            // A reference stays a reference, also to a single cell. SUM takes a
+            // union of references as well, `SUM((A1:A3,C1:C3))`
+            match self.evaluate_reference_or_union(arg, cell) {
                 CalcResult::Range { left, right } => match self.sum_of_range(left, right, cell) {
                     Ok(value) => result += value,
                     Err(error) => return error,
@@ -522,30 +499,8 @@ impl<'a> Model<'a> {
         let mut seen_value = false;
 
         for arg in args {
-            // Handle reference special case. Behaviour of a reference is equivalent to a range of one cell.
-            let arg = match arg {
-                Node::ReferenceKind {
-                    column,
-                    absolute_column,
-                    row,
-                    absolute_row,
-                    sheet_index,
-                    sheet_name,
-                } => &Node::RangeKind {
-                    sheet_name: sheet_name.clone(),
-                    sheet_index: *sheet_index,
-                    absolute_row1: *absolute_row,
-                    absolute_column1: *absolute_column,
-                    row1: *row,
-                    column1: *column,
-                    absolute_row2: *absolute_row,
-                    absolute_column2: *absolute_column,
-                    row2: *row,
-                    column2: *column,
-                },
-                _ => arg,
-            };
-            let cell_value = self.evaluate_node_in_context(arg, cell);
+            // A reference stays a reference, also to a single cell
+            let cell_value = self.evaluate_node_with_reference(arg, cell);
 
             match cell_value {
                 CalcResult::Range { left, right } => {
@@ -973,9 +928,9 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        let value = self.evaluate_node_in_context(&args[0], cell);
+        let value = self.evaluate_one_value(&args[0], cell);
 
-        let multiple = self.evaluate_node_in_context(&args[1], cell);
+        let multiple = self.evaluate_one_value(&args[1], cell);
 
         // if either is empty => #N/A
         if matches!(value, CalcResult::EmptyArg) || matches!(multiple, CalcResult::EmptyArg) {

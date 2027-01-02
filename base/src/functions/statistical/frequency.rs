@@ -10,7 +10,8 @@ impl<'a> Model<'a> {
         arg: &Node,
         cell: CellReferenceIndex,
     ) -> Result<Vec<f64>, CalcResult> {
-        match self.evaluate_node_in_context(arg, cell) {
+        // A reference stays a reference, also to a single cell
+        match self.evaluate_node_with_reference(arg, cell) {
             CalcResult::Range { left, right } => {
                 match self.values_from_used_range(left, right, cell) {
                     Ok(v) => Ok(v.into_iter().flatten().collect()),

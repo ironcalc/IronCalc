@@ -26,7 +26,7 @@ impl<'a> Model<'a> {
             Err(e) => return e,
         };
 
-        let cumulative = match self.evaluate_node_in_context(&args[3], cell) {
+        let cumulative = match self.evaluate_one_value(&args[3], cell) {
             CalcResult::Boolean(b) => b,
             CalcResult::Number(n) => n != 0.0,
             CalcResult::EmptyArg => false,

@@ -18,14 +18,15 @@ impl<'a> Model<'a> {
         F: FnMut(f64),
     {
         for arg in args {
-            match self.evaluate_node_in_context(arg, cell) {
+            // A reference stays a reference, also to a single cell
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Number(value) => {
                     f(value);
                 }
-                CalcResult::Boolean(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::Boolean(value) => {
                     f(if value { 1.0 } else { 0.0 });
                 }
-                CalcResult::String(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::String(value) => {
                     if let Some(parsed) = self.cast_number(&value) {
                         f(parsed);
                     } else {
@@ -118,14 +119,15 @@ impl<'a> Model<'a> {
         F: FnMut(f64),
     {
         for arg in args {
-            match self.evaluate_node_in_context(arg, cell) {
+            // A reference stays a reference, also to a single cell
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Number(value) => {
                     f(value);
                 }
-                CalcResult::Boolean(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::Boolean(value) => {
                     f(if value { 1.0 } else { 0.0 });
                 }
-                CalcResult::String(value) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::String(value) => {
                     if let Some(parsed) = self.cast_number(&value) {
                         f(parsed);
                     } else {
@@ -366,17 +368,15 @@ impl<'a> Model<'a> {
         }
         let mut result = 0.0;
         for arg in args {
-            match self.evaluate_node_in_context(arg, cell) {
+            // A reference stays a reference, also to a single cell
+            match self.evaluate_node_with_reference(arg, cell) {
                 CalcResult::Number(_) => {
                     result += 1.0;
                 }
-                CalcResult::Boolean(_) if !matches!(arg, Node::ReferenceKind { .. }) => {
+                CalcResult::Boolean(_) => {
                     result += 1.0;
                 }
-                CalcResult::String(s)
-                    if !matches!(arg, Node::ReferenceKind { .. })
-                        && parse_finite_number(&s).is_some() =>
-                {
+                CalcResult::String(s) if parse_finite_number(&s).is_some() => {
                     result += 1.0;
                 }
                 CalcResult::Range { left, right } => {
@@ -927,8 +927,9 @@ impl<'a> Model<'a> {
         if args.len() != 2 {
             return CalcResult::new_args_number_error(cell);
         }
-        // The array can be a union of references, `(A1:A3,C1:C3)`
-        let values = match self.evaluate_node_or_union(&args[0], cell) {
+        // A reference stays a reference, also to a single cell. The array can be
+        // a union of references, `(A1:A3,C1:C3)`
+        let values = match self.evaluate_reference_or_union(&args[0], cell) {
             CalcResult::Union(areas) => match self.values_from_union(&areas) {
                 Ok(v) => v,
                 Err(e) => return e,
@@ -953,47 +954,18 @@ impl<'a> Model<'a> {
                     Err(e) => return e,
                 }
             }
-            CalcResult::Boolean(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    vec![Some(if value { 1.0 } else { 0.0 })]
-                } else {
+            CalcResult::Boolean(value) => vec![Some(if value { 1.0 } else { 0.0 })],
+            CalcResult::Number(value) => vec![Some(value)],
+            CalcResult::String(value) => match self.cast_number(&value) {
+                Some(parsed) => vec![Some(parsed)],
+                None => {
                     return CalcResult::Error {
-                        error: Error::NUM,
+                        error: Error::VALUE,
                         origin: cell,
                         message: "Unsupported argument type".to_string(),
-                    };
-                }
-            }
-            CalcResult::Number(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    vec![Some(value)]
-                } else {
-                    return CalcResult::Error {
-                        error: Error::NUM,
-                        origin: cell,
-                        message: "Unsupported argument type".to_string(),
-                    };
-                }
-            }
-            CalcResult::String(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    if let Some(parsed) = self.cast_number(&value) {
-                        vec![Some(parsed)]
-                    } else {
-                        return CalcResult::Error {
-                            error: Error::VALUE,
-                            origin: cell,
-                            message: "Unsupported argument type".to_string(),
-                        };
                     }
-                } else {
-                    return CalcResult::Error {
-                        error: Error::NUM,
-                        origin: cell,
-                        message: "Unsupported argument type".to_string(),
-                    };
                 }
-            }
+            },
             _ => {
                 return CalcResult::Error {
                     error: Error::NIMPL,
@@ -1043,8 +1015,9 @@ impl<'a> Model<'a> {
             return CalcResult::new_args_number_error(cell);
         }
 
-        // The array can be a union of references, `(A1:A3,C1:C3)`
-        let values = match self.evaluate_node_or_union(&args[0], cell) {
+        // A reference stays a reference, also to a single cell. The array can be
+        // a union of references, `(A1:A3,C1:C3)`
+        let values = match self.evaluate_reference_or_union(&args[0], cell) {
             CalcResult::Union(areas) => match self.values_from_union(&areas) {
                 Ok(v) => v,
                 Err(e) => return e,
@@ -1069,47 +1042,18 @@ impl<'a> Model<'a> {
                     Err(e) => return e,
                 }
             }
-            CalcResult::Boolean(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    vec![Some(if value { 1.0 } else { 0.0 })]
-                } else {
+            CalcResult::Boolean(value) => vec![Some(if value { 1.0 } else { 0.0 })],
+            CalcResult::Number(value) => vec![Some(value)],
+            CalcResult::String(value) => match self.cast_number(&value) {
+                Some(parsed) => vec![Some(parsed)],
+                None => {
                     return CalcResult::Error {
-                        error: Error::NUM,
+                        error: Error::VALUE,
                         origin: cell,
                         message: "Unsupported argument type".to_string(),
-                    };
-                }
-            }
-            CalcResult::Number(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    vec![Some(value)]
-                } else {
-                    return CalcResult::Error {
-                        error: Error::NUM,
-                        origin: cell,
-                        message: "Unsupported argument type".to_string(),
-                    };
-                }
-            }
-            CalcResult::String(value) => {
-                if !matches!(args[0], Node::ReferenceKind { .. }) {
-                    if let Some(parsed) = self.cast_number(&value) {
-                        vec![Some(parsed)]
-                    } else {
-                        return CalcResult::Error {
-                            error: Error::VALUE,
-                            origin: cell,
-                            message: "Unsupported argument type".to_string(),
-                        };
                     }
-                } else {
-                    return CalcResult::Error {
-                        error: Error::NUM,
-                        origin: cell,
-                        message: "Unsupported argument type".to_string(),
-                    };
                 }
-            }
+            },
             _ => {
                 return CalcResult::Error {
                     error: Error::NIMPL,

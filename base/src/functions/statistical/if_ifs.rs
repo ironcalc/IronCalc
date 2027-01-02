@@ -50,7 +50,7 @@ impl<'a> Model<'a> {
                 Ok(ranges) => ranges,
                 Err(e) => return e,
             };
-        let criterion = self.evaluate_node_in_context(criteria, cell);
+        let criterion = self.evaluate_one_value(criteria, cell);
         let fn_criteria = [build_criteria(&criterion, self.locale, self.date_system())];
         let mut total = 0.0;
         let mut count = 0.0;
@@ -90,7 +90,7 @@ impl<'a> Model<'a> {
         let mut fn_criteria = Vec::new();
         let ranges = &mut Vec::new();
         for case_index in 0..case_count {
-            let criterion = self.evaluate_node_in_context(&args[case_index * 2 + 1], cell);
+            let criterion = self.evaluate_one_value(&args[case_index * 2 + 1], cell);
             criteria.push(criterion);
             // NB: We cannot do:
             // fn_criteria.push(build_criteria(&criterion));
@@ -226,7 +226,7 @@ impl<'a> Model<'a> {
         let mut fn_criteria = Vec::new();
         let ranges = &mut Vec::new();
         for case_index in 1..=case_count {
-            let criterion = self.evaluate_node_in_context(&args[case_index * 2], cell);
+            let criterion = self.evaluate_one_value(&args[case_index * 2], cell);
             // NB: criterion might be an error. That's ok
             criteria.push(criterion);
             // NB: We cannot do:
